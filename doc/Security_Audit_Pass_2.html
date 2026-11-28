@@ -1276,11 +1276,90 @@ attacker: a user who forgets <tt class="code">-e</tt> loses the confidentiality 
 archive.</div>
 <div style="page-break-inside:avoid;">
 <h1 id="findings">3&#x00A0;&#x00A0; Findings</h1>
-<h2 id="finding-13"> Finding 13. A directory and a link to . with one path change the destination (high)</h2>
+<div class="par">The findings use these terms. Format <a href = "format.html">format.md</a> gives
+the full definitions.</div>
 </div>
+<table style="width : 94%;margin-left : 3%;border-top:2px solid #777777;border-bottom:2px solid #777777;">
+<thead style="border-bottom:2px solid #777777;;">
+<td class="thead" style="padding: 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;vertical-align:middle;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Term </div>
+</td>
+<td class="thead" style="padding: 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;vertical-align:middle;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Meaning </div>
+</td>
+</thead>
+<tbody><tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Member </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> One entry of the archive: a file, a directory, a link, or a tombstone. Each member has an id, a number that is unique in the archive. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Blob </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> The stored content of one file: its bytes, compressed and, in an encrypted archive, encrypted. The body of the archive is the blobs, one after the other, with no separator. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Chunk </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> A blob is cut into chunks of a fixed size, the chunk size. Each chunk is compressed, and encrypted, alone. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Index </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> The table of contents: the list of members, with the place and length of each blob. Only the index tells where a blob starts and ends. It is CBOR, usually compressed, and sealed (encrypted) with <tt class="code">--encrypt-index</tt>. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Catalog </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> The list of codecs (compression methods) in the index, each with its parameters, for example zstd at level 3. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Trailer </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> The last 96 bytes of the file. It gives the place, the length and the digest of the index, and the generation. Its write commits a change. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Generation </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> One state of the archive. Each append, update or delete writes new blobs, a new index and a new trailer after the old trailer. The old ones stay in the file. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tombstone </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> A member marked dead: its file was deleted or replaced. Listings do not show it, and its blob stays until a compact. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Dead space </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> The bytes in the file that the newest index does not use: old blobs, old indexes and old trailers. Only <tt class="code">--compact</tt> removes it. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Compact </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--compact</tt> writes a new file with only the newest generation, and puts it in the place of the old file. </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Shared content </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> A file whose content is the same as that of another member stores no blob of its own. Its member names the other member, the owner of the content. </div>
+</td>
+</tr>
+</tbody>
+</table>
+<div style="page-break-inside:avoid;">
+<h2 id="finding-13"> Finding 13. A directory and a link to . with one path change the destination (high)</h2>
 <div class="par"><b>Where:</b> <tt class="code">finishDir</tt> and <tt class="code">extractNode</tt> in
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go</tt>, and <tt class="code">Index.Validate</tt> in
 <tt class="code">src/&#8203;internal/&#8203;format/&#8203;index.&#8203;go</tt>. Tested.</div>
+</div>
 <div class="par"><b>Problem.</b> The index accepts two live members with one path. An archive
 holds a directory <tt class="code">x</tt> (mode 0777, its times, <tt class="code">user.*</tt> attributes, an
 owner) and a symbolic link <tt class="code">x -&gt; .</tt>, in either order. Phase 1 makes both,
@@ -1613,9 +1692,16 @@ removed the generation with no error. Design
 in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go</tt>, and pass B of
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;encrypt.&#8203;go</tt>. Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> Each blob must be inside the body, but two blobs can overlap. No
-writer of eictar makes that: shared content uses <tt class="code">data</tt>, and a hardlink has
-no blob.</div>
+<div class="par"><b>Problem.</b> The index gives the place and the length of each blob. A reader
+makes sure that each blob is inside the body, but not that two blobs do not
+overlap. No writer of eictar makes an overlap: a file with the same content
+as another uses shared content, and a hardlink has no blob. Thus an overlap
+is always damage or a crafted archive.</div>
+<div class="par">The cost is in the paths that copy blobs. <tt class="code">--compact</tt> and
+<tt class="code">--encrypt-archive</tt> copy each blob once for each member that names it. When
+200 members name the same bytes, they write those bytes 200 times.
+<tt class="code">--info</tt> also gets the dead space as the file size less the total of the
+blobs, and with an overlap that total is larger than the file.</div>
 <div class="par"><b>Attack.</b> A plain archive of 1 MB holds one blob and 200 members that all
 point to it. <tt class="code">--info</tt> shows a dead space of -208,666,624 bytes, and
 <tt class="code">--compact</tt> (or <tt class="code">--encrypt-archive</tt>) writes 210 MB. The output grows by
@@ -1629,10 +1715,17 @@ as damage.</div>
 <div class="par"><b>Where:</b> <tt class="code">OpenAppend</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>
 (<tt class="code">maxID + 1</tt>), and <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dedup.&#8203;go</tt>. Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> With an old member of id 2<sup>64</sup>-1, the first new id is 0. Dedup
-then counts each old owner as written by this run, so it shares old content
-without the check that design <a href = "design.html#identical-content-m11">§4.3</a>
-describes ("an old owner is checked before it is first used").</div>
+<div class="par"><b>Problem.</b> An append gives each new member the highest old id plus one.
+Ids are 64-bit numbers, so after an old member with the largest id,
+2<sup>64</sup>-1, the next id wraps to 0.</div>
+<div class="par">Append also uses the ids for another purpose. When a new file has the same
+content as an old member, the append shares the blob of that member, and
+writes no new copy. Before it uses an old blob the first time, it reads the
+blob and makes sure that the content matches the digest in the index
+(design <a href = "design.html#identical-content-m11">§4.3</a>). To tell old members
+from new ones, it compares ids: an id at or above the first new id is new
+and needs no check. After the wrap, the first new id is 0, so each old
+member looks new, and the check never occurs.</div>
 <div class="par"><b>Attack.</b> A plain archive holds a member with id 2<sup>64</sup>-1, and a member
 whose digest is that of a file the victim will append, with other bytes in
 its blob. The victim's append shares the bad blob, and ends with exit 0.
@@ -1647,10 +1740,20 @@ ids, and do not compare ids.</div>
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go</tt>, which calls <tt class="code">Reader.load</tt> for
 each match of the trailer magic. Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> Each candidate trailer with a correct CRC can claim the index
-from the body to its own position. The scan reads and hashes that index
-before it compares the digest, so the work is about <i>n</i><sup>2</sup>/192 bytes of
-BLAKE3 for a file of <i>n</i> bytes.</div>
+<div class="par"><b>Problem.</b> <tt class="code">--repair</tt> looks for the newest trailer that is still
+correct. It reads back from the end of the file, and tries each place where
+the 8 bytes of the trailer magic occur. The test of one place reads the
+index that the trailer names, computes its digest, and only then compares
+the digest with the trailer. A crafted file can hold many trailers with a
+correct CRC, each one naming an index from the start of the body to its own
+place. Then each test reads and hashes almost the whole file. The total work
+grows with the square of the file size: about <i>n</i><sup>2</sup>/192 bytes of BLAKE3
+for a file of <i>n</i> bytes.</div>
+<div class="par"><b>After the fixes of findings 13 to 20.</b> Finding 20 added the cheap check
+that this fix names, "the index ends at the trailer", in <tt class="code">endsWithTrailer</tt>.
+Repair uses it for the last trailer only. That check alone does not stop
+this attack: a crafted trailer that names the index from the body start to
+itself passes it. The budget of bytes is the part of the fix that stops it.</div>
 <div class="par"><b>Attack.</b> <tt class="code">--repair</tt> or <tt class="code">--repair -n</tt> of a file from someone else.
 Memory stays small. The user can stop the run.</div>
 <div class="par"><b>Evidence.</b> 1.9 MB took 5 s, and 3.8 MB took 15 s (65 s of CPU). Each
@@ -1663,10 +1766,16 @@ checks first: the index must end at the trailer.</div>
 <div class="par"><b>Where:</b> <tt class="code">boundByMemory</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go</tt>,
 and the xz decoder in <tt class="code">src/&#8203;internal/&#8203;codec/&#8203;xz.&#8203;go</tt>. Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> The bound counts two buffers of the chunk size for each worker.
-xz makes a third, a dictionary of the chunk size for each chunk. No
-<tt class="code">GOMEMLIMIT</tt> is set, so the garbage of each chunk stays until the heap
-doubles. The chunk size comes from the index, up to 256 MiB.</div>
+<div class="par"><b>Problem.</b> <tt class="code">--memory-limit</tt> bounds the memory of extraction and
+<tt class="code">--verify</tt>. The program estimates the memory of each worker from the chunk
+size, and runs fewer workers when the total is too large. The estimate
+counts two buffers of the chunk size for each worker: the compressed chunk
+and the plain chunk. xz needs a third buffer of the chunk size, its
+dictionary, and the decoder makes a new one for each chunk.</div>
+<div class="par">Also, Go gives memory back only after a garbage collection. With no
+<tt class="code">GOMEMLIMIT</tt>, the heap can grow to about twice the live memory before a
+collection starts. The chunk size comes from the index, up to 256 MiB, so
+the archive decides how far the real use goes past the limit.</div>
 <div class="par"><b>Evidence.</b> <tt class="code">--verify --memory-limit 512M</tt> reached 806 MB with zstd and
 1.35 GB with xz, on archives of 263 KB and 1.3 MB.</div>
 <div class="par"><b>Fix.</b> Give each codec a <tt class="code">DecodeMemory(chunk)</tt>, as <tt class="code">EncodeMemory</tt> does
@@ -1677,10 +1786,18 @@ for the writer, and count it. Keep the xz dictionary in the decoder. Call
 <div class="par"><b>Where:</b> <tt class="code">writeInfo</tt> in <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;mutate.&#8203;go</tt>. Tested.
 Two parts of this review found it separately.</div>
 </div>
-<div class="par"><b>Problem.</b> The fix of <a href = "Security_Audit.html#finding-12">finding 12</a>
-escapes names on a terminal. The listing escapes the codec cell too. But
-<tt class="code">--info</tt> writes each catalog entry as it is, also an entry that no member
-uses, and <tt class="code">Validate</tt> does not check catalog names.</div>
+<div class="par"><b>Problem.</b> A name from an archive can hold terminal control characters.
+Written to a terminal as it is, such a name can clear the screen, change the
+window title, or hide text. The fix of
+<a href = "Security_Audit.html#finding-12">finding 12</a> escapes these characters in
+each name on a terminal, and the listing escapes the codec column too. But
+<tt class="code">--info</tt> writes each catalog entry, its codec name and its parameters, as
+it is. This includes an entry that no member uses. <tt class="code">Validate</tt> does not
+check catalog names, so it accepts any text.</div>
+<div class="par"><b>After the fixes of findings 13 to 20.</b> Since finding 19, a parameter is
+an integer or a text string, so only the names and the text parameters need
+the escape. An error message that names a catalog entry, as the messages of
+finding 19 do, goes through the escape of all errors.</div>
 <div class="par"><b>Attack.</b> A catalog entry named
 <tt class="code">zstd\x1b[2J\x1b]0;pwned\x07</tt>: <tt class="code">eictar --info -f evil.ect</tt> on a terminal
 clears the screen and sets the window title.</div>
@@ -1692,12 +1809,14 @@ that is not a known codec, and a parameter that is not printable.</div>
 <div class="par"><b>Where:</b> <tt class="code">OpenAppend</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>, and
 the option rules in <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;options.&#8203;go</tt>. Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> Design <a href = "design.html#integrity-its-limits">§14.4</a> documents
-the downgrade for reads: without a passphrase option, a plaintext archive in
-place of an encrypted one opens with no prompt. A write then stores new
-content in the clear. A user at a terminal cannot ask for the check: only a
-passphrase file or variable turns it on, and <tt class="code">-e</tt> on <tt class="code">-r</tt> is a usage
-error.</div>
+<div class="par"><b>Problem.</b> An encrypted archive needs its passphrase. When someone puts a
+plaintext archive in its place, a read with no passphrase option opens it
+with no prompt and no warning. Design
+<a href = "design.html#integrity-its-limits">§14.4</a> documents this downgrade for
+reads. A write is worse: an append to the substituted file stores the new
+files in the clear. The user cannot ask for "this archive must be
+encrypted" at a terminal. Only a passphrase file or a passphrase variable
+turns on the check, and <tt class="code">-e</tt> with <tt class="code">-r</tt> is a usage error.</div>
 <div class="par"><b>Attack.</b> An attacker who can write the archive file, but has no
 passphrase, puts any plaintext archive in its place. The user runs
 <tt class="code">eictar -rf backup.ect new/</tt> as usual. No prompt comes, the run ends with
@@ -1712,11 +1831,15 @@ the man page.</div>
 <div class="par"><b>Where:</b> the trailer (<tt class="code">src/&#8203;internal/&#8203;format/&#8203;trailer.&#8203;go</tt>) and the
 append path of <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>. Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> Design <a href = "design.html#what-observer-sees">§14.1</a> says that
-with <tt class="code">--encrypt-index</tt> "an observer sees only that the archive exists, and
-its total size". But each trailer shows, in the clear, the generation, the
-offset and length of the index, and the live member count. An append writes
-after the old trailer, so each earlier trailer stays until a compact.</div>
+<div class="par"><b>Problem.</b> With <tt class="code">--encrypt-index</tt>, the index is encrypted, so an
+observer with no passphrase cannot read names or sizes. Design
+<a href = "design.html#what-observer-sees">§14.1</a> says that then "an observer sees
+only that the archive exists, and its total size". But the trailer is not
+encrypted. It gives in the clear the generation, the place and length of the
+index, and the number of live members. Each append writes a new trailer
+after the old one, and the old trailers stay in the file until a compact.
+Thus the file holds a history: for each generation, its member count and the
+bytes that it added.</div>
 <div class="par"><b>Attack.</b> An observer with no passphrase reads, for each generation, the
 number of live members, how many were added or removed, and the bytes that
 it added. When a generation adds one file, its stored size is exact.</div>
@@ -1729,12 +1852,16 @@ compact.</div>
 <div class="par"><b>Where:</b> the seal of the index in <tt class="code">src/&#8203;internal/&#8203;format/&#8203;index.&#8203;go</tt>:
 compression, then the seal, with no padding. Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> The trailer gives the exact length of the sealed index
-(finding 27). The index is compressed before it is sealed, so a name that
-repeats part of another name makes the index shorter. This is the setting of
-<a href = "Security_Audit.html#finding-7">finding 7</a>, for names in place of
-content. Design <a href = "design.html#what-observer-sees">§14.1</a> documents it for
-content only.</div>
+<div class="par"><b>Problem.</b> Compression makes data shorter when parts of it repeat. The
+index is compressed before it is encrypted, and the encryption keeps the
+length. So the length of the sealed index, which the trailer shows
+(finding 27), changes with how much the names in it repeat each other. A
+name that repeats part of another name makes the index a little shorter.</div>
+<div class="par">Thus a user who can add a file to the tree, and see the archive after each
+backup, can test a guess of a secret name: a file named with the right guess
+makes the index shorter. <a href = "Security_Audit.html#finding-7">Finding 7</a> is
+the same attack on file content, and design
+<a href = "design.html#what-observer-sees">§14.1</a> documents it for content only.</div>
 <div class="par"><b>Attack.</b> A user who can add files to the tree, and see the archive after
 each backup, adds a file whose name is a guess of a secret name. In a test,
 the right guess made the sealed index 7 to 8 bytes shorter at the median of
@@ -1743,10 +1870,19 @@ six runs.</div>
 pad the sealed index to a bucket size, or do not compress a sealed index.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-29"> Finding 29. Create keeps the group bits, but not the group (low)</h2>
-<div class="par"><b>Where:</b> <tt class="code">createTemp</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>. Tested.</div>
+<div class="par"><b>Where:</b> <tt class="code">createTemp</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;target.&#8203;go</tt> (in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt> in v1.1.4). Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> The new archive gets the mode bits of the old one, but its group
-is the primary group of the user who creates it. Compact keeps the group.</div>
+<div class="par"><b>Problem.</b> When create writes an archive in place of an existing file, the
+new file gets the mode bits of the old file, but not its group. A new file
+always gets the primary group of the user who makes it. When the mode lets
+the group read, a different group can then read the archive. Compact keeps
+both the mode and the group.</div>
+<div class="par"><b>After the fixes of findings 13 to 20.</b> <tt class="code">createTemp</tt> is now in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;target.&#8203;go</tt>. Since finding 17, the old mode is
+kept only for a file of the caller's own. A file of another user only limits
+the mode, and its group bits are then cleared when the umask clears them.
+This finding is open for the caller's own file.</div>
 <div class="par"><b>Attack.</b> An archive is <tt class="code">-rw-r----- user:backup</tt>. The user creates it
 again, and the new file is <tt class="code">-rw-r----- user:users</tt>. Every member of
 <tt class="code">users</tt> can then read it. No attacker acts. The user does not see the
@@ -1755,12 +1891,20 @@ change.</div>
 and clear the group bits and warn when it does not.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-30"> Finding 30. The temporary file of create is wider than the old archive for a short time (low)</h2>
-<div class="par"><b>Where:</b> <tt class="code">createTemp</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>. Tested.</div>
+<div class="par"><b>Where:</b> <tt class="code">createTemp</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;target.&#8203;go</tt> (in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt> in v1.1.4). Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> The temporary file is made with mode 0666 less the umask, and
-gets the mode of the old archive after that. When the old archive is 0600
-and the umask is 022, the file is 0644 for a short time. A descriptor opened
-in that time can read the whole new archive later.</div>
+<div class="par"><b>Problem.</b> Create writes the new archive to a temporary file in the same
+directory, then renames that file to the name of the archive. It makes the
+temporary file with mode 0666 less the umask, often 0644, so that all users
+can read it. It sets the final mode only after that. In that time, another
+user can open the file. A file that is open stays readable after a change of
+mode, so that user can read the whole new archive while create writes it.</div>
+<div class="par"><b>After the fixes of findings 13 to 20.</b> <tt class="code">createTemp</tt> is now in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;target.&#8203;go</tt>, with the same order. Since
+finding 17, the final mode is the old mode for a file of the caller's own,
+and for a file of another user the old mode with the bits that the umask
+clears removed.</div>
 <div class="par"><b>Evidence.</b> A watcher with inotify opened the file before its <tt class="code">chmod</tt> in
 10 of 2000 creates.</div>
 <div class="par"><b>Fix.</b> Make the temporary file with mode 0600, and set the final mode at
@@ -1772,8 +1916,11 @@ the end, as compact does.</div>
 <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;mutate.&#8203;go</tt> and <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;dryrun.&#8203;go</tt>.
 Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> These paths ignore the error of each write. <tt class="code">--json</tt> checks
-it and gives exit 4.</div>
+<div class="par"><b>Problem.</b> <tt class="code">-t</tt>, <tt class="code">-tv</tt>, <tt class="code">--info</tt>, <tt class="code">--verify</tt> and <tt class="code">-n</tt> write their
+result to the standard output. When a write fails, for example because the
+disk is full or the reader of a pipe stopped, these paths ignore the error
+and end with exit 0. A script then keeps a short or empty result as
+correct. <tt class="code">--json</tt> checks each write, and gives exit 4.</div>
 <div class="par"><b>Attack.</b> A script runs <tt class="code">eictar -tf a.ect &gt; manifest</tt> on a full disk. It
 gets a short manifest and exit 0, and keeps it as correct.</div>
 <div class="par"><b>Fix.</b> Write the output through a <tt class="code">bufio.Writer</tt>, and give exit 4 when its
@@ -1784,10 +1931,13 @@ gets a short manifest and exit 0, and keeps it as correct.</div>
 <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;access_&#8203;unix.&#8203;go</tt>. Tested (the mode); Code (the
 owner).</div>
 </div>
-<div class="par"><b>Problem.</b> The fix of <a href = "Security_Audit.html#finding-8">finding 8</a> warns
-when others can read the file. On Unix it does not warn when others can
-write it, or when another user owns it. On Windows, another owner gives a
-warning.</div>
+<div class="par"><b>Problem.</b> A passphrase file holds the passphrase of encrypted archives.
+The fix of <a href = "Security_Audit.html#finding-8">finding 8</a> warns when other
+users can read the file. On Unix, the program gives no warning when other
+users can write the file, or when another user owns it. A user who can
+write the file can put a passphrase of their own in it. The next backup is
+then encrypted with that passphrase, and that user can read it. On Windows,
+a file with another owner gives a warning.</div>
 <div class="par"><b>Attack.</b> Root encrypts backups with a passphrase file of mode 0622, or one
 that another user owns. That user writes a passphrase of their own into it
 before the run, and can then read the backups.</div>
@@ -1799,11 +1949,16 @@ and the read are of the same file.</div>
 <div class="par"><b>Where:</b> <tt class="code">IsStoredPath</tt> in <tt class="code">src/&#8203;internal/&#8203;fsutil/&#8203;path.&#8203;go</tt>, and
 <tt class="code">os.Root</tt> on Windows. Code only.</div>
 </div>
-<div class="par"><b>Problem.</b> <tt class="code">IsStoredPath</tt> splits a path only on <tt class="code">/</tt>. On Windows,
-<tt class="code">os.Root</tt> cleans <tt class="code">x\..</tt> to <tt class="code">.</tt>, and removes trailing dots and spaces.
-So a directory member <tt class="code">x\..</tt> names the destination, and <tt class="code">f</tt>, <tt class="code">f.</tt>,
-<tt class="code">F</tt> and <tt class="code">a\..\f</tt> are one file. <tt class="code">os.Root</tt> still refuses <tt class="code">:</tt>,
-reserved names and a path that escapes, so nothing leaves the destination.</div>
+<div class="par"><b>Problem.</b> A member path uses <tt class="code">/</tt> between its parts. <tt class="code">IsStoredPath</tt>
+refuses an empty part, <tt class="code">.</tt> and <tt class="code">..</tt>, but it splits the path only on
+<tt class="code">/</tt>. On Windows, <tt class="code">\</tt> is also a separator, and Windows changes some
+names: it removes a dot or a space at the end of a name, and upper and lower
+case are the same. Thus the member <tt class="code">x\..</tt> names the destination itself,
+and <tt class="code">f</tt>, <tt class="code">f.</tt>, <tt class="code">F</tt> and <tt class="code">a\..\f</tt> name one file. <tt class="code">os.Root</tt> still
+refuses <tt class="code">:</tt>, reserved names, and a path that goes out of the destination.</div>
+<div class="par"><b>After the fixes of findings 13 to 20.</b> Since finding 13, extraction
+refuses a directory member that names the destination, on all systems
+(Code: not tested on Windows). The other aliases of one file are open.</div>
 <div class="par"><b>Attack.</b> An archive changes the times and the read-only attribute of the
 destination, and goes round the rules on collisions. Windows restores no
 owner, mode or xattrs, so the effect is small.</div>
@@ -1816,11 +1971,15 @@ systems.</div>
 <div class="par"><b>Where:</b> <tt class="code">writeFile</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go</tt>: the
 xattrs, then <tt class="code">fchown</tt>, then <tt class="code">fchmod</tt>. Code only.</div>
 </div>
-<div class="par"><b>Problem.</b> On Linux, <tt class="code">fchown</tt> of a regular file clears
-<tt class="code">security.capability</tt>. So <tt class="code">-p --preserve-owner</tt> as root never restores a
-file capability, which design <a href = "design.html#metadata-extraction">§7.7</a>
-says it does. <tt class="code">--diff-extract</tt> as root reports a false difference for each
-such file. The failure is safe: a capability is lost, never added.</div>
+<div class="par"><b>Problem.</b> A file capability gives a program some root rights without
+setuid. For example, <tt class="code">ping</tt> can have one. Linux keeps it in the extended
+attribute <tt class="code">security.capability</tt>, and removes it when the owner of the file
+changes, as a safety rule. Extraction sets the xattrs first, then the owner,
+then the mode. So <tt class="code">-p --preserve-owner</tt> as root sets the capability, and
+the change of owner then removes it. Design
+<a href = "design.html#metadata-extraction">§7.7</a> says that it is restored.
+<tt class="code">--diff-extract</tt> as root reports a false difference for each such file.
+The failure is safe: a capability is lost, never added.</div>
 <div class="par"><b>Fix.</b> The owner first, then the xattrs, then the mode. Test it in the CI
 job that runs as root.</div>
 <div style="page-break-inside:avoid;">
@@ -1828,11 +1987,14 @@ job that runs as root.</div>
 <div class="par"><b>Where:</b> <tt class="code">src/&#8203;internal/&#8203;format/&#8203;header.&#8203;go</tt>; the keyed index digest
 covers the uuid, the generation and the index, not the header. Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> With no passphrase, an attacker can set the creation time of an
-encrypted archive. <tt class="code">--info</tt> shows the new time, and <tt class="code">--verify</tt> passes.
-Design <a href = "design.html#integrity-its-limits">§14.4</a> names only the trailer
-flags as a field without authentication. The uuid is bound into each key,
-and a change of the other fields breaks the read.</div>
+<div class="par"><b>Problem.</b> The header of the archive holds its creation time. In an
+encrypted archive, a keyed digest proves that nobody changed the index, but
+the header is not in that digest. Thus someone with no passphrase can change
+the creation time. <tt class="code">--info</tt> shows the new time, and <tt class="code">--verify</tt> passes.
+Design <a href = "design.html#integrity-its-limits">§14.4</a> lists the fields that
+have no protection, and names only the trailer flags. A change of the other
+fields of the header breaks the read, because the archive uuid is part of
+each key.</div>
 <div class="par"><b>Fix.</b> Name the creation time in <a href = "design.html#integrity-its-limits">§14.4</a>.
 In a later format version, bind the header into the input of the index
 digest.</div>
@@ -1841,12 +2003,18 @@ digest.</div>
 <div class="par"><b>Where:</b> the append path of <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>.
 Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> Design <a href = "design.html#integrity-its-limits">§14.4</a> documents
-a rollback as putting back an older archive. But an append writes after the
-old trailer, so the current file holds each earlier generation until a
-compact. To cut the file after an earlier trailer is enough: the archive
-opens, <tt class="code">--verify</tt> passes, and deleted or replaced members come back. A
-<tt class="code">--repair</tt> after damage at the end does the same.</div>
+<div class="par"><b>Problem.</b> A rollback is an attack that puts back an older state of the
+archive, for example to undo the delete of a file. Design
+<a href = "design.html#integrity-its-limits">§14.4</a> describes it as putting back an
+older copy of the file. But an append writes after the old trailer, so the
+current file still holds each earlier generation until a compact. To cut the
+file just after an earlier trailer is enough: the archive opens,
+<tt class="code">--verify</tt> passes, and deleted or replaced members come back. No old copy
+is necessary.</div>
+<div class="par"><b>After the fixes of findings 13 to 20.</b> Since finding 20, <tt class="code">--repair</tt>
+asks for <tt class="code">--discard-damaged</tt> before it removes a generation that looks
+complete. A repair still cuts back to an earlier generation, but only with
+that option, or after an interrupted write.</div>
 <div class="par"><b>Fix.</b> Say in <a href = "design.html#integrity-its-limits">§14.4</a> and the man
 page that a truncation is a rollback, and that only <tt class="code">--compact</tt> removes the
 earlier generations. The defence stays the same: record the uuid and the
@@ -1856,20 +2024,27 @@ generation in another place.</div>
 <div class="par"><b>Where:</b> <tt class="code">OpenAppend</tt>, <tt class="code">Writer.Close</tt> and <tt class="code">Writer.abort</tt> in
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>. Code only.</div>
 </div>
-<div class="par"><b>Problem.</b> The writer borrows the keys of the reader, and no code sets them
-to zero after <tt class="code">-r</tt>, <tt class="code">-u</tt> or <tt class="code">--delete</tt>. Design
-<a href = "design.html#keys-passphrases">§14.2</a> says that the reader sets the data
-key to zero when it closes. Create, compact and the change of passphrase do.</div>
+<div class="par"><b>Problem.</b> The data key decrypts the content of an encrypted archive. The
+program sets each key to zero in memory when it no longer needs it, so that
+a later memory dump or swap file does not show it. <tt class="code">-r</tt>, <tt class="code">-u</tt> and
+<tt class="code">--delete</tt> do not: the writer uses the keys of the reader, and no code
+sets them to zero at the end. Design <a href = "design.html#keys-passphrases">§14.2</a>
+says that the reader sets the data key to zero when it closes. Create,
+compact and the change of passphrase do so.</div>
 <div class="par"><b>Fix.</b> Call <tt class="code">Keys.Zero</tt> in <tt class="code">Writer.Close</tt> and <tt class="code">Writer.abort</tt> for a
 writer that <tt class="code">OpenAppend</tt> made.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-38"> Finding 38. --json writes C1 and text-direction characters as they are (information)</h2>
 <div class="par"><b>Where:</b> the JSON output in <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;ops.&#8203;go</tt>. Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> <tt class="code">encoding/json</tt> escapes C0 characters, but not U+0080 to
-U+009F or the text-direction characters U+202A to U+202E and U+2066 to
-U+2069. Design <a href = "design.html#names-terminal">§10.13</a> says that <tt class="code">--json</tt>
-escapes each name. On a terminal, a crafted name can show as another name.</div>
+<div class="par"><b>Problem.</b> <tt class="code">--json</tt> writes each name as a JSON string. The JSON encoder
+of Go escapes the control characters U+0000 to U+001F. It does not escape
+the C1 control characters U+0080 to U+009F, or the characters that change
+the direction of text: U+202A to U+202E and U+2066 to U+2069. Some terminals
+act on C1 characters. A direction character can make a name show as another
+name, for example with its extension reversed. Design
+<a href = "design.html#names-terminal">§10.13</a> says that <tt class="code">--json</tt> escapes each
+name.</div>
 <div class="par"><b>Fix.</b> Write these characters as <tt class="code">\uXXXX</tt> after the encode, which is
 valid JSON, or correct the design.</div>
 <div style="page-break-inside:avoid;">
@@ -1877,10 +2052,16 @@ valid JSON, or correct the design.</div>
 <div class="par"><b>Where:</b> <tt class="code">osSrcPaths.Open</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;src.&#8203;go</tt>, which
 opens with no <tt class="code">O_NONBLOCK</tt>. Tested through a test hook.</div>
 </div>
-<div class="par"><b>Problem.</b> A user who can write the tree points a link at a file, then at a
-FIFO after the walk. A <tt class="code">-h</tt> backup waits for ever, with no message. <tt class="code">-h</tt>
-follows links by design (<a href = "design.html#archiving-tree-that-other">§14.5</a>),
-so the effect is a hang only.</div>
+<div class="par"><b>Problem.</b> A FIFO (a named pipe) makes an open wait until another process
+opens its other end. The walk never waits on one: it opens each file with
+<tt class="code">O_NONBLOCK</tt>, and refuses a file that is not a regular file. With <tt class="code">-h</tt>,
+the program follows symbolic links, and opens the target of a link a second
+time later, when it reads the content. That open has no <tt class="code">O_NONBLOCK</tt>. A
+user who can write the tree can point a link at a normal file during the
+walk, and at a FIFO after it. The open then waits for ever, and the backup
+stops with no message. <tt class="code">-h</tt> follows links by design
+(<a href = "design.html#archiving-tree-that-other">§14.5</a>), so the effect is a hang
+only.</div>
 <div class="par"><b>Fix.</b> Open with <tt class="code">O_RDONLY</tt> and <tt class="code">O_NONBLOCK</tt>, as the other opens of the
 walk do.</div>
 <div style="page-break-inside:avoid;">
@@ -1890,11 +2071,14 @@ walk do.</div>
 <tt class="code">defer</tt>. Tested (the temporary file); Code (the prompt). Two parts of this
 review found the prompt case separately.</div>
 </div>
-<div class="par"><b>Problem.</b> <tt class="code">SIGINT</tt> or <tt class="code">SIGTERM</tt> during a create leaves the temporary
-file <tt class="code">.NAME.create-*</tt>, with the mode of the old archive and a part of the
-archive, in the clear unless <tt class="code">-e</tt>. A later walk of that directory stores
-it. A compact leaves <tt class="code">.NAME.rewrite-*</tt>. Ctrl-C at the passphrase prompt
-ends the process before the <tt class="code">defer</tt>, so echo stays off.</div>
+<div class="par"><b>Problem.</b> The program does not catch signals. Ctrl-C (<tt class="code">SIGINT</tt>), or
+<tt class="code">SIGTERM</tt> from <tt class="code">kill</tt>, ends the process at once, and no clean-up code
+runs. During a create, the temporary file <tt class="code">.NAME.create-*</tt> stays in the
+directory. It holds a part of the new archive, in the clear unless <tt class="code">-e</tt>.
+A later backup of that directory stores this file too. A compact leaves
+<tt class="code">.NAME.rewrite-*</tt>. At the passphrase prompt, the program turns off the
+echo of the terminal, and turns it on again in a deferred call. Ctrl-C ends
+the process before that call, so the terminal stays with no echo.</div>
 <div class="par"><b>Fix.</b> Catch <tt class="code">SIGINT</tt>, <tt class="code">SIGTERM</tt> and <tt class="code">SIGHUP</tt>: restore the terminal,
 remove the temporary file, and exit with 130 or 143.</div>
 <div style="page-break-inside:avoid;">
@@ -1902,12 +2086,24 @@ remove the temporary file, and exit with 130 or 143.</div>
 <div class="par"><b>Where:</b> <tt class="code">MayFollow</tt> in <tt class="code">src/&#8203;internal/&#8203;meta/&#8203;meta_&#8203;windows.&#8203;go</tt>, and
 the rewrite in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go</tt>. Code only.</div>
 </div>
-<div class="par"><b>Problem.</b> On Windows, <tt class="code">checkLinks</tt> does nothing, so a junction that
-another user made on the path is followed, and the rename replaces its
-target. Compact, the change of passphrase and <tt class="code">--encrypt-archive</tt> write a
-new file that inherits the ACL of the directory, so an explicit ACL on the
+<div class="par"><b>Problem.</b> On Unix, the program follows a link in the path of <tt class="code">-f</tt> only
+when the kernel rule for links in shared directories allows it
+(<a href = "Security_Audit.html#finding-4">finding 4</a>, and findings 15 and 16).
+Windows has junctions, which act as links to directories. On Windows, that
+rule allows each link and each junction. So a junction that another user put
+on the path is followed, and the rename of the new archive replaces a file
+in the target of the junction.</div>
+<div class="par">Compact, the change of passphrase and <tt class="code">--encrypt-archive</tt> also write a new
+file and rename it over the archive. The new file gets the access control
+list (ACL) that the directory gives to new files, so an explicit ACL on the
 archive is lost. Design <a href = "design.html#other-platforms">§15.1</a> says that
-modes are not kept, but does not name the ACL.</div>
+modes are not kept on Windows, but does not name the ACL.</div>
+<div class="par"><b>After the fixes of findings 13 to 20.</b> <tt class="code">checkLinks</tt> is now in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;resolve_&#8203;windows.&#8203;go</tt>, and <tt class="code">MayFollow</tt> on
+Windows still allows each link. Since findings 15 to 17, create and compact
+make sure that the file they open is the file that the resolution found,
+also on Windows. That stops a swap after the resolution, but not a junction
+that was there before it.</div>
 <div class="par"><b>Fix.</b> Copy the DACL of the old file before the rename. Refuse a reparse
 point in <tt class="code">-f</tt> that the caller does not own, or document the case.</div>
 <div style="page-break-inside:avoid;">
@@ -1915,11 +2111,14 @@ point in <tt class="code">-f</tt> that the caller does not own, or document the 
 <div class="par"><b>Where:</b> shared content, <a href = "design.html#identical-content-m11">§4.3</a>.
 Tested.</div>
 </div>
-<div class="par"><b>Problem.</b> This is the feature as designed: each member that shares
-content is written in full. A plain archive of 1.4 MB lists 105 GB. With an
-owner of 1 GiB of zeros, the same index gives about 100 TB. Design
-<a href = "design.html#extraction-reads-disk">§14.3</a> does not name this cost
-beside the decompression bombs.</div>
+<div class="par"><b>Problem.</b> With shared content, many members can name one owner, and
+extraction writes the full content for each of them. This is the feature as
+designed. But it lets a small archive extract to a very large tree: a plain
+archive of 1.4 MB lists 105 GB. With an owner of 1 GiB of zeros, the same
+index gives about 100 TB. Design
+<a href = "design.html#extraction-reads-disk">§14.3</a> describes the bounds on
+decompression bombs, but does not name this cost. The fix of finding 19
+bounds the memory of the index, not the bytes that an extraction writes.</div>
 <div class="par"><b>Fix.</b> Document it in <a href = "design.html#extraction-reads-disk">§14.3</a>. The
 user sees the total in <tt class="code">-tv</tt> and <tt class="code">--info</tt> before an extraction. An option
 such as <tt class="code">--max-extract-bytes</tt>, or a check of free space against the
@@ -1929,19 +2128,25 @@ selected total, lets a script bound it.</div>
 <div class="par"><b>Where:</b> <tt class="code">ErrUnknownCodec</tt> in <tt class="code">src/&#8203;internal/&#8203;codec/&#8203;codec.&#8203;go</tt>, and
 <tt class="code">exitCodeFor</tt> in <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;run.&#8203;go</tt>. Code only.</div>
 </div>
-<div class="par"><b>Problem.</b> An archive that names a codec that this build does not have is
-"too new or damaged", which is exit 3 (<a href = "design.html#exit-codes">§10.7</a>).
-The error has no mapping, so it gives exit 4, an I/O error.</div>
+<div class="par"><b>Problem.</b> The exit code tells a script what went wrong. Exit 3 means
+that the archive is damaged, or too new for this build. Exit 4 means an
+error of input or output. An archive that names a codec that this build
+does not have is too new or damaged, so it must give exit 3
+(<a href = "design.html#exit-codes">§10.7</a>). The error of an unknown codec has no
+mapping to an exit code, so it gives exit 4. A script can then take a
+damaged archive for a fault of the disk.</div>
 <div class="par"><b>Fix.</b> Map <tt class="code">codec.ErrUnknownCodec</tt> to exit 3, with a test.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-44"> Finding 44. A member id can be used again after a compact (information)</h2>
 <div class="par"><b>Where:</b> <tt class="code">OpenAppend</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>. Code
 only.</div>
 </div>
-<div class="par"><b>Problem.</b> <tt class="code">--compact</tt> drops a tombstone with the highest id, and the next
-append takes the highest id plus one. So an id comes back. format.md §8.3
-says that an id is never used again. Each new blob has a new salt and key, so
-this has no effect on the cryptography.</div>
+<div class="par"><b>Problem.</b> format.md §8.3 says that an id is never used again. An append
+gives each new member the highest id plus one. <tt class="code">--compact</tt> removes
+tombstones. When it removes the tombstone with the highest id, the next
+append gives that id again, to a different file. Each new blob has a new
+salt and a new key, so the reuse has no effect on the encryption. It breaks
+a rule that the format states.</div>
 <div class="par"><b>Fix.</b> Keep the highest id ever used, for example in the index, or correct
 format.md §8.3.</div>
 <div style="page-break-inside:avoid;">
@@ -1997,9 +2202,9 @@ format.md §8.3.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 6 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Holds for the bytes </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Holds again after the fix of finding 19 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Finding 19 goes round it in Go memory. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Finding 19 went round it in Go memory. The memory of the decoded index is now bounded too. </div>
 </td>
 </tr>
 <tr>

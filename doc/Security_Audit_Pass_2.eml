@@ -92,6 +92,24 @@ archive.
 
 {section 1 bid=findings: Findings}
 
+The findings use these terms. Format {ref t=format.html:format.md} gives
+the full definitions.
+
+{stable col=2 header sb b== i=3% w=94%:
+| Term | Meaning |
+| Member | One entry of the archive: a file, a directory, a link, or a tombstone. Each member has an id, a number that is unique in the archive. |
+| Blob | The stored content of one file: its bytes, compressed and, in an encrypted archive, encrypted. The body of the archive is the blobs, one after the other, with no separator. |
+| Chunk | A blob is cut into chunks of a fixed size, the chunk size. Each chunk is compressed, and encrypted, alone. |
+| Index | The table of contents: the list of members, with the place and length of each blob. Only the index tells where a blob starts and ends. It is CBOR, usually compressed, and sealed (encrypted) with {C:--encrypt-index}. |
+| Catalog | The list of codecs (compression methods) in the index, each with its parameters, for example zstd at level 3. |
+| Trailer | The last 96 bytes of the file. It gives the place, the length and the digest of the index, and the generation. Its write commits a change. |
+| Generation | One state of the archive. Each append, update or delete writes new blobs, a new index and a new trailer after the old trailer. The old ones stay in the file. |
+| Tombstone | A member marked dead: its file was deleted or replaced. Listings do not show it, and its blob stays until a compact. |
+| Dead space | The bytes in the file that the newest index does not use: old blobs, old indexes and old trailers. Only {C:--compact} removes it. |
+| Compact | {C:--compact} writes a new file with only the newest generation, and puts it in the place of the old file. |
+| Shared content | A file whose content is the same as that of another member stores no blob of its own. Its member names the other member, the owner of the content. |
+}
+
 {section 2 nc bid=finding-13: Finding 13. A directory and a link to . with one path change the destination (high)}
 
 {b:Where:} {C:finishDir} and {C:extractNode} in
@@ -426,9 +444,17 @@ removed the generation with no error. Design
 in {C bc=/._:src/internal/archive/mutate.go}, and pass B of
 {C bc=/._:src/internal/archive/encrypt.go}. Tested.
 
-{b:Problem.} Each blob must be inside the body, but two blobs can overlap. No
-writer of eictar makes that: shared content uses {C:data}, and a hardlink has
-no blob.
+{b:Problem.} The index gives the place and the length of each blob. A reader
+makes sure that each blob is inside the body, but not that two blobs do not
+overlap. No writer of eictar makes an overlap: a file with the same content
+as another uses shared content, and a hardlink has no blob. Thus an overlap
+is always damage or a crafted archive.
+
+The cost is in the paths that copy blobs. {C:--compact} and
+{C:--encrypt-archive} copy each blob once for each member that names it. When
+200 members name the same bytes, they write those bytes 200 times.
+{C:--info} also gets the dead space as the file size less the total of the
+blobs, and with an overlap that total is larger than the file.
 
 {b:Attack.} A plain archive of 1 MB holds one blob and 200 members that all
 point to it. {C:--info} shows a dead space of -208,666,624 bytes, and
@@ -445,10 +471,18 @@ as damage.
 {b:Where:} {C:OpenAppend} in {C bc=/._:src/internal/archive/writer.go}
 ({C:maxID + 1}), and {C bc=/._:src/internal/archive/dedup.go}. Tested.
 
-{b:Problem.} With an old member of id 2{S:64}-1, the first new id is 0. Dedup
-then counts each old owner as written by this run, so it shares old content
-without the check that design {ref t=design.html#identical-content-m11:§4.3}
-describes ("an old owner is checked before it is first used").
+{b:Problem.} An append gives each new member the highest old id plus one.
+Ids are 64-bit numbers, so after an old member with the largest id,
+2{S:64}-1, the next id wraps to 0.
+
+Append also uses the ids for another purpose. When a new file has the same
+content as an old member, the append shares the blob of that member, and
+writes no new copy. Before it uses an old blob the first time, it reads the
+blob and makes sure that the content matches the digest in the index
+(design {ref t=design.html#identical-content-m11:§4.3}). To tell old members
+from new ones, it compares ids: an id at or above the first new id is new
+and needs no check. After the wrap, the first new id is 0, so each old
+member looks new, and the check never occurs.
 
 {b:Attack.} A plain archive holds a member with id 2{S:64}-1, and a member
 whose digest is that of a file the victim will append, with other bytes in
@@ -466,10 +500,21 @@ ids, and do not compare ids.
 {C bc=/._:src/internal/archive/mutate.go}, which calls {C:Reader.load} for
 each match of the trailer magic. Tested.
 
-{b:Problem.} Each candidate trailer with a correct CRC can claim the index
-from the body to its own position. The scan reads and hashes that index
-before it compares the digest, so the work is about {i:n}{S:2}/192 bytes of
-BLAKE3 for a file of {i:n} bytes.
+{b:Problem.} {C:--repair} looks for the newest trailer that is still
+correct. It reads back from the end of the file, and tries each place where
+the 8 bytes of the trailer magic occur. The test of one place reads the
+index that the trailer names, computes its digest, and only then compares
+the digest with the trailer. A crafted file can hold many trailers with a
+correct CRC, each one naming an index from the start of the body to its own
+place. Then each test reads and hashes almost the whole file. The total work
+grows with the square of the file size: about {i:n}{S:2}/192 bytes of BLAKE3
+for a file of {i:n} bytes.
+
+{b:After the fixes of findings 13 to 20.} Finding 20 added the cheap check
+that this fix names, "the index ends at the trailer", in {C:endsWithTrailer}.
+Repair uses it for the last trailer only. That check alone does not stop
+this attack: a crafted trailer that names the index from the body start to
+itself passes it. The budget of bytes is the part of the fix that stops it.
 
 {b:Attack.} {C:--repair} or {C:--repair -n} of a file from someone else.
 Memory stays small. The user can stop the run.
@@ -486,10 +531,17 @@ checks first: the index must end at the trailer.
 {b:Where:} {C:boundByMemory} in {C bc=/._:src/internal/archive/extract.go},
 and the xz decoder in {C bc=/._:src/internal/codec/xz.go}. Tested.
 
-{b:Problem.} The bound counts two buffers of the chunk size for each worker.
-xz makes a third, a dictionary of the chunk size for each chunk. No
-{C:GOMEMLIMIT} is set, so the garbage of each chunk stays until the heap
-doubles. The chunk size comes from the index, up to 256 MiB.
+{b:Problem.} {C:--memory-limit} bounds the memory of extraction and
+{C:--verify}. The program estimates the memory of each worker from the chunk
+size, and runs fewer workers when the total is too large. The estimate
+counts two buffers of the chunk size for each worker: the compressed chunk
+and the plain chunk. xz needs a third buffer of the chunk size, its
+dictionary, and the decoder makes a new one for each chunk.
+
+Also, Go gives memory back only after a garbage collection. With no
+{C:GOMEMLIMIT}, the heap can grow to about twice the live memory before a
+collection starts. The chunk size comes from the index, up to 256 MiB, so
+the archive decides how far the real use goes past the limit.
 
 {b:Evidence.} {C:--verify --memory-limit 512M} reached 806 MB with zstd and
 1.35 GB with xz, on archives of 263 KB and 1.3 MB.
@@ -503,10 +555,19 @@ for the writer, and count it. Keep the xz dictionary in the decoder. Call
 {b:Where:} {C:writeInfo} in {C bc=/._:src/internal/cli/mutate.go}. Tested.
 Two parts of this review found it separately.
 
-{b:Problem.} The fix of {ref t=Security_Audit.html#finding-12:finding 12}
-escapes names on a terminal. The listing escapes the codec cell too. But
-{C:--info} writes each catalog entry as it is, also an entry that no member
-uses, and {C:Validate} does not check catalog names.
+{b:Problem.} A name from an archive can hold terminal control characters.
+Written to a terminal as it is, such a name can clear the screen, change the
+window title, or hide text. The fix of
+{ref t=Security_Audit.html#finding-12:finding 12} escapes these characters in
+each name on a terminal, and the listing escapes the codec column too. But
+{C:--info} writes each catalog entry, its codec name and its parameters, as
+it is. This includes an entry that no member uses. {C:Validate} does not
+check catalog names, so it accepts any text.
+
+{b:After the fixes of findings 13 to 20.} Since finding 19, a parameter is
+an integer or a text string, so only the names and the text parameters need
+the escape. An error message that names a catalog entry, as the messages of
+finding 19 do, goes through the escape of all errors.
 
 {b:Attack.} A catalog entry named
 {C:zstd\\x1b[2J\\x1b]0;pwned\\x07}: {C:eictar --info -f evil.ect} on a terminal
@@ -521,12 +582,14 @@ that is not a known codec, and a parameter that is not printable.
 {b:Where:} {C:OpenAppend} in {C bc=/._:src/internal/archive/writer.go}, and
 the option rules in {C bc=/._:src/internal/cli/options.go}. Tested.
 
-{b:Problem.} Design {ref t=design.html#integrity-its-limits:§14.4} documents
-the downgrade for reads: without a passphrase option, a plaintext archive in
-place of an encrypted one opens with no prompt. A write then stores new
-content in the clear. A user at a terminal cannot ask for the check: only a
-passphrase file or variable turns it on, and {C:-e} on {C:-r} is a usage
-error.
+{b:Problem.} An encrypted archive needs its passphrase. When someone puts a
+plaintext archive in its place, a read with no passphrase option opens it
+with no prompt and no warning. Design
+{ref t=design.html#integrity-its-limits:§14.4} documents this downgrade for
+reads. A write is worse: an append to the substituted file stores the new
+files in the clear. The user cannot ask for "this archive must be
+encrypted" at a terminal. Only a passphrase file or a passphrase variable
+turns on the check, and {C:-e} with {C:-r} is a usage error.
 
 {b:Attack.} An attacker who can write the archive file, but has no
 passphrase, puts any plaintext archive in its place. The user runs
@@ -544,11 +607,15 @@ the man page.
 {b:Where:} the trailer ({C bc=/._:src/internal/format/trailer.go}) and the
 append path of {C bc=/._:src/internal/archive/writer.go}. Tested.
 
-{b:Problem.} Design {ref t=design.html#what-observer-sees:§14.1} says that
-with {C:--encrypt-index} "an observer sees only that the archive exists, and
-its total size". But each trailer shows, in the clear, the generation, the
-offset and length of the index, and the live member count. An append writes
-after the old trailer, so each earlier trailer stays until a compact.
+{b:Problem.} With {C:--encrypt-index}, the index is encrypted, so an
+observer with no passphrase cannot read names or sizes. Design
+{ref t=design.html#what-observer-sees:§14.1} says that then "an observer sees
+only that the archive exists, and its total size". But the trailer is not
+encrypted. It gives in the clear the generation, the place and length of the
+index, and the number of live members. Each append writes a new trailer
+after the old one, and the old trailers stay in the file until a compact.
+Thus the file holds a history: for each generation, its member count and the
+bytes that it added.
 
 {b:Attack.} An observer with no passphrase reads, for each generation, the
 number of live members, how many were added or removed, and the bytes that
@@ -564,12 +631,17 @@ compact.
 {b:Where:} the seal of the index in {C bc=/._:src/internal/format/index.go}:
 compression, then the seal, with no padding. Tested.
 
-{b:Problem.} The trailer gives the exact length of the sealed index
-(finding 27). The index is compressed before it is sealed, so a name that
-repeats part of another name makes the index shorter. This is the setting of
-{ref t=Security_Audit.html#finding-7:finding 7}, for names in place of
-content. Design {ref t=design.html#what-observer-sees:§14.1} documents it for
-content only.
+{b:Problem.} Compression makes data shorter when parts of it repeat. The
+index is compressed before it is encrypted, and the encryption keeps the
+length. So the length of the sealed index, which the trailer shows
+(finding 27), changes with how much the names in it repeat each other. A
+name that repeats part of another name makes the index a little shorter.
+
+Thus a user who can add a file to the tree, and see the archive after each
+backup, can test a guess of a secret name: a file named with the right guess
+makes the index shorter. {ref t=Security_Audit.html#finding-7:Finding 7} is
+the same attack on file content, and design
+{ref t=design.html#what-observer-sees:§14.1} documents it for content only.
 
 {b:Attack.} A user who can add files to the tree, and see the archive after
 each backup, adds a file whose name is a guess of a secret name. In a test,
@@ -581,10 +653,20 @@ pad the sealed index to a bucket size, or do not compress a sealed index.
 
 {section 2 nc bid=finding-29: Finding 29. Create keeps the group bits, but not the group (low)}
 
-{b:Where:} {C:createTemp} in {C bc=/._:src/internal/archive/writer.go}. Tested.
+{b:Where:} {C:createTemp} in {C bc=/._:src/internal/archive/target.go} (in
+{C bc=/._:src/internal/archive/writer.go} in v1.1.4). Tested.
 
-{b:Problem.} The new archive gets the mode bits of the old one, but its group
-is the primary group of the user who creates it. Compact keeps the group.
+{b:Problem.} When create writes an archive in place of an existing file, the
+new file gets the mode bits of the old file, but not its group. A new file
+always gets the primary group of the user who makes it. When the mode lets
+the group read, a different group can then read the archive. Compact keeps
+both the mode and the group.
+
+{b:After the fixes of findings 13 to 20.} {C:createTemp} is now in
+{C bc=/._:src/internal/archive/target.go}. Since finding 17, the old mode is
+kept only for a file of the caller's own. A file of another user only limits
+the mode, and its group bits are then cleared when the umask clears them.
+This finding is open for the caller's own file.
 
 {b:Attack.} An archive is {C:-rw-r----- user:backup}. The user creates it
 again, and the new file is {C:-rw-r----- user:users}. Every member of
@@ -596,12 +678,21 @@ and clear the group bits and warn when it does not.
 
 {section 2 nc bid=finding-30: Finding 30. The temporary file of create is wider than the old archive for a short time (low)}
 
-{b:Where:} {C:createTemp} in {C bc=/._:src/internal/archive/writer.go}. Tested.
+{b:Where:} {C:createTemp} in {C bc=/._:src/internal/archive/target.go} (in
+{C bc=/._:src/internal/archive/writer.go} in v1.1.4). Tested.
 
-{b:Problem.} The temporary file is made with mode 0666 less the umask, and
-gets the mode of the old archive after that. When the old archive is 0600
-and the umask is 022, the file is 0644 for a short time. A descriptor opened
-in that time can read the whole new archive later.
+{b:Problem.} Create writes the new archive to a temporary file in the same
+directory, then renames that file to the name of the archive. It makes the
+temporary file with mode 0666 less the umask, often 0644, so that all users
+can read it. It sets the final mode only after that. In that time, another
+user can open the file. A file that is open stays readable after a change of
+mode, so that user can read the whole new archive while create writes it.
+
+{b:After the fixes of findings 13 to 20.} {C:createTemp} is now in
+{C bc=/._:src/internal/archive/target.go}, with the same order. Since
+finding 17, the final mode is the old mode for a file of the caller's own,
+and for a file of another user the old mode with the bits that the umask
+clears removed.
 
 {b:Evidence.} A watcher with inotify opened the file before its {C:chmod} in
 10 of 2000 creates.
@@ -616,8 +707,11 @@ the end, as compact does.
 {C bc=/._:src/internal/cli/mutate.go} and {C bc=/._:src/internal/cli/dryrun.go}.
 Tested.
 
-{b:Problem.} These paths ignore the error of each write. {C:--json} checks
-it and gives exit 4.
+{b:Problem.} {C:-t}, {C:-tv}, {C:--info}, {C:--verify} and {C:-n} write their
+result to the standard output. When a write fails, for example because the
+disk is full or the reader of a pipe stopped, these paths ignore the error
+and end with exit 0. A script then keeps a short or empty result as
+correct. {C:--json} checks each write, and gives exit 4.
 
 {b:Attack.} A script runs {C:eictar -tf a.ect > manifest} on a full disk. It
 gets a short manifest and exit 0, and keeps it as correct.
@@ -631,10 +725,13 @@ gets a short manifest and exit 0, and keeps it as correct.
 {C bc=/._:src/internal/cli/access_unix.go}. Tested (the mode); Code (the
 owner).
 
-{b:Problem.} The fix of {ref t=Security_Audit.html#finding-8:finding 8} warns
-when others can read the file. On Unix it does not warn when others can
-write it, or when another user owns it. On Windows, another owner gives a
-warning.
+{b:Problem.} A passphrase file holds the passphrase of encrypted archives.
+The fix of {ref t=Security_Audit.html#finding-8:finding 8} warns when other
+users can read the file. On Unix, the program gives no warning when other
+users can write the file, or when another user owns it. A user who can
+write the file can put a passphrase of their own in it. The next backup is
+then encrypted with that passphrase, and that user can read it. On Windows,
+a file with another owner gives a warning.
 
 {b:Attack.} Root encrypts backups with a passphrase file of mode 0622, or one
 that another user owns. That user writes a passphrase of their own into it
@@ -649,11 +746,17 @@ and the read are of the same file.
 {b:Where:} {C:IsStoredPath} in {C bc=/._:src/internal/fsutil/path.go}, and
 {C:os.Root} on Windows. Code only.
 
-{b:Problem.} {C:IsStoredPath} splits a path only on {C:/}. On Windows,
-{C:os.Root} cleans {C:x\\..} to {C:.}, and removes trailing dots and spaces.
-So a directory member {C:x\\..} names the destination, and {C:f}, {C:f.},
-{C:F} and {C:a\\..\\f} are one file. {C:os.Root} still refuses {C::},
-reserved names and a path that escapes, so nothing leaves the destination.
+{b:Problem.} A member path uses {C:/} between its parts. {C:IsStoredPath}
+refuses an empty part, {C:.} and {C:..}, but it splits the path only on
+{C:/}. On Windows, {C:\\} is also a separator, and Windows changes some
+names: it removes a dot or a space at the end of a name, and upper and lower
+case are the same. Thus the member {C:x\\..} names the destination itself,
+and {C:f}, {C:f.}, {C:F} and {C:a\\..\\f} name one file. {C:os.Root} still
+refuses {C::}, reserved names, and a path that goes out of the destination.
+
+{b:After the fixes of findings 13 to 20.} Since finding 13, extraction
+refuses a directory member that names the destination, on all systems
+(Code: not tested on Windows). The other aliases of one file are open.
 
 {b:Attack.} An archive changes the times and the read-only attribute of the
 destination, and goes round the rules on collisions. Windows restores no
@@ -669,11 +772,15 @@ systems.
 {b:Where:} {C:writeFile} in {C bc=/._:src/internal/archive/extract.go}: the
 xattrs, then {C:fchown}, then {C:fchmod}. Code only.
 
-{b:Problem.} On Linux, {C:fchown} of a regular file clears
-{C:security.capability}. So {C:-p --preserve-owner} as root never restores a
-file capability, which design {ref t=design.html#metadata-extraction:§7.7}
-says it does. {C:--diff-extract} as root reports a false difference for each
-such file. The failure is safe: a capability is lost, never added.
+{b:Problem.} A file capability gives a program some root rights without
+setuid. For example, {C:ping} can have one. Linux keeps it in the extended
+attribute {C:security.capability}, and removes it when the owner of the file
+changes, as a safety rule. Extraction sets the xattrs first, then the owner,
+then the mode. So {C:-p --preserve-owner} as root sets the capability, and
+the change of owner then removes it. Design
+{ref t=design.html#metadata-extraction:§7.7} says that it is restored.
+{C:--diff-extract} as root reports a false difference for each such file.
+The failure is safe: a capability is lost, never added.
 
 {b:Fix.} The owner first, then the xattrs, then the mode. Test it in the CI
 job that runs as root.
@@ -683,11 +790,14 @@ job that runs as root.
 {b:Where:} {C bc=/._:src/internal/format/header.go}; the keyed index digest
 covers the uuid, the generation and the index, not the header. Tested.
 
-{b:Problem.} With no passphrase, an attacker can set the creation time of an
-encrypted archive. {C:--info} shows the new time, and {C:--verify} passes.
-Design {ref t=design.html#integrity-its-limits:§14.4} names only the trailer
-flags as a field without authentication. The uuid is bound into each key,
-and a change of the other fields breaks the read.
+{b:Problem.} The header of the archive holds its creation time. In an
+encrypted archive, a keyed digest proves that nobody changed the index, but
+the header is not in that digest. Thus someone with no passphrase can change
+the creation time. {C:--info} shows the new time, and {C:--verify} passes.
+Design {ref t=design.html#integrity-its-limits:§14.4} lists the fields that
+have no protection, and names only the trailer flags. A change of the other
+fields of the header breaks the read, because the archive uuid is part of
+each key.
 
 {b:Fix.} Name the creation time in {ref t=design.html#integrity-its-limits:§14.4}.
 In a later format version, bind the header into the input of the index
@@ -698,12 +808,19 @@ digest.
 {b:Where:} the append path of {C bc=/._:src/internal/archive/writer.go}.
 Tested.
 
-{b:Problem.} Design {ref t=design.html#integrity-its-limits:§14.4} documents
-a rollback as putting back an older archive. But an append writes after the
-old trailer, so the current file holds each earlier generation until a
-compact. To cut the file after an earlier trailer is enough: the archive
-opens, {C:--verify} passes, and deleted or replaced members come back. A
-{C:--repair} after damage at the end does the same.
+{b:Problem.} A rollback is an attack that puts back an older state of the
+archive, for example to undo the delete of a file. Design
+{ref t=design.html#integrity-its-limits:§14.4} describes it as putting back an
+older copy of the file. But an append writes after the old trailer, so the
+current file still holds each earlier generation until a compact. To cut the
+file just after an earlier trailer is enough: the archive opens,
+{C:--verify} passes, and deleted or replaced members come back. No old copy
+is necessary.
+
+{b:After the fixes of findings 13 to 20.} Since finding 20, {C:--repair}
+asks for {C:--discard-damaged} before it removes a generation that looks
+complete. A repair still cuts back to an earlier generation, but only with
+that option, or after an interrupted write.
 
 {b:Fix.} Say in {ref t=design.html#integrity-its-limits:§14.4} and the man
 page that a truncation is a rollback, and that only {C:--compact} removes the
@@ -715,10 +832,13 @@ generation in another place.
 {b:Where:} {C:OpenAppend}, {C:Writer.Close} and {C:Writer.abort} in
 {C bc=/._:src/internal/archive/writer.go}. Code only.
 
-{b:Problem.} The writer borrows the keys of the reader, and no code sets them
-to zero after {C:-r}, {C:-u} or {C:--delete}. Design
-{ref t=design.html#keys-passphrases:§14.2} says that the reader sets the data
-key to zero when it closes. Create, compact and the change of passphrase do.
+{b:Problem.} The data key decrypts the content of an encrypted archive. The
+program sets each key to zero in memory when it no longer needs it, so that
+a later memory dump or swap file does not show it. {C:-r}, {C:-u} and
+{C:--delete} do not: the writer uses the keys of the reader, and no code
+sets them to zero at the end. Design {ref t=design.html#keys-passphrases:§14.2}
+says that the reader sets the data key to zero when it closes. Create,
+compact and the change of passphrase do so.
 
 {b:Fix.} Call {C:Keys.Zero} in {C:Writer.Close} and {C:Writer.abort} for a
 writer that {C:OpenAppend} made.
@@ -727,10 +847,14 @@ writer that {C:OpenAppend} made.
 
 {b:Where:} the JSON output in {C bc=/._:src/internal/cli/ops.go}. Tested.
 
-{b:Problem.} {C:encoding/json} escapes C0 characters, but not U+0080 to
-U+009F or the text-direction characters U+202A to U+202E and U+2066 to
-U+2069. Design {ref t=design.html#names-terminal:§10.13} says that {C:--json}
-escapes each name. On a terminal, a crafted name can show as another name.
+{b:Problem.} {C:--json} writes each name as a JSON string. The JSON encoder
+of Go escapes the control characters U+0000 to U+001F. It does not escape
+the C1 control characters U+0080 to U+009F, or the characters that change
+the direction of text: U+202A to U+202E and U+2066 to U+2069. Some terminals
+act on C1 characters. A direction character can make a name show as another
+name, for example with its extension reversed. Design
+{ref t=design.html#names-terminal:§10.13} says that {C:--json} escapes each
+name.
 
 {b:Fix.} Write these characters as {C:\\uXXXX} after the encode, which is
 valid JSON, or correct the design.
@@ -740,10 +864,16 @@ valid JSON, or correct the design.
 {b:Where:} {C:osSrcPaths.Open} in {C bc=/._:src/internal/archive/src.go}, which
 opens with no {C:O_NONBLOCK}. Tested through a test hook.
 
-{b:Problem.} A user who can write the tree points a link at a file, then at a
-FIFO after the walk. A {C:-h} backup waits for ever, with no message. {C:-h}
-follows links by design ({ref t=design.html#archiving-tree-that-other:§14.5}),
-so the effect is a hang only.
+{b:Problem.} A FIFO (a named pipe) makes an open wait until another process
+opens its other end. The walk never waits on one: it opens each file with
+{C:O_NONBLOCK}, and refuses a file that is not a regular file. With {C:-h},
+the program follows symbolic links, and opens the target of a link a second
+time later, when it reads the content. That open has no {C:O_NONBLOCK}. A
+user who can write the tree can point a link at a normal file during the
+walk, and at a FIFO after it. The open then waits for ever, and the backup
+stops with no message. {C:-h} follows links by design
+({ref t=design.html#archiving-tree-that-other:§14.5}), so the effect is a hang
+only.
 
 {b:Fix.} Open with {C:O_RDONLY} and {C:O_NONBLOCK}, as the other opens of the
 walk do.
@@ -755,11 +885,14 @@ walk do.
 {C:defer}. Tested (the temporary file); Code (the prompt). Two parts of this
 review found the prompt case separately.
 
-{b:Problem.} {C:SIGINT} or {C:SIGTERM} during a create leaves the temporary
-file {C:.NAME.create-*}, with the mode of the old archive and a part of the
-archive, in the clear unless {C:-e}. A later walk of that directory stores
-it. A compact leaves {C:.NAME.rewrite-*}. Ctrl-C at the passphrase prompt
-ends the process before the {C:defer}, so echo stays off.
+{b:Problem.} The program does not catch signals. Ctrl-C ({C:SIGINT}), or
+{C:SIGTERM} from {C:kill}, ends the process at once, and no clean-up code
+runs. During a create, the temporary file {C:.NAME.create-*} stays in the
+directory. It holds a part of the new archive, in the clear unless {C:-e}.
+A later backup of that directory stores this file too. A compact leaves
+{C:.NAME.rewrite-*}. At the passphrase prompt, the program turns off the
+echo of the terminal, and turns it on again in a deferred call. Ctrl-C ends
+the process before that call, so the terminal stays with no echo.
 
 {b:Fix.} Catch {C:SIGINT}, {C:SIGTERM} and {C:SIGHUP}: restore the terminal,
 remove the temporary file, and exit with 130 or 143.
@@ -769,12 +902,26 @@ remove the temporary file, and exit with 130 or 143.
 {b:Where:} {C:MayFollow} in {C bc=/._:src/internal/meta/meta_windows.go}, and
 the rewrite in {C bc=/._:src/internal/archive/mutate.go}. Code only.
 
-{b:Problem.} On Windows, {C:checkLinks} does nothing, so a junction that
-another user made on the path is followed, and the rename replaces its
-target. Compact, the change of passphrase and {C:--encrypt-archive} write a
-new file that inherits the ACL of the directory, so an explicit ACL on the
+{b:Problem.} On Unix, the program follows a link in the path of {C:-f} only
+when the kernel rule for links in shared directories allows it
+({ref t=Security_Audit.html#finding-4:finding 4}, and findings 15 and 16).
+Windows has junctions, which act as links to directories. On Windows, that
+rule allows each link and each junction. So a junction that another user put
+on the path is followed, and the rename of the new archive replaces a file
+in the target of the junction.
+
+Compact, the change of passphrase and {C:--encrypt-archive} also write a new
+file and rename it over the archive. The new file gets the access control
+list (ACL) that the directory gives to new files, so an explicit ACL on the
 archive is lost. Design {ref t=design.html#other-platforms:§15.1} says that
-modes are not kept, but does not name the ACL.
+modes are not kept on Windows, but does not name the ACL.
+
+{b:After the fixes of findings 13 to 20.} {C:checkLinks} is now in
+{C bc=/._:src/internal/archive/resolve_windows.go}, and {C:MayFollow} on
+Windows still allows each link. Since findings 15 to 17, create and compact
+make sure that the file they open is the file that the resolution found,
+also on Windows. That stops a swap after the resolution, but not a junction
+that was there before it.
 
 {b:Fix.} Copy the DACL of the old file before the rename. Refuse a reparse
 point in {C:-f} that the caller does not own, or document the case.
@@ -784,11 +931,14 @@ point in {C:-f} that the caller does not own, or document the case.
 {b:Where:} shared content, {ref t=design.html#identical-content-m11:§4.3}.
 Tested.
 
-{b:Problem.} This is the feature as designed: each member that shares
-content is written in full. A plain archive of 1.4 MB lists 105 GB. With an
-owner of 1 GiB of zeros, the same index gives about 100 TB. Design
-{ref t=design.html#extraction-reads-disk:§14.3} does not name this cost
-beside the decompression bombs.
+{b:Problem.} With shared content, many members can name one owner, and
+extraction writes the full content for each of them. This is the feature as
+designed. But it lets a small archive extract to a very large tree: a plain
+archive of 1.4 MB lists 105 GB. With an owner of 1 GiB of zeros, the same
+index gives about 100 TB. Design
+{ref t=design.html#extraction-reads-disk:§14.3} describes the bounds on
+decompression bombs, but does not name this cost. The fix of finding 19
+bounds the memory of the index, not the bytes that an extraction writes.
 
 {b:Fix.} Document it in {ref t=design.html#extraction-reads-disk:§14.3}. The
 user sees the total in {C:-tv} and {C:--info} before an extraction. An option
@@ -800,9 +950,13 @@ selected total, lets a script bound it.
 {b:Where:} {C:ErrUnknownCodec} in {C bc=/._:src/internal/codec/codec.go}, and
 {C:exitCodeFor} in {C bc=/._:src/internal/cli/run.go}. Code only.
 
-{b:Problem.} An archive that names a codec that this build does not have is
-"too new or damaged", which is exit 3 ({ref t=design.html#exit-codes:§10.7}).
-The error has no mapping, so it gives exit 4, an I/O error.
+{b:Problem.} The exit code tells a script what went wrong. Exit 3 means
+that the archive is damaged, or too new for this build. Exit 4 means an
+error of input or output. An archive that names a codec that this build
+does not have is too new or damaged, so it must give exit 3
+({ref t=design.html#exit-codes:§10.7}). The error of an unknown codec has no
+mapping to an exit code, so it gives exit 4. A script can then take a
+damaged archive for a fault of the disk.
 
 {b:Fix.} Map {C:codec.ErrUnknownCodec} to exit 3, with a test.
 
@@ -811,10 +965,12 @@ The error has no mapping, so it gives exit 4, an I/O error.
 {b:Where:} {C:OpenAppend} in {C bc=/._:src/internal/archive/writer.go}. Code
 only.
 
-{b:Problem.} {C:--compact} drops a tombstone with the highest id, and the next
-append takes the highest id plus one. So an id comes back. format.md §8.3
-says that an id is never used again. Each new blob has a new salt and key, so
-this has no effect on the cryptography.
+{b:Problem.} format.md §8.3 says that an id is never used again. An append
+gives each new member the highest id plus one. {C:--compact} removes
+tombstones. When it removes the tombstone with the highest id, the next
+append gives that id again, to a different file. Each new blob has a new
+salt and a new key, so the reuse has no effect on the encryption. It breaks
+a rule that the format states.
 
 {b:Fix.} Keep the highest id ever used, for example in the index, or correct
 format.md §8.3.
@@ -828,7 +984,7 @@ format.md §8.3.
 | 3 | Holds | With {C:-h}, finding 39 makes the open wait, but no wrong file is read. |
 | 4 | Holds again after the fix of findings 15 to 17 | Findings 15 and 16 went round the rule, and finding 17 was the same pattern for a file. Finding 41 on Windows is open. |
 | 5 | Holds | |
-| 6 | Holds for the bytes | Finding 19 goes round it in Go memory. |
+| 6 | Holds again after the fix of finding 19 | Finding 19 went round it in Go memory. The memory of the decoded index is now bounded too. |
 | 7 | Documented | Finding 28 is the same inference for names. |
 | 8 | Holds for reads | Finding 32: writers and other owners give no warning. |
 | 9 | Documented | Findings 26, 36 and 37 add to the known limits. |
