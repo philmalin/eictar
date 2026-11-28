@@ -2175,7 +2175,23 @@ ends with a whole trailer. Its newest generation was complete, and later its
 trailer or its index was damaged. A repair then removes a whole generation
 that was committed: the members that it added or changed are lost.
 
-Thus, if the file ends with the trailer magic, {C:--repair} stops with exit 3
+The damage can also be in the magic. Thus the last 96 bytes are also a
+trailer when two checks pass with the correct magic in their first 8 bytes:
+
+{list t=*:
+  {item: The CRC of the trailer matches. The CRC also covers the magic, so
+  all of the other 88 bytes are correct.}
+  {item: The index ends where the trailer starts, as the writer puts it.}
+}
+
+The end of an interrupted write passes both checks by chance only about one
+time in 2{S:32}. Then the repair refuses, which loses nothing. Before this
+rule, one bad byte in the magic made {C:--repair} remove a committed
+generation with exit 0 ({C:Security_Audit_Pass_2.eml}, finding
+20). Damage in the magic and also in another byte of the
+trailer still looks like an interrupted write.
+
+Thus, if the file ends with a trailer, {C:--repair} stops with exit 3
 and changes nothing. The message gives the generation that a repair restores
 and the number of bytes that it removes. The user can restore the archive
 from a copy, or give {C:--discard-damaged} to remove the generation. A
@@ -2187,7 +2203,7 @@ One crash can also end the file with the magic: a power cut in the write of
 a trailer that falls across two sectors, when only the first sector reaches
 the disk. Then the refusal is not necessary, but it loses nothing: the
 generation was not committed, and {C:--discard-damaged} removes it.
-{C:TestRepairOfADamagedTrailer}, {C:TestRepairOfAnInterruptedWrite} and
+{C:TestRepairOfADamagedTrailer}, {C:TestEndsWithTrailer}, {C:TestRepairOfAnInterruptedWrite} and
 {C:TestRepairThroughRun} cover these rules.
 
 The body has no framing, so a scan cannot recover an archive whose every

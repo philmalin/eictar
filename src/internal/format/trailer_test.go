@@ -242,3 +242,37 @@ func TestTrailerFlagAccessors(t *testing.T) {
 		t.Error("both flags should report set")
 	}
 }
+
+// TestTrailerUnmarshalWithAnyMagic: a trailer whose damage is in its magic
+// alone decodes, from the tail of its input, and the input is not changed.
+// Other damage is still refused (doc/Security_Audit_Pass_2.eml, finding 20).
+func TestTrailerUnmarshalWithAnyMagic(t *testing.T) {
+	want := sampleTrailer()
+	b, err := want.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = append([]byte("lead"), b...)
+	b[4], b[11] = 'X', 'Y' // the first and the last byte of the magic
+	in := string(b)
+	var got Trailer
+	if err := got.UnmarshalWithAnyMagic(b); err != nil || got != want {
+		t.Errorf("a bad magic: %+v, %v, want %+v", got, err, want)
+	}
+	if string(b) != in {
+		t.Error("the input changed")
+	}
+	if err := got.UnmarshalWithAnyMagic(b[4:]); err != nil || got != want {
+		t.Errorf("a bad magic, with no bytes before it: %+v, %v", got, err)
+	}
+	if err := got.UnmarshalBinary(b); !errors.Is(err, ErrBadMagic) {
+		t.Errorf("UnmarshalBinary of a bad magic: %v, want ErrBadMagic", err)
+	}
+	b[30] ^= 1
+	if err := got.UnmarshalWithAnyMagic(b); !errors.Is(err, ErrChecksum) {
+		t.Errorf("a bad magic and a bad byte: %v, want ErrChecksum", err)
+	}
+	if err := got.UnmarshalWithAnyMagic(b[:TrailerSize-1]); !errors.Is(err, ErrTruncated) {
+		t.Errorf("a short trailer: %v, want ErrTruncated", err)
+	}
+}

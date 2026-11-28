@@ -103,6 +103,21 @@ func (t *Trailer) UnmarshalBinary(b []byte) error {
 	return nil
 }
 
+// UnmarshalWithAnyMagic is UnmarshalBinary, with the trailer magic taken as
+// right whatever its bytes are. The CRC covers the magic, so a trailer that
+// decodes so is a whole trailer with damage in its magic alone. Repair uses
+// it to tell such a trailer from the end of an interrupted write
+// (doc/Security_Audit_Pass_2.eml, finding 20).
+func (t *Trailer) UnmarshalWithAnyMagic(b []byte) error {
+	if len(b) < TrailerSize {
+		return t.UnmarshalBinary(b)
+	}
+	c := make([]byte, TrailerSize)
+	copy(c, b[len(b)-TrailerSize:])
+	copy(c, TrailerMagic[:])
+	return t.UnmarshalBinary(c)
+}
+
 // ValidateAgainst checks the trailer against the archive header and the total
 // file size. A trailer that passes its own CRC can still be nonsense - an
 // index that starts before the body or runs past the end of the file - and

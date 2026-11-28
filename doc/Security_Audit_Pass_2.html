@@ -803,7 +803,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 19 are fixed after v1.1.4; the others are open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 20 are fixed after v1.1.4; the others are open </div>
 </td>
 </tr>
 </tbody>
@@ -970,7 +970,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1591,6 +1591,21 @@ separate build.</div>
 the magic left out, read as a trailer whose index ends at the trailer and
 whose generation follows the one before. Better, offer to write the magic
 again.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">endsWithTrailer</tt>, in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go</tt>, also takes the last 96 bytes for a
+trailer when their CRC matches with the correct magic in place, and the
+index ends where the trailer starts. The CRC covers the magic, so then the
+other 88 bytes are correct. The end of an interrupted write passes by chance
+about once in 2<sup>32</sup>, and then the repair refuses, which loses nothing. The
+check of the generation was not added: the CRC and the end of the index are
+already enough, and a check more could only make the repair remove more.
+The repair does not write the magic again: <tt class="code">--discard-damaged</tt> and a copy
+stay the two ways out. Damage in the magic and also in another byte of the
+trailer still looks like an interrupted write.
+<tt class="code">TestRepairOfADamagedTrailer</tt> changes the first and the last byte of the
+magic, in a plain and an encrypted archive: before the fix, each repair
+removed the generation with no error. Design
+<a href = "design.html#repair">§9.5</a> has the rule.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-21"> Finding 21. Blobs that overlap (low)</h2>
 <div class="par"><b>Where:</b> <tt class="code">validateMemberRanges</tt> in

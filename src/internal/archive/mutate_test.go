@@ -616,18 +616,40 @@ func TestCrashAtEveryCut(t *testing.T) {
 // with a whole trailer. A repair would remove the whole generation, so it
 // stops and changes nothing. -n says what it would remove, and changes
 // nothing. --discard-damaged removes it (doc/design.eml 9.5).
+//
+// Also when the bad byte is in the trailer magic: repair took that for an
+// interrupted write, and removed the generation with exit 0
+// (doc/Security_Audit_Pass_2.eml, finding 20).
 func TestRepairOfADamagedTrailer(t *testing.T) {
+	for _, enc := range []bool{false, true} {
+		for _, at := range []struct {
+			name string
+			back int64 // from the end of the file
+		}{
+			{"crc", 10},
+			{"first byte of the magic", format.TrailerSize},
+			{"last byte of the magic", format.TrailerSize - 7},
+		} {
+			t.Run(fmt.Sprintf("%s, encrypted %v", at.name, enc), func(t *testing.T) {
+				repairOfADamagedTrailer(t, enc, at.back)
+			})
+		}
+	}
+}
+
+func repairOfADamagedTrailer(t *testing.T, enc bool, back int64) {
 	tree := mutTree(t)
-	archive := mkArchive(t, tree, false, "t/a.txt")
+	archive := mkArchive(t, tree, enc, "t/a.txt")
 	first := readAll(t, archive)
-	if _, err := appendTo(t, archive, tree, false, nil, "t/b.txt"); err != nil {
+	if _, err := appendTo(t, archive, tree, enc, nil, "t/b.txt"); err != nil {
 		t.Fatal(err)
 	}
-	flipByteAt(t, archive, mustStat(t, archive).Size()-10)
+	flipByteAt(t, archive, mustStat(t, archive).Size()-back)
+	open := openFor(enc)
 	damaged := readAll(t, archive)
 	removed := int64(len(damaged) - len(first))
 
-	res, err := RepairArchive(archive, OpenOptions{})
+	res, err := RepairArchive(archive, open)
 	if !errors.Is(err, ErrDamagedGeneration) || !IsDamage(err) || !strings.Contains(err.Error(), "--discard-damaged") {
 		t.Errorf("repair of a damaged trailer: %v, want ErrDamagedGeneration", err)
 	}
@@ -639,7 +661,7 @@ func TestRepairOfADamagedTrailer(t *testing.T) {
 	}
 
 	for _, discard := range []bool{false, true} {
-		res, err = RepairArchiveWith(archive, OpenOptions{}, RepairOptions{DryRun: true, DiscardDamaged: discard})
+		res, err = RepairArchiveWith(archive, open, RepairOptions{DryRun: true, DiscardDamaged: discard})
 		if err != nil || !res.Complete || res.Generation != 1 || res.Removed != removed {
 			t.Errorf("-n (discard %v): %+v, %v", discard, res, err)
 		}
@@ -648,7 +670,7 @@ func TestRepairOfADamagedTrailer(t *testing.T) {
 		}
 	}
 
-	res, err = RepairArchiveWith(archive, OpenOptions{}, RepairOptions{DiscardDamaged: true})
+	res, err = RepairArchiveWith(archive, open, RepairOptions{DiscardDamaged: true})
 	if err != nil || res.Generation != 1 || res.Removed != removed {
 		t.Errorf("--discard-damaged: %+v, %v", res, err)
 	}
@@ -1620,5 +1642,45 @@ func TestReplaceWhileAReaderIsOpen(t *testing.T) {
 	var got bytes.Buffer
 	if err := r.WriteMember(&m[0], &got); err != nil {
 		t.Fatalf("the open reader cannot read the old file: %v", err)
+	}
+}
+
+// TestEndsWithTrailer: a trailer with a bad magic counts as a trailer only
+// when the rest of it is whole and its index ends where it starts
+// (doc/Security_Audit_Pass_2.eml, finding 20).
+func TestEndsWithTrailer(t *testing.T) {
+	const size = 10000
+	end := uint64(size - format.TrailerSize)
+	trailer := func(off, length uint64) []byte {
+		tr := format.Trailer{VersionMajor: format.VersionMajor, Generation: 2, IndexOffset: off, IndexLength: length}
+		b, err := tr.MarshalBinary()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	badMagic := func(b []byte) []byte {
+		b[3] ^= 0x20
+		return b
+	}
+	for _, c := range []struct {
+		name string
+		last []byte
+		want bool
+	}{
+		{"a whole trailer", trailer(end-100, 100), true},
+		{"the magic, and nothing more is right", append(bytes.Clone(trailerMagic), make([]byte, format.TrailerSize-8)...), true},
+		{"a bad magic", badMagic(trailer(end-100, 100)), true},
+		{"a bad magic and another bad byte", func() []byte { b := badMagic(trailer(end-100, 100)); b[20] ^= 1; return b }(), false},
+		{"a bad magic, and the index ends before the trailer", badMagic(trailer(end-101, 100)), false},
+		// Only the end of the index is checked: the reader checks the rest.
+		{"a bad magic, and the index fills the file", badMagic(trailer(0, end)), true},
+		{"a bad magic, and the index starts before the file", badMagic(trailer(0, end+1)), false},
+		{"blob bytes", bytes.Repeat([]byte("blob"), format.TrailerSize/4), false},
+		{"too short", []byte("EICTRAI"), false},
+	} {
+		if got := endsWithTrailer(c.last, size); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
 	}
 }

@@ -4134,7 +4134,22 @@ no trailer. A file that ends with the trailer magic, 96 bytes from its end,
 ends with a whole trailer. Its newest generation was complete, and later its
 trailer or its index was damaged. A repair then removes a whole generation
 that was committed: the members that it added or changed are lost.</div>
-<div class="par">Thus, if the file ends with the trailer magic, <tt class="code">--repair</tt> stops with exit 3
+<div class="par">The damage can also be in the magic. Thus the last 96 bytes are also a
+trailer when two checks pass with the correct magic in their first 8 bytes:</div>
+<ul>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> The CRC of the trailer matches. The CRC also covers the magic, so
+  all of the other 88 bytes are correct.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;"> The index ends where the trailer starts, as the writer puts it.</div>
+  </li>
+</ul>
+<div class="par">The end of an interrupted write passes both checks by chance only about one
+time in 2<sup>32</sup>. Then the repair refuses, which loses nothing. Before this
+rule, one bad byte in the magic made <tt class="code">--repair</tt> remove a committed
+generation with exit 0 (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding
+20). Damage in the magic and also in another byte of the
+trailer still looks like an interrupted write.</div>
+<div class="par">Thus, if the file ends with a trailer, <tt class="code">--repair</tt> stops with exit 3
 and changes nothing. The message gives the generation that a repair restores
 and the number of bytes that it removes. The user can restore the archive
 from a copy, or give <tt class="code">--discard-damaged</tt> to remove the generation. A
@@ -4145,7 +4160,7 @@ scans as a repair does.</div>
 a trailer that falls across two sectors, when only the first sector reaches
 the disk. Then the refusal is not necessary, but it loses nothing: the
 generation was not committed, and <tt class="code">--discard-damaged</tt> removes it.
-<tt class="code">TestRepairOfADamagedTrailer</tt>, <tt class="code">TestRepairOfAnInterruptedWrite</tt> and
+<tt class="code">TestRepairOfADamagedTrailer</tt>, <tt class="code">TestEndsWithTrailer</tt>, <tt class="code">TestRepairOfAnInterruptedWrite</tt> and
 <tt class="code">TestRepairThroughRun</tt> cover these rules.</div>
 <div class="par">The body has no framing, so a scan cannot recover an archive whose every
 trailer is damaged. This is the cost of the unframed body (<a href = "#member-payloads-chunks-compression">§4</a>).</div>

@@ -689,3 +689,12 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   same rules to the catalog. `TestIndexOfEmptyMembersIsRefusedBeforeTheDecode`,
   `TestIndexWithNestedCodecParametersIsRefused`, `TestRealIndexesDecode`
   and `TestDecodedCost` cover it.
+- `--repair` takes a trailer with damage in its magic alone for a trailer
+  (design.eml §9.5). The last 96 bytes are a trailer when their CRC
+  matches with the correct magic in place, and the index ends where the
+  trailer starts. Then the repair stops with exit 3, as for other damage
+  to a complete generation, and `--discard-damaged` removes the
+  generation. Before, a repair looked only at the 8 bytes of the magic.
+  One bad byte there made it take the generation for an interrupted write
+  and remove it with exit 0 (finding 20). `TestRepairOfADamagedTrailer`
+  and `TestEndsWithTrailer` cover it.

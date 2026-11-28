@@ -225,7 +225,8 @@ generation. An archive that opens correctly is not changed.
 .IP
 A crash leaves the file with no trailer at its end. If the file ends with a
 trailer, the newest generation most likely was complete, and its trailer or
-its index is damaged. The repair would remove that whole generation. Thus
+its index is damaged. A trailer with damage in its first 8 bytes alone, the
+magic, also counts. The repair would remove that whole generation. Thus
 it stops with exit 3, tells how many bytes it would remove, and changes
 nothing. Restore the archive from a copy, or use
 .B \-\-discard\-damaged

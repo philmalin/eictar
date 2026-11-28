@@ -1233,15 +1233,15 @@ func RepairArchiveWith(path string, open OpenOptions, opt RepairOptions) (res Re
 	}
 
 	body := base.hdr.BodyOffset()
-	// A file that ends with the magic of a trailer ends with a whole one: the
-	// trailer is the last write, and one write. An interrupted write ends in
-	// blob or index bytes instead (doc/design.eml 9.5).
+	// A file that ends with a trailer ends with a whole one: the trailer is
+	// the last write, and one write. An interrupted write ends in blob or
+	// index bytes instead (doc/design.eml 9.5).
 	if size >= body+format.TrailerSize {
-		magic := make([]byte, len(trailerMagic))
-		if _, err := f.ReadAt(magic, size-format.TrailerSize); err != nil {
+		last := make([]byte, format.TrailerSize)
+		if _, err := f.ReadAt(last, size-format.TrailerSize); err != nil {
 			return res, fmt.Errorf("%s: reading: %w", path, err)
 		}
-		res.Complete = bytes.Equal(magic, trailerMagic)
+		res.Complete = endsWithTrailer(last, size)
 	}
 	buf := make([]byte, repairWindow)
 	end := size
@@ -1297,6 +1297,27 @@ func RepairArchiveWith(path string, open OpenOptions, opt RepairOptions) (res Re
 	}
 	return res, fmt.Errorf("%s: %w: no complete generation found; the archive cannot be repaired",
 		path, format.ErrCorruptIndex)
+}
+
+// endsWithTrailer reports whether last, the last bytes of a file of size
+// bytes, is a trailer: it starts with the magic, or it is a whole trailer
+// with damage in its magic alone. That is, with the right magic, its CRC
+// matches, and its index ends where the trailer starts, as the writer puts
+// it. One bad byte in the magic made repair take a committed generation for
+// an interrupted write, and remove it with no question
+// (doc/Security_Audit_Pass_2.eml, finding 20). The end of an interrupted
+// write passes these checks by chance about once in 2^32 times, and then the
+// repair asks for --discard-damaged.
+func endsWithTrailer(last []byte, size int64) bool {
+	if bytes.HasPrefix(last, trailerMagic) {
+		return true
+	}
+	var tr format.Trailer
+	if tr.UnmarshalWithAnyMagic(last) != nil {
+		return false
+	}
+	end := uint64(size - format.TrailerSize)
+	return tr.IndexLength <= end && tr.IndexOffset == end-tr.IndexLength
 }
 
 // damage lists the errors that mean the archive's bytes are damaged or were
