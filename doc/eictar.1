@@ -1075,6 +1075,11 @@ and stops with exit 3.
 When create replaces a file of another user, the new archive does not get
 the mode of that file: it gets 0666 less the umask, with no bit that the
 old file does not have.
+The new archive gets the group of the file that it replaces.
+When the system does not permit that group, the new archive gets no group
+bits, and a warning says so.
+While create writes, the new archive has mode 0600 less the umask, and it
+gets its final mode at the end.
 .IP \(bu 2
 Identical content and
 .B train

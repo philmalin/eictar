@@ -26,6 +26,7 @@ import (
 	"github.com/philmalin/eictar/src/internal/crypt"
 	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/fsutil"
+	"github.com/philmalin/eictar/src/internal/meta"
 )
 
 // Defaults for the writer and the pipeline.
@@ -69,6 +70,10 @@ type Options struct {
 	// one"; an encrypted archive must supply the id its keys were derived
 	// against.
 	ArchiveUUID [16]byte
+
+	// Warn, when set, reports a problem that does not stop the create: the
+	// new archive could not get the group of the file that it replaces.
+	Warn func(format string, args ...any)
 }
 
 // Writer builds an archive. Members are added one at a time and the index is
@@ -86,6 +91,11 @@ type Writer struct {
 	// guard is the file a create replaces, held open to keep its lock until
 	// the rename (doc/design.eml 9.6). It is nil when nothing was there.
 	guard archiveFile
+	// mode is the mode that the new archive gets at the end, less umask
+	// (setFinalMode). warn is Options.Warn.
+	mode  targetMode
+	umask fs.FileMode
+	warn  func(format string, args ...any)
 
 	hdr   format.Header
 	index format.Index
@@ -150,7 +160,7 @@ func Create(path string, opt Options) (*Writer, error) {
 		enc.Close()
 		return nil, err
 	}
-	f, self, tmpPath, err := createTemp(target, mode)
+	f, self, tmpPath, err := createTemp(target)
 	if err != nil {
 		enc.Close()
 		if guard != nil {
@@ -165,6 +175,9 @@ func Create(path string, opt Options) (*Writer, error) {
 		path:        target,
 		tmpPath:     tmpPath,
 		guard:       guard,
+		mode:        mode,
+		umask:       fs.FileMode(meta.Umask()),
+		warn:        opt.Warn,
 		enc:         enc,
 		codecName:   codecName,
 		codecRef:    format.NoCodec,
@@ -485,6 +498,12 @@ func (w *Writer) Close() error {
 		w.discard()
 		return err
 	}
+	if w.tmpPath != "" {
+		if err := w.setFinalMode(); err != nil {
+			w.discard()
+			return err
+		}
+	}
 	if err := w.f.Sync(); err != nil {
 		w.discard()
 		return fmt.Errorf("syncing %s: %w", w.path, err)
@@ -514,6 +533,29 @@ func (w *Writer) Close() error {
 		return fmt.Errorf("replacing %s: %w", w.path, err)
 	}
 	return fsys.SyncDir(filepath.Dir(w.path))
+}
+
+// setFinalMode gives the new archive its mode and group, after the last
+// write and before the rename. Until then the file has mode 0600: a user
+// who opened it while other users could read it can read all that it gets
+// after (doc/Security_Audit_Pass_2.eml, finding 30). The group is the group
+// of the file that the archive replaces. When the system does not permit
+// that group, the new file gets no group bits: the bits of the old group
+// must not let another group read it (finding 29).
+func (w *Writer) setFinalMode() error {
+	perm := w.mode.final(w.umask)
+	if self := meta.Stat(w.self); w.mode.hasGID && self.OK && self.GID != w.mode.gid {
+		if err := w.f.Chown(-1, int(w.mode.gid)); err != nil {
+			perm &^= 0o070
+			if w.warn != nil {
+				w.warn("%s: could not keep the group %d (%v), so the group gets no access", w.path, w.mode.gid, err)
+			}
+		}
+	}
+	if err := w.f.Chmod(perm); err != nil {
+		return fmt.Errorf("setting the mode of %s: %w", w.path, err)
+	}
+	return nil
 }
 
 // SameFile reports whether fi is the file this writer is writing. The walk

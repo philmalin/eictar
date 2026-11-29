@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 20, 25, 31, 32, 37, 39 and 43 are fixed after v1.1.4; the others are open |
+| Status | findings 13 to 20, 25, 29 to 32, 37, 39 and 43 are fixed after v1.1.4; the others are open |
 }
 
 {contents l=2}
@@ -60,8 +60,8 @@ names one finding in both documents.
 | 26 | Low | An append to a plaintext archive put in place of an encrypted one stores new content in the clear | Tested | Open |
 | 27 | Low | With {C:--encrypt-index}, the trailers show the member count and the size of each generation | Tested | Open |
 | 28 | Low | With {C:--encrypt-index}, the length of the compressed index lets an attacker test a guess of a name | Tested | Open |
-| 29 | Low | Create keeps the group bits of the old archive, but not its group | Tested | Open |
-| 30 | Low | The temporary file of create is wider than the old archive for a short time | Tested | Open |
+| 29 | Low | Create keeps the group bits of the old archive, but not its group | Tested | Fixed after v1.1.4 |
+| 30 | Low | The temporary file of create is wider than the old archive for a short time | Tested | Fixed after v1.1.4 |
 | 31 | Low | A failed write of the output of {C:-t}, {C:--info}, {C:--verify} or {C:-n} gives exit 0 | Tested | Fixed after v1.1.4 |
 | 32 | Low | The check of a passphrase file does not look at its write bits or its owner on Unix | Tested | Fixed after v1.1.4 |
 | 33 | Low | Windows: a member {C:x\\..} names the destination, and other names are aliases | Code | Open |
@@ -686,6 +686,19 @@ change.
 {b:Fix.} Do as compact does: keep the old group when the system permits it,
 and clear the group bits and warn when it does not.
 
+{b:Status.} Fixed after v1.1.4. {C:inheritedMode} takes the group of the
+file that create replaces, and {C:Writer.setFinalMode}, in
+{C bc=/._:src/internal/archive/writer.go}, gives it to the new archive.
+When the system does not permit that group, the new archive gets no group
+bits, and a warning says so. This is also true for the file of another
+user: the new archive then lets no group read it that could not read the
+old one. {C:TestCreateKeepsTheGroup} and
+{C:TestCreateClearsTheGroupBitsThatItCannotKeep} cover it. Before the fix,
+the new archive had the group of the caller. One difference from compact
+stays: when compact cannot keep the owner and the group, it warns, but it
+keeps the group bits. Design
+{ref t=design.html#changes-checks:§9} has the rule.
+
 {section 2 nc bid=finding-30: Finding 30. The temporary file of create is wider than the old archive for a short time (low)}
 
 {b:Where:} {C:createTemp} in {C bc=/._:src/internal/archive/target.go} (in
@@ -709,6 +722,14 @@ clears removed.
 
 {b:Fix.} Make the temporary file with mode 0600, and set the final mode at
 the end, as compact does.
+
+{b:Status.} Fixed after v1.1.4. {C:createTemp} makes the temporary file
+with mode 0600 less the umask. {C:Writer.setFinalMode} gives the final mode
+after the trailer, just before the sync and the rename.
+{C:TestTheTemporaryFileOfCreateIsPrivate} looks at the temporary file while
+create writes, for a new archive and for a 0644 and a 0666 file of the
+caller's own. Before the fix, the temporary file had the final mode from
+its first byte. Design {ref t=design.html#changes-checks:§9} has the rule.
 
 {section 2 nc bid=finding-31: Finding 31. A failed write of the output gives exit 0 (low)}
 

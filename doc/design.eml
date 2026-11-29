@@ -1927,7 +1927,21 @@ caller owns that file. The file of another user gives no permissions: the
 new file gets {C:0666} less the umask, with no bit that the old file does not
 have. Thus a 0666 file that another user puts at {C:-f} does not make root's
 archive 0666, and root's archive in the home of a user is not wider than the
-old one. If the path is a symbolic link, the file that the link points to is
+old one.
+
+The new file also gets the group of the file that it replaces, as compact
+does. Thus no group can read the new archive that could not read the old
+one. A user who is not root can give a file only a group that the user is a
+member of. When the system does not permit the old group, the new file gets
+no group bits, and a warning says so.
+
+The temporary file has mode {C:0600} less the umask while the writer writes
+it. It gets its final mode and its group after the trailer, just before the
+sync and the rename. A user who opens a file while the file is readable can
+read the file after any later change of its mode. Thus the final mode must
+come at the end, when all the content is there.
+
+If the path is a symbolic link, the file that the link points to is
 replaced, and the link stays. This is also true for a link to a file that
 does not exist yet. The walk skips both the temporary file and the old
 archive, so neither goes into the new archive.

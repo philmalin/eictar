@@ -803,7 +803,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 20, 25, 31, 32, 37, 39 and 43 are fixed after v1.1.4; the others are open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 20, 25, 29 to 32, 37, 39 and 43 are fixed after v1.1.4; the others are open </div>
 </td>
 </tr>
 </tbody>
@@ -1078,7 +1078,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1090,7 +1090,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1898,6 +1898,18 @@ again, and the new file is <tt class="code">-rw-r----- user:users</tt>. Every me
 change.</div>
 <div class="par"><b>Fix.</b> Do as compact does: keep the old group when the system permits it,
 and clear the group bits and warn when it does not.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">inheritedMode</tt> takes the group of the
+file that create replaces, and <tt class="code">Writer.setFinalMode</tt>, in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>, gives it to the new archive.
+When the system does not permit that group, the new archive gets no group
+bits, and a warning says so. This is also true for the file of another
+user: the new archive then lets no group read it that could not read the
+old one. <tt class="code">TestCreateKeepsTheGroup</tt> and
+<tt class="code">TestCreateClearsTheGroupBitsThatItCannotKeep</tt> cover it. Before the fix,
+the new archive had the group of the caller. One difference from compact
+stays: when compact cannot keep the owner and the group, it warns, but it
+keeps the group bits. Design
+<a href = "design.html#changes-checks">§9</a> has the rule.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-30"> Finding 30. The temporary file of create is wider than the old archive for a short time (low)</h2>
 <div class="par"><b>Where:</b> <tt class="code">createTemp</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;target.&#8203;go</tt> (in
@@ -1918,6 +1930,13 @@ clears removed.</div>
 10 of 2000 creates.</div>
 <div class="par"><b>Fix.</b> Make the temporary file with mode 0600, and set the final mode at
 the end, as compact does.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">createTemp</tt> makes the temporary file
+with mode 0600 less the umask. <tt class="code">Writer.setFinalMode</tt> gives the final mode
+after the trailer, just before the sync and the rename.
+<tt class="code">TestTheTemporaryFileOfCreateIsPrivate</tt> looks at the temporary file while
+create writes, for a new archive and for a 0644 and a 0666 file of the
+caller's own. Before the fix, the temporary file had the final mode from
+its first byte. Design <a href = "design.html#changes-checks">§9</a> has the rule.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-31"> Finding 31. A failed write of the output gives exit 0 (low)</h2>
 <div class="par"><b>Where:</b> the output of <tt class="code">-t</tt>, <tt class="code">-tv</tt>, <tt class="code">--info</tt>, the summary of

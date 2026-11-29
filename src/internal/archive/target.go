@@ -36,6 +36,11 @@ type targetMode struct {
 	// are both in perm and in the mode of a new file (0666 less the umask).
 	// Neither: the mode of a new file.
 	keep, limit bool
+	// hasGID: the new file gets gid, the group of the file that it replaces.
+	// When the system does not permit it, the new file gets no group bits
+	// (doc/Security_Audit_Pass_2.eml, finding 29).
+	hasGID bool
+	gid    uint32
 }
 
 // createTarget resolves where a new archive goes, and the mode it gets. When
@@ -46,7 +51,8 @@ type targetMode struct {
 // the link (resolveArchive). A file of the caller lends its permissions to
 // the new one: replacing a 0600 archive with a 0644 one would be a silent
 // change of who can read it. The file of another user does not: its mode
-// only limits the mode of a new file (finding 17).
+// only limits the mode of a new file (finding 17). The new file gets the
+// group of the old one, or no group bits (finding 29).
 //
 // The guard is the file that Lstat found at the resolved path. A link or
 // another file put there between the two is refused, so the mode and the
@@ -122,6 +128,7 @@ func inheritedMode(target string, fi fs.FileInfo) (targetMode, error) {
 		return targetMode{}, fmt.Errorf("stat %s: %w", dir, err)
 	}
 	dirOwner := meta.Stat(di)
+	mode.hasGID, mode.gid = true, owner.GID
 	switch replaceRule(owner.UID, dirOwner.UID, uint32(effectiveUID()), di.Mode(), dirOwner.OK) {
 	case replaceRefuse:
 		return targetMode{}, fmt.Errorf("%s: %w: another user owns it, in a directory that everyone can write",
@@ -161,8 +168,11 @@ func replaceRule(fileUID, dirUID, euid uint32, dirMode fs.FileMode, dirOK bool) 
 	return replaceLimit
 }
 
-// createTemp opens a new file beside target, with the mode that mode gives.
-func createTemp(target string, mode targetMode) (archiveFile, os.FileInfo, string, error) {
+// createTemp opens a new file beside target, with mode 0600 less the umask.
+// The new archive gets its final mode only at the end (Writer.setFinalMode):
+// a user who opens the file while it is readable can read it after any
+// later change of the mode (doc/Security_Audit_Pass_2.eml, finding 30).
+func createTemp(target string) (archiveFile, os.FileInfo, string, error) {
 	dir, base := filepath.Split(target)
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -170,29 +180,29 @@ func createTemp(target string, mode targetMode) (archiveFile, os.FileInfo, strin
 	}
 	tmpPath := filepath.Join(dir, fmt.Sprintf(".%s.create-%x", base, b))
 
-	// 0666 through open(2), not os.CreateTemp's 0600, so that the umask
-	// decides the mode of a new archive exactly as it would for os.Create.
-	f, err := fsys.CreateNew(tmpPath, 0o666)
+	f, err := fsys.CreateNew(tmpPath, 0o600)
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("creating %s: %w", target, err)
 	}
-	fail := func(err error) (archiveFile, os.FileInfo, string, error) {
-		f.Close()
-		fsys.Remove(tmpPath)
-		return nil, nil, "", err
-	}
 	self, err := f.Stat()
 	if err != nil {
-		return fail(fmt.Errorf("stat %s: %w", target, err))
-	}
-	if mode.keep || mode.limit {
-		perm := mode.perm
-		if mode.limit {
-			perm &= self.Mode().Perm()
-		}
-		if err := f.Chmod(perm); err != nil {
-			return fail(fmt.Errorf("setting the mode of %s: %w", target, err))
-		}
+		f.Close()
+		fsys.Remove(tmpPath)
+		return nil, nil, "", fmt.Errorf("stat %s: %w", target, err)
 	}
 	return f, self, tmpPath, nil
+}
+
+// final is the mode of the new archive, for the umask of the process: perm
+// for keep, the bits of perm that a new file gets for limit, and the mode of
+// a new file (0666 less the umask) for neither.
+func (m targetMode) final(umask fs.FileMode) fs.FileMode {
+	perm := 0o666 &^ umask
+	switch {
+	case m.keep:
+		return m.perm
+	case m.limit:
+		return m.perm & perm
+	}
+	return perm
 }

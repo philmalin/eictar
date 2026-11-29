@@ -97,6 +97,9 @@ func CreateArchive(cfg CreateConfig) (Stats, error) {
 	// how many there are, and how many of its states the memory holds.
 	opts := cfg.Options
 	opts.Concurrency = encoderSlots(opts, workers, cfg.MemoryLimit)
+	if opts.Warn == nil && cfg.Reporter != nil {
+		opts.Warn = cfg.Reporter.Warn
+	}
 
 	if cfg.Encryption != nil {
 		if err := cfg.Encryption.apply(&opts); err != nil {

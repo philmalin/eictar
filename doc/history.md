@@ -728,3 +728,14 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   a directory returns its raw entries, and these bytes became the
   passphrase. The NetBSD CI job found it. `TestPassphraseFileErrors`
   covers it.
+- The temporary file of a create has mode 0600 less the umask while create
+  writes it, and gets its final mode at the end, just before the rename
+  (design.eml §9). A user who opened it while it had the final mode, often
+  0644, could read all that create wrote after (finding 30).
+  `TestTheTemporaryFileOfCreateIsPrivate` covers it.
+- The new archive of a create gets the group of the file that it replaces,
+  as compact does. When the system does not permit that group, the new
+  archive gets no group bits, and a warning says so. It had the group of
+  the caller with the group bits of the old file, so that another group
+  could read it (finding 29). `TestCreateKeepsTheGroup` and
+  `TestCreateClearsTheGroupBitsThatItCannotKeep` cover it.

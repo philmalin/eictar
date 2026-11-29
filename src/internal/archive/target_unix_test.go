@@ -4,6 +4,7 @@ package archive
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -386,5 +387,191 @@ func TestCreateOfAnotherUsersFileInADirectoryItCannotStat(t *testing.T) {
 	}
 	if !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("Create = %v, want %v", err, fs.ErrPermission)
+	}
+}
+
+// TestTheTemporaryFileOfCreateIsPrivate: while create writes, its temporary
+// file has no bits for the group or for other users. It got the final mode
+// at once, often 0644, and a user who opened it then could read all that
+// create wrote after (doc/Security_Audit_Pass_2.eml, finding 30). The final
+// mode comes at the end.
+func TestTheTemporaryFileOfCreateIsPrivate(t *testing.T) {
+	umask := fs.FileMode(meta.Umask())
+	for _, c := range []struct {
+		name  string
+		old   fs.FileMode // 0: no file at -f
+		wantM fs.FileMode
+	}{
+		{"a new archive", 0, 0o666 &^ umask},
+		{"one's own 0644 file", 0o644, 0o644},
+		{"one's own 0666 file", 0o666, 0o666},
+	} {
+		path := filepath.Join(t.TempDir(), "a.ect")
+		if c.old != 0 {
+			if err := os.WriteFile(path, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			os.Chmod(path, c.old)
+		}
+		w, err := Create(path, Options{})
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if fi, err := os.Stat(w.tmpPath); err != nil || fi.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s: the temporary file while create writes: %v, %v; want no bits for others", c.name, fi.Mode(), err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != c.wantM {
+			t.Errorf("%s: the archive: %v, %v; want %03o", c.name, fi.Mode(), err, c.wantM)
+		}
+	}
+}
+
+// otherGroup is a group that the caller can give a file, other than its
+// own: a group that it is a member of, or any group for root.
+func otherGroup(t *testing.T) int {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		return os.Getegid() + 1
+	}
+	groups, _ := os.Getgroups()
+	for _, g := range groups {
+		if g != os.Getegid() {
+			return g
+		}
+	}
+	t.Skip("the caller is a member of no other group")
+	return 0
+}
+
+// TestCreateKeepsTheGroup: the new archive gets the group of the file that
+// it replaces, as compact does. It got the group of the caller, with the
+// group bits of the old file, so that another group could read it
+// (doc/Security_Audit_Pass_2.eml, finding 29). The file of another user
+// gives its group too: the new file then lets no group read it that could
+// not read the old one.
+func TestCreateKeepsTheGroup(t *testing.T) {
+	umask := fs.FileMode(meta.Umask())
+	group := otherGroup(t)
+	saved := effectiveUID
+	t.Cleanup(func() { effectiveUID = saved })
+	for _, c := range []struct {
+		name  string
+		uid   int
+		wantM fs.FileMode
+	}{
+		{"one's own file", os.Geteuid(), 0o640},
+		{"another user's file", os.Geteuid() + 1, 0o640 &^ umask},
+	} {
+		effectiveUID = func() int { return c.uid }
+		path := filepath.Join(t.TempDir(), "a.ect")
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(path, -1, group); err != nil {
+			t.Fatal(err)
+		}
+		os.Chmod(path, 0o640)
+		var warned []string
+		w, err := Create(path, Options{Warn: func(f string, a ...any) { warned = append(warned, f) }})
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		fi, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := meta.Stat(fi); got.GID != uint32(group) || fi.Mode().Perm() != c.wantM || len(warned) != 0 {
+			t.Errorf("%s: group %d, mode %03o, warnings %q; want group %d, mode %03o",
+				c.name, got.GID, fi.Mode().Perm(), warned, group, c.wantM)
+		}
+	}
+}
+
+// TestCreateClearsTheGroupBitsThatItCannotKeep: when the system does not
+// permit the group of the old file, the new archive gets no group bits, and
+// a warning says so (doc/Security_Audit_Pass_2.eml, finding 29).
+func TestCreateClearsTheGroupBitsThatItCannotKeep(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can give a file any group")
+	}
+	groups, _ := os.Getgroups()
+	notMine := 0 // the group root, unless the caller is a member of it
+	for _, g := range append(groups, os.Getegid()) {
+		if g == notMine {
+			t.Skip("the caller is a member of the group root")
+		}
+	}
+	path := filepath.Join(t.TempDir(), "a.ect")
+	var warned []string
+	w, err := Create(path, Options{Warn: func(f string, a ...any) { warned = append(warned, fmt.Sprintf(f, a...)) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As inheritedMode gives it for a file of one's own in the group root.
+	w.mode = targetMode{perm: 0o660, keep: true, hasGID: true, gid: uint32(notMine)}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := meta.Stat(fi); got.GID == uint32(notMine) || fi.Mode().Perm() != 0o600 ||
+		len(warned) != 1 || !strings.Contains(warned[0], path+": could not keep the group 0 (") {
+		t.Errorf("group %d, mode %03o, warnings %q; want mode 0600 and one warning", got.GID, fi.Mode().Perm(), warned)
+	}
+}
+
+// chownFailsFS makes the files that CreateNew gives refuse Chown, as the
+// system does for a group that the caller is not a member of.
+type chownFailsFS struct{ fileSystem }
+
+type chownFails struct{ archiveFile }
+
+func (chownFails) Chown(int, int) error { return syscall.EPERM }
+
+func (c chownFailsFS) CreateNew(path string, perm os.FileMode) (archiveFile, error) {
+	f, err := c.fileSystem.CreateNew(path, perm)
+	if err != nil {
+		return nil, err
+	}
+	return chownFails{f}, nil
+}
+
+// TestCreateArchiveWarnsWhenItCannotKeepTheGroup: CreateArchive gives the
+// warning of the group to its Reporter (finding 29).
+func TestCreateArchiveWarnsWhenItCannotKeepTheGroup(t *testing.T) {
+	group := otherGroup(t)
+	src := t.TempDir()
+	mkfile(t, src, "f")
+	path := filepath.Join(t.TempDir(), "a.ect")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(path, -1, group); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(path, 0o640)
+	saved := fsys
+	t.Cleanup(func() { fsys = saved })
+	fsys = chownFailsFS{saved}
+
+	rep := &recordingReporter{}
+	if _, err := CreateArchive(CreateConfig{Archive: path, Paths: []string{"f"}, BaseDir: src, Reporter: rep}); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o600 || len(rep.warnings) != 1 ||
+		!strings.Contains(rep.warnings[0], fmt.Sprintf("could not keep the group %d", group)) {
+		t.Errorf("mode %03o, warnings %q; want 0600 and the warning of the group", fi.Mode().Perm(), rep.warnings)
 	}
 }
