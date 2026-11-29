@@ -56,6 +56,13 @@ func (p passphraseSource) fromFile(warn func(string, ...any)) ([]byte, error) {
 		return nil, fmt.Errorf("reading the passphrase file: %w", err)
 	}
 	defer f.Close()
+	// A directory is refused here: on NetBSD a read of a directory returns
+	// its raw entries, and these bytes became the passphrase.
+	if fi, err := f.Stat(); err != nil {
+		return nil, fmt.Errorf("reading the passphrase file: %w", err)
+	} else if fi.IsDir() {
+		return nil, fmt.Errorf("reading the passphrase file: %s is a directory", p.file)
+	}
 	if warn != nil {
 		if w := passphraseFileExposure(f, p.file); w != "" {
 			warn("%s", w)

@@ -56,10 +56,19 @@ func TestPassphraseFileErrors(t *testing.T) {
 		!strings.Contains(err.Error(), "reading the passphrase file") {
 		t.Errorf("a missing passphrase file: %v, want the error of the open", err)
 	}
-	// A directory opens, and its read fails.
+	// A directory opens, and is refused. On NetBSD its read does not fail: it
+	// returns the raw entries, and these became the passphrase.
 	if _, err := (passphraseSource{file: dir}).get(nil); err == nil ||
-		!strings.Contains(err.Error(), "reading the passphrase file") {
-		t.Errorf("a directory as the passphrase file: %v, want the error of the read", err)
+		!strings.Contains(err.Error(), "reading the passphrase file: "+dir+" is a directory") {
+		t.Errorf("a directory as the passphrase file: %v, want it refused as a directory", err)
+	}
+	// A file that opens and whose read fails: on Linux, a read of
+	// /proc/self/mem at offset 0 fails with EIO.
+	if runtime.GOOS == "linux" {
+		if _, err := (passphraseSource{file: "/proc/self/mem"}).get(nil); err == nil ||
+			!strings.Contains(err.Error(), "reading the passphrase file: read /proc/self/mem") {
+			t.Errorf("a file whose read fails: %v, want the error of the read", err)
+		}
 	}
 }
 

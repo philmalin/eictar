@@ -977,6 +977,8 @@ src/internal/cli/config.go: loadLayers: if false: err != nil → false
 	Equivalent. configPath returns no error: each of its returns has nil.
 src/internal/cli/config.go: layers.readFile: if false: err != nil → false #2
 	Equivalent. Stat of a file that is open does not fail.
+src/internal/cli/passphrase.go: passphraseSource.fromFile: if false: err != nil → false #2
+	Equivalent. Stat of a file that is open does not fail.
 src/internal/cli/config.go: layers.addCodec: if false: err != nil → false
 	Equivalent. With a codec that is not known, NewEncoder fails after it
 	with the same error of Lookup.

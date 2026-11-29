@@ -724,3 +724,7 @@ stream, or longer than its plaintext, but no version of eictar writes one.
     the other opens of the walk are (design.eml §14.5). A link changed to
     a FIFO after the walk made the backup wait for ever (finding 39).
     `TestFollowedLinkToAFIFODoesNotWait` covers it.
+- A directory given as the passphrase file is refused. On NetBSD a read of
+  a directory returns its raw entries, and these bytes became the
+  passphrase. The NetBSD CI job found it. `TestPassphraseFileErrors`
+  covers it.

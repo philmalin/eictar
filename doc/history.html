@@ -2271,6 +2271,10 @@ end, as create and compact do (design.eml §14.2, finding 37).
 ever (finding 39). <code>TestFollowedLinkToAFIFODoesNotWait</code>
 covers it.</li>
 </ul></li>
+<li>A directory given as the passphrase file is refused. On NetBSD a
+read of a directory returns its raw entries, and these bytes became the
+passphrase. The NetBSD CI job found it.
+<code>TestPassphraseFileErrors</code> covers it.</li>
 </ul>
 </body>
 </html>
