@@ -3421,8 +3421,8 @@ value never causes this error.
 | 0 | success |
 | 1 | the operation completed, but one or more members failed under {C:--keep-going}. Also, {C:--diff} or {C:--diff-extract} found a difference between the archive and the disk ({ref t=#compare-disk-diff:§9.8}, {ref t=#compare-extraction-diff-extract:§9.10}). Also, {C:--strip-components} gave two members the same path, and one was left out ({ref t=#strip-components-strip-components:§10.14}). |
 | 2 | usage error: an unknown option, no operation, two operations, no {C:-f}, a bad compression spec. Also a pattern that matches no member, for {C:-t}, {C:-x}, {C:--verify}, {C:--diff} and {C:--delete}, an {C:-R} that matches no path or member, a regular expression that does not compile, a path that is already in the archive under {C:--on-conflict=error}, and a scratch directory of {C:--diff-extract} in the compared tree. Nothing is changed or extracted. |
-| 3 | the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a plaintext archive when a passphrase source was given, and an archive path through a link that the program does not follow ({ref t=#changes-checks:§9}). |
-| 4 | any other failure, usually an I/O error on the archive or the filesystem |
+| 3 | the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names ({C:Security_Audit_Pass_2.eml}, finding 43). Also a plaintext archive when a passphrase source was given, and an archive path through a link that the program does not follow ({ref t=#changes-checks:§9}). |
+| 4 | any other failure, usually an I/O error on the archive or the filesystem. Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 ({C:Security_Audit_Pass_2.eml}, finding 31). |
 | 70 | an option that is not built yet ({C:EX_SOFTWARE}). The message names the milestone. No option of this build gives it. |
 }
 
@@ -3679,7 +3679,9 @@ names. Thus a listing can show what the archive does not hold
 {b:On a terminal, the program escapes each name that it writes.} This
 applies to the paths of {C:-t}, {C:-tv} and {C:-v}, the paths of a dry run, and the
 lines of {C:--diff}. It also applies to the link target, the owner and the
-codec in the long listing. The escapes are:
+codec in the long listing. It also applies to the codec names and parameters
+that {C:--info} shows: they come from the catalog of the archive
+({C:Security_Audit_Pass_2.eml}, finding 25). The escapes are:
 
 {stable col=2 header sb b== i=3% w=94%:
 | Character | Shown as |
@@ -4323,14 +4325,20 @@ section N of {C:testing.md}.
   {item:
     {b:Passphrase handling.} The program reads the passphrase from the terminal
     with echo off, and sets it to zero after the key schedule. The reader sets
-    the data key to zero when it closes. The program does not set the derived
+    the data key to zero when it closes. An append, an update and a delete
+    take the keys of the reader, and set the data key to zero when they end
+    ({C:Security_Audit_Pass_2.eml}, finding 37). The program does not set the derived
     subkeys to zero, and it does not lock memory. Go can copy memory without
     notice, so zeroing is only a partial protection. {C:--passphrase-env} prints
     a warning.
   }
   {item:
-    {b:A passphrase file that other users can read gives a warning}, as ssh
-    gives for a key.
+    {b:A passphrase file that other users can read or write, or that a user
+    other than you or root owns, gives a warning}, as ssh gives for a key. A
+    user who can change the file can put a passphrase of their own in it, and
+    then read each archive that it encrypts ({C:Security_Audit_Pass_2.eml},
+    finding 32). The check is of the open file, so the file that it checks is
+    the file that the program reads.
   }
   {item:
     {b:The configuration never supplies a secret, and no other user can change
@@ -4495,7 +4503,11 @@ links where the program writes. Three rules apply:
     with {C:-h}. The file that it opens must have the device and the inode that
     the walk saw. Otherwise the member fails, as for a read error. This rule
     also applies to the samples of a dictionary and to {C:-u
-    --update-mode=digest}.
+    --update-mode=digest}. Each open is with {C:O_NONBLOCK}, also the open of
+    the target of a link under {C:-h}. Thus a FIFO put in the place of a file
+    does not make the open wait, and the check of the device and the inode
+    refuses it. Before, a link changed to a FIFO after the walk stopped a
+    {C:-h} backup for ever ({C:Security_Audit_Pass_2.eml}, finding 39).
   }
   {item:
     {b:The walk goes through each directory that it opens.} A path is
@@ -4736,7 +4748,7 @@ Unix in these ways, and the program does as follows:
     as it trusts you and root on Unix. It refuses a configuration file that
     another account owns, or that the DACL lets another account write. It
     warns about a passphrase file that another account owns, or that the DACL
-    lets another account read. A right to change the DACL or the owner counts
+    lets another account read or write. A right to change the DACL or the owner counts
     as a right to read and to write. A file with no DACL, or a NULL DACL, gives
     each right to Everyone. This is also what a file on FAT gives, so the
     program refuses a configuration file there. The check reads the ACEs in

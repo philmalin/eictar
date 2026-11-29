@@ -1035,8 +1035,6 @@ src/internal/cli/options.go: noOperation: operator: || → && #13
 	Equivalent. See the first entry of noOperation.
 src/internal/cli/options.go: noOperation: operator: || → && #14
 	Equivalent. See the first entry of noOperation.
-src/internal/cli/passphrase.go: passphraseSource.warnIfInsecureSource: if false: warn == nil → false
-	Equivalent. Each caller gives the Warn of a reporter, never nil.
 src/internal/cli/run.go: version: if false: Version != "dev" → false
 	Too costly. The result differs only for a binary that the go command
 	built from a tagged module (go install), whose build information has

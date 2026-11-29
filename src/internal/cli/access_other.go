@@ -8,4 +8,4 @@ import "os"
 func checkConfigOwner(*os.File, os.FileInfo) error { return nil }
 
 // passphraseFileExposure has no permissions to check on this platform.
-func passphraseFileExposure(string) string { return "" }
+func passphraseFileExposure(*os.File, string) string { return "" }

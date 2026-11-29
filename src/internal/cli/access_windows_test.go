@@ -135,14 +135,14 @@ func TestPassphraseFileACL(t *testing.T) {
 	for _, tc := range []struct {
 		extra string
 		warn  bool
-	}{{"", false}, {"(A;;FA;;;SY)(A;;FA;;;BA)", false}, {"(A;;FR;;;BU)", true}, {"(A;;FW;;;BU)", false}} {
+	}{{"", false}, {"(A;;FA;;;SY)(A;;FA;;;BA)", false}, {"(A;;FR;;;BU)", true}, {"(A;;FW;;;BU)", true}} {
 		p := filepath.Join(t.TempDir(), "pass")
 		if err := os.WriteFile(p, []byte("x\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		setACL(t, p, tc.extra)
 		var warned []string
-		passphraseSource{file: p}.warnIfInsecureSource(func(f string, a ...any) { warned = append(warned, fmt.Sprintf(f, a...)) })
+		passphraseSource{file: p}.get(func(f string, a ...any) { warned = append(warned, fmt.Sprintf(f, a...)) })
 		if got := len(warned) == 1 && strings.Contains(warned[0], `BUILTIN\Users`); got != tc.warn {
 			t.Errorf("ACL %q: warnings %q, want a warning: %v", tc.extra, warned, tc.warn)
 		}

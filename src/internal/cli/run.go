@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/philmalin/eictar/src/internal/archive"
+	"github.com/philmalin/eictar/src/internal/codec"
 	"github.com/philmalin/eictar/src/internal/crypt"
 	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/fsutil"
@@ -55,6 +56,38 @@ func version() string {
 // exit code. It writes nothing to the real standard streams, which is what
 // lets the operational tests drive it in-process as well as as a binary.
 func Run(argv []string, stdout, stderr io.Writer) int {
+	// A failed write of the output is an error of the run, also where the
+	// code ignores the error of each write (doc/Security_Audit_Pass_2.eml,
+	// finding 31).
+	out := &outputWriter{w: stdout}
+	code := run(argv, out, stderr)
+	if code == ExitOK && out.err != nil {
+		fmt.Fprintln(stderr, "eictar: writing the output: "+printable(out.err.Error()))
+		return ExitIO
+	}
+	return code
+}
+
+// outputWriter writes to w, and keeps the first error. After an error, it
+// writes nothing more: a later write would make the output look whole.
+type outputWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (o *outputWriter) Write(p []byte) (int, error) {
+	if o.err != nil {
+		return 0, o.err
+	}
+	n, err := o.w.Write(p)
+	if err != nil {
+		o.err = err
+	}
+	return n, err
+}
+
+// run is Run, with an outputWriter as stdout.
+func run(argv []string, stdout, stderr io.Writer) int {
 	// Run bare, the friendly thing is the full help on stdout, not a one-line
 	// complaint on stderr: someone who types the name of a program they have
 	// not used before is asking what it does. A wrong command line still gets
@@ -251,8 +284,11 @@ func exitCodeFor(err error) int {
 		return ExitCorrupt
 	}
 	for _, untrusted := range []error{
-		// Too new for this build, or a member path that would escape.
-		format.ErrUnsupportedVersion, fsutil.ErrUnsafePath, archive.ErrUnsafeLink, archive.ErrUnsafeTarget,
+		// Too new for this build, or a member path that would escape. A
+		// codec that this build does not have is "too new or damaged" too.
+		// A codec name from the user is a UsageError, above
+		// (doc/Security_Audit_Pass_2.eml, finding 43).
+		format.ErrUnsupportedVersion, codec.ErrUnknownCodec, fsutil.ErrUnsafePath, archive.ErrUnsafeLink, archive.ErrUnsafeTarget,
 		// A wrong passphrase is "this archive did not authenticate", which
 		// exit code 3 exists to say, as a failed tag is (doc/design.eml 10.7).
 		crypt.ErrWrongPassphrase,

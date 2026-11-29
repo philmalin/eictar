@@ -803,7 +803,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 20 are fixed after v1.1.4; the others are open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 20, 25, 31, 32, 37, 39 and 43 are fixed after v1.1.4; the others are open </div>
 </td>
 </tr>
 </tbody>
@@ -1030,7 +1030,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1102,7 +1102,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1114,7 +1114,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1174,7 +1174,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1198,7 +1198,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1246,7 +1246,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1804,6 +1804,15 @@ clears the screen and sets the window title.</div>
 <div class="par"><b>Fix.</b> Pass each string from the archive through <tt class="code">namesFor(stdout)</tt> in
 <tt class="code">writeInfo</tt>, with a test like <tt class="code">TestNamesOnATerminal</tt>. Refuse a catalog name
 that is not a known codec, and a parameter that is not printable.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. On a terminal, <tt class="code">writeInfo</tt> passes each
+codec name and parameter, and the archive path, through the escape of the
+listing. To a pipe or a file, the output is exact, as for names.
+<tt class="code">TestInfoEscapesTheCatalogOnATerminal</tt> uses a catalog entry that a member
+uses and one that no member uses, with an escape, a BEL and a C1
+character. Before the fix, <tt class="code">--info</tt> wrote them as they are. <tt class="code">Validate</tt>
+still accepts a catalog name that this build does not know: such an archive
+opens, and a member that needs the codec gives exit 3 (finding 43). Design
+<a href = "design.html#names-terminal">§10.13</a> has the rule.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-26"> Finding 26. An append to a substituted plaintext archive stores new content in the clear (low)</h2>
 <div class="par"><b>Where:</b> <tt class="code">OpenAppend</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>, and
@@ -1925,6 +1934,13 @@ correct. <tt class="code">--json</tt> checks each write, and gives exit 4.</div>
 gets a short manifest and exit 0, and keeps it as correct.</div>
 <div class="par"><b>Fix.</b> Write the output through a <tt class="code">bufio.Writer</tt>, and give exit 4 when its
 <tt class="code">Flush</tt> fails.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">Run</tt> writes the standard output through
+an <tt class="code">outputWriter</tt>, which keeps the first error and writes nothing after
+it. When the operation ends with no other error, the run gives exit 4 and
+"writing the output". This covers each output, not only the five that the
+finding names. <tt class="code">TestAFailedWriteOfTheOutputIsExit4</tt> fails each of the five
+outputs at its first byte and after 10 bytes. Before the fix, each one gave
+exit 0. Design <a href = "design.html#exit-codes">§10.7</a> has the rule.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-32"> Finding 32. The check of a passphrase file does not look at its write bits or owner (low)</h2>
 <div class="par"><b>Where:</b> <tt class="code">passphraseFileExposure</tt> in
@@ -1944,6 +1960,15 @@ before the run, and can then read the backups.</div>
 <div class="par"><b>Fix.</b> Also warn when the file is writable by group or others, or owned by
 a user other than the caller or root. Check the open file, so that the check
 and the read are of the same file.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. On Unix, a passphrase file that the group or
+other users can write, or that a user other than the caller or root owns,
+gives a warning, as one that they can read does. On Windows, an account that
+can write the file gives a warning too. The program now opens the file once,
+checks the open file, and reads the passphrase from it, so the check and the
+read are of one file. <tt class="code">TestPassphraseFileThatOthersCanRead</tt> adds the modes
+0620, 0602 and 0622, and <tt class="code">TestPassphraseFileOwner</tt> the owner. Before the
+fix, none of them gave a warning. Design
+<a href = "design.html#keys-passphrases">§14.2</a> has the rule.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-33"> Finding 33. Windows: x.. names the destination (low)</h2>
 <div class="par"><b>Where:</b> <tt class="code">IsStoredPath</tt> in <tt class="code">src/&#8203;internal/&#8203;fsutil/&#8203;path.&#8203;go</tt>, and
@@ -2033,6 +2058,11 @@ says that the reader sets the data key to zero when it closes. Create,
 compact and the change of passphrase do so.</div>
 <div class="par"><b>Fix.</b> Call <tt class="code">Keys.Zero</tt> in <tt class="code">Writer.Close</tt> and <tt class="code">Writer.abort</tt> for a
 writer that <tt class="code">OpenAppend</tt> made.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. A writer that <tt class="code">OpenAppend</tt> makes owns the
+keys of the reader, and sets the data key to zero at the end of
+<tt class="code">Writer.Close</tt> and of <tt class="code">Writer.abort</tt>. The keys of a create stay those of
+its caller, which sets them to zero. <tt class="code">TestAppendSetsItsKeysToZero</tt> covers
+both ends, and that a create does not set the keys of its caller to zero.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-38"> Finding 38. --json writes C1 and text-direction characters as they are (information)</h2>
 <div class="par"><b>Where:</b> the JSON output in <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;ops.&#8203;go</tt>. Tested.</div>
@@ -2064,6 +2094,13 @@ stops with no message. <tt class="code">-h</tt> follows links by design
 only.</div>
 <div class="par"><b>Fix.</b> Open with <tt class="code">O_RDONLY</tt> and <tt class="code">O_NONBLOCK</tt>, as the other opens of the
 walk do.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">osSrcPaths.Open</tt> opens with
+<tt class="code">O_RDONLY|O_NONBLOCK</tt>, as the other opens of the walk do, and the check
+after the open refuses the FIFO as a file that changed after the walk.
+<tt class="code">TestFollowedLinkToAFIFODoesNotWait</tt> points the link at a FIFO after the
+walk. Before the fix, the open waited until the test ended it after
+5 seconds. Design <a href = "design.html#archiving-tree-that-other">§14.5</a> has
+the rule.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-40"> Finding 40. No signal handling (information)</h2>
 <div class="par"><b>Where:</b> the program has no <tt class="code">signal.Notify</tt>.
@@ -2136,6 +2173,12 @@ does not have is too new or damaged, so it must give exit 3
 mapping to an exit code, so it gives exit 4. A script can then take a
 damaged archive for a fault of the disk.</div>
 <div class="par"><b>Fix.</b> Map <tt class="code">codec.ErrUnknownCodec</tt> to exit 3, with a test.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">exitCodeFor</tt> maps
+<tt class="code">codec.ErrUnknownCodec</tt> to exit 3. A codec name from the user, in
+<tt class="code">-Z</tt>, <tt class="code">--recompress</tt> or the configuration, is a usage error before it
+gets there, and stays exit 2. <tt class="code">TestUnknownCodecInTheArchiveIsExit3</tt> names a
+codec that does not exist in the catalog: <tt class="code">-x</tt> and <tt class="code">--verify</tt> gave exit 4
+before the fix.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-44"> Finding 44. A member id can be used again after a compact (information)</h2>
 <div class="par"><b>Where:</b> <tt class="code">OpenAppend</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>. Code
@@ -2218,9 +2261,9 @@ format.md §8.3.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 8 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Holds for reads </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Holds, and since the fix of finding 32 also for writers and owners </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Finding 32: writers and other owners give no warning. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Finding 32: writers and other owners gave no warning. </div>
 </td>
 </tr>
 <tr>
@@ -2248,9 +2291,9 @@ format.md §8.3.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 12 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Holds, with two gaps </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Holds, with one gap </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Finding 25 (<tt class="code">--info</tt>) and finding 38 (<tt class="code">--json</tt>). </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Finding 25 (<tt class="code">--info</tt>) is fixed. Finding 38 (<tt class="code">--json</tt>) is open. </div>
 </td>
 </tr>
 </tbody>

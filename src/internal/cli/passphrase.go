@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"golang.org/x/term"
@@ -27,11 +28,19 @@ type passphraseSource struct {
 // ErrNoPassphrase means none could be obtained without a terminal.
 var ErrNoPassphrase = errors.New("no passphrase available")
 
-func (p passphraseSource) get() ([]byte, error) {
+// get gives the passphrase. warn, when it is not nil, gets the warnings about
+// the source: the environment variable, which anything that can read
+// /proc sees, and a passphrase file that other users can read or write, as
+// ssh warns for a key (doc/Security_Audit.eml, finding 8, and
+// doc/Security_Audit_Pass_2.eml, finding 32).
+func (p passphraseSource) get(warn func(string, ...any)) ([]byte, error) {
 	switch {
 	case p.file != "":
-		return p.fromFile()
+		return p.fromFile(warn)
 	case p.env != "":
+		if warn != nil {
+			warn("%s-env exposes the passphrase to anything that can read this process's environment", p.option())
+		}
 		return p.fromEnv()
 	default:
 		return p.prompt()
@@ -39,9 +48,20 @@ func (p passphraseSource) get() ([]byte, error) {
 }
 
 // fromFile reads the first line of a file, which is the usual way to script
-// this without putting the secret on a command line.
-func (p passphraseSource) fromFile() ([]byte, error) {
-	data, err := os.ReadFile(p.file)
+// this without putting the secret on a command line. The warning is about
+// the file that it opened, so that the file it checks is the file it reads.
+func (p passphraseSource) fromFile(warn func(string, ...any)) ([]byte, error) {
+	f, err := os.Open(p.file)
+	if err != nil {
+		return nil, fmt.Errorf("reading the passphrase file: %w", err)
+	}
+	defer f.Close()
+	if warn != nil {
+		if w := passphraseFileExposure(f, p.file); w != "" {
+			warn("%s", w)
+		}
+	}
+	data, err := io.ReadAll(f)
 	if err != nil {
 		return nil, fmt.Errorf("reading the passphrase file: %w", err)
 	}
@@ -130,22 +150,5 @@ func (p passphraseSource) option() string {
 func zeroBytes(b []byte) {
 	for i := range b {
 		b[i] = 0
-	}
-}
-
-// warnIfInsecureSource reports the environment-variable route, which is
-// visible to anything that can read /proc, and a passphrase file that other
-// users can read, as ssh does for a key (doc/Security_Audit.eml, finding 8).
-func (p passphraseSource) warnIfInsecureSource(warn func(string, ...any)) {
-	if warn == nil {
-		return
-	}
-	if p.env != "" {
-		warn("%s-env exposes the passphrase to anything that can read this process's environment", p.option())
-	}
-	if p.file != "" {
-		if w := passphraseFileExposure(p.file); w != "" {
-			warn("%s", w)
-		}
 	}
 }

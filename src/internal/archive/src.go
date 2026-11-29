@@ -80,8 +80,12 @@ func (osSrcPaths) OpenRoot(path string) (srcDir, error) {
 	return osSrc{r}, nil
 }
 
+// Open follows links: it opens the target of a link under -h. With NoBlock,
+// as the other opens of the walk, a FIFO put in the place of the target after
+// the walk does not make the open wait, and the check of the opened file
+// refuses it (doc/Security_Audit_Pass_2.eml, finding 39).
 func (osSrcPaths) Open(path string) (srcFile, error) {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|meta.NoBlock, 0)
 	if err != nil {
 		return nil, err
 	}

@@ -6051,13 +6051,13 @@ value never causes this error.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 3 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a plaintext archive when a passphrase source was given, and an archive path through a link that the program does not follow (<a href = "#changes-checks">§9</a>). </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 43). Also a plaintext archive when a passphrase source was given, and an archive path through a link that the program does not follow (<a href = "#changes-checks">§9</a>). </div>
 </td>
 </tr>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 4 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> any other failure, usually an I/O error on the archive or the filesystem </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> any other failure, usually an I/O error on the archive or the filesystem. Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 31). </div>
 </td>
 </tr>
 <tr>
@@ -6313,7 +6313,9 @@ names. Thus a listing can show what the archive does not hold
 <div class="par"><b>On a terminal, the program escapes each name that it writes.</b> This
 applies to the paths of <tt class="code">-t</tt>, <tt class="code">-tv</tt> and <tt class="code">-v</tt>, the paths of a dry run, and the
 lines of <tt class="code">--diff</tt>. It also applies to the link target, the owner and the
-codec in the long listing. The escapes are:</div>
+codec in the long listing. It also applies to the codec names and parameters
+that <tt class="code">--info</tt> shows: they come from the catalog of the archive
+(<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 25). The escapes are:</div>
 <table style="width : 94%;margin-left : 3%;border-top:2px solid #777777;border-bottom:2px solid #777777;">
 <thead style="border-bottom:2px solid #777777;;">
 <td class="thead" style="padding: 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;vertical-align:middle;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Character </div>
@@ -7073,15 +7075,21 @@ section N of <tt class="code">testing.md</tt>.</div>
   <li style="padding-left:0.5em;"><div class="par">
     <b>Passphrase handling.</b> The program reads the passphrase from the terminal
     with echo off, and sets it to zero after the key schedule. The reader sets
-    the data key to zero when it closes. The program does not set the derived
+    the data key to zero when it closes. An append, an update and a delete
+    take the keys of the reader, and set the data key to zero when they end
+    (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 37). The program does not set the derived
     subkeys to zero, and it does not lock memory. Go can copy memory without
     notice, so zeroing is only a partial protection. <tt class="code">--passphrase-env</tt> prints
     a warning.
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
-    <b>A passphrase file that other users can read gives a warning</b>, as ssh
-    gives for a key.
+    <b>A passphrase file that other users can read or write, or that a user
+    other than you or root owns, gives a warning</b>, as ssh gives for a key. A
+    user who can change the file can put a passphrase of their own in it, and
+    then read each archive that it encrypts (<tt class="code">Security_Audit_Pass_2.eml</tt>,
+    finding 32). The check is of the open file, so the file that it checks is
+    the file that the program reads.
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;">
@@ -7260,7 +7268,11 @@ links where the program writes. Three rules apply:</div>
     with <tt class="code">-h</tt>. The file that it opens must have the device and the inode that
     the walk saw. Otherwise the member fails, as for a read error. This rule
     also applies to the samples of a dictionary and to <tt class="code">-u
-    --update-mode=digest</tt>.
+    --update-mode=digest</tt>. Each open is with <tt class="code">O_NONBLOCK</tt>, also the open of
+    the target of a link under <tt class="code">-h</tt>. Thus a FIFO put in the place of a file
+    does not make the open wait, and the check of the device and the inode
+    refuses it. Before, a link changed to a FIFO after the walk stopped a
+    <tt class="code">-h</tt> backup for ever (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 39).
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
@@ -7617,7 +7629,7 @@ Unix in these ways, and the program does as follows:</div>
     as it trusts you and root on Unix. It refuses a configuration file that
     another account owns, or that the DACL lets another account write. It
     warns about a passphrase file that another account owns, or that the DACL
-    lets another account read. A right to change the DACL or the owner counts
+    lets another account read or write. A right to change the DACL or the owner counts
     as a right to read and to write. A file with no DACL, or a NULL DACL, gives
     each right to Everyone. This is also what a file on FAT gives, so the
     program refuses a configuration file there. The check reads the ACEs in

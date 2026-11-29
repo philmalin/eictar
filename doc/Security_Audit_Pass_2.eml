@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 20 are fixed after v1.1.4; the others are open |
+| Status | findings 13 to 20, 25, 31, 32, 37, 39 and 43 are fixed after v1.1.4; the others are open |
 }
 
 {contents l=2}
@@ -56,25 +56,25 @@ names one finding in both documents.
 | 22 | Low | A member id of 2{S:64}-1 wraps the next id to 0, and the check of an old owner stops | Tested | Open |
 | 23 | Low | {C:--repair} takes quadratic time on a file of crafted trailers | Tested | Open |
 | 24 | Low | Large chunks make extraction and {C:--verify} use 1.6 to 2.6 times {C:--memory-limit} | Tested | Open |
-| 25 | Low | {C:--info} writes codec names and parameters from the archive with no escape | Tested | Open |
+| 25 | Low | {C:--info} writes codec names and parameters from the archive with no escape | Tested | Fixed after v1.1.4 |
 | 26 | Low | An append to a plaintext archive put in place of an encrypted one stores new content in the clear | Tested | Open |
 | 27 | Low | With {C:--encrypt-index}, the trailers show the member count and the size of each generation | Tested | Open |
 | 28 | Low | With {C:--encrypt-index}, the length of the compressed index lets an attacker test a guess of a name | Tested | Open |
 | 29 | Low | Create keeps the group bits of the old archive, but not its group | Tested | Open |
 | 30 | Low | The temporary file of create is wider than the old archive for a short time | Tested | Open |
-| 31 | Low | A failed write of the output of {C:-t}, {C:--info}, {C:--verify} or {C:-n} gives exit 0 | Tested | Open |
-| 32 | Low | The check of a passphrase file does not look at its write bits or its owner on Unix | Tested | Open |
+| 31 | Low | A failed write of the output of {C:-t}, {C:--info}, {C:--verify} or {C:-n} gives exit 0 | Tested | Fixed after v1.1.4 |
+| 32 | Low | The check of a passphrase file does not look at its write bits or its owner on Unix | Tested | Fixed after v1.1.4 |
 | 33 | Low | Windows: a member {C:x\\..} names the destination, and other names are aliases | Code | Open |
 | 34 | Information | {C:chown} after the xattrs removes file capabilities | Code | Open |
 | 35 | Information | The creation time in the header is not authenticated | Tested | Open |
 | 36 | Information | A rollback needs no old copy: a truncation is enough | Tested | Open |
-| 37 | Information | After an append, update or delete, the data key is not set to zero | Code | Open |
+| 37 | Information | After an append, update or delete, the data key is not set to zero | Code | Fixed after v1.1.4 |
 | 38 | Information | {C:--json} writes C1 control characters and text-direction characters as they are | Tested | Open |
-| 39 | Information | With {C:-h}, a link changed to a FIFO after the walk makes the open wait for ever | Tested | Open |
+| 39 | Information | With {C:-h}, a link changed to a FIFO after the walk makes the open wait for ever | Tested | Fixed after v1.1.4 |
 | 40 | Information | No signal handling: a temporary file stays, and the prompt leaves echo off | Tested | Open |
 | 41 | Information | Windows: {C:-f} follows junctions, and a rewrite drops the ACL of the archive | Code | Open |
 | 42 | Information | Shared content allows a ratio of about 70,000 to 1 at extraction, with no bound | Tested | Open |
-| 43 | Information | An unknown codec name gives exit 4, not 3 | Code | Open |
+| 43 | Information | An unknown codec name gives exit 4, not 3 | Code | Fixed after v1.1.4 |
 | 44 | Information | A member id can be used again after a compact, against format.md §8.3 | Code | Open |
 }
 
@@ -577,6 +577,16 @@ clears the screen and sets the window title.
 {C:writeInfo}, with a test like {C:TestNamesOnATerminal}. Refuse a catalog name
 that is not a known codec, and a parameter that is not printable.
 
+{b:Status.} Fixed after v1.1.4. On a terminal, {C:writeInfo} passes each
+codec name and parameter, and the archive path, through the escape of the
+listing. To a pipe or a file, the output is exact, as for names.
+{C:TestInfoEscapesTheCatalogOnATerminal} uses a catalog entry that a member
+uses and one that no member uses, with an escape, a BEL and a C1
+character. Before the fix, {C:--info} wrote them as they are. {C:Validate}
+still accepts a catalog name that this build does not know: such an archive
+opens, and a member that needs the codec gives exit 3 (finding 43). Design
+{ref t=design.html#names-terminal:§10.13} has the rule.
+
 {section 2 nc bid=finding-26: Finding 26. An append to a substituted plaintext archive stores new content in the clear (low)}
 
 {b:Where:} {C:OpenAppend} in {C bc=/._:src/internal/archive/writer.go}, and
@@ -719,6 +729,14 @@ gets a short manifest and exit 0, and keeps it as correct.
 {b:Fix.} Write the output through a {C:bufio.Writer}, and give exit 4 when its
 {C:Flush} fails.
 
+{b:Status.} Fixed after v1.1.4. {C:Run} writes the standard output through
+an {C:outputWriter}, which keeps the first error and writes nothing after
+it. When the operation ends with no other error, the run gives exit 4 and
+"writing the output". This covers each output, not only the five that the
+finding names. {C:TestAFailedWriteOfTheOutputIsExit4} fails each of the five
+outputs at its first byte and after 10 bytes. Before the fix, each one gave
+exit 0. Design {ref t=design.html#exit-codes:§10.7} has the rule.
+
 {section 2 nc bid=finding-32: Finding 32. The check of a passphrase file does not look at its write bits or owner (low)}
 
 {b:Where:} {C:passphraseFileExposure} in
@@ -740,6 +758,16 @@ before the run, and can then read the backups.
 {b:Fix.} Also warn when the file is writable by group or others, or owned by
 a user other than the caller or root. Check the open file, so that the check
 and the read are of the same file.
+
+{b:Status.} Fixed after v1.1.4. On Unix, a passphrase file that the group or
+other users can write, or that a user other than the caller or root owns,
+gives a warning, as one that they can read does. On Windows, an account that
+can write the file gives a warning too. The program now opens the file once,
+checks the open file, and reads the passphrase from it, so the check and the
+read are of one file. {C:TestPassphraseFileThatOthersCanRead} adds the modes
+0620, 0602 and 0622, and {C:TestPassphraseFileOwner} the owner. Before the
+fix, none of them gave a warning. Design
+{ref t=design.html#keys-passphrases:§14.2} has the rule.
 
 {section 2 nc bid=finding-33: Finding 33. Windows: x\.. names the destination (low)}
 
@@ -843,6 +871,12 @@ compact and the change of passphrase do so.
 {b:Fix.} Call {C:Keys.Zero} in {C:Writer.Close} and {C:Writer.abort} for a
 writer that {C:OpenAppend} made.
 
+{b:Status.} Fixed after v1.1.4. A writer that {C:OpenAppend} makes owns the
+keys of the reader, and sets the data key to zero at the end of
+{C:Writer.Close} and of {C:Writer.abort}. The keys of a create stay those of
+its caller, which sets them to zero. {C:TestAppendSetsItsKeysToZero} covers
+both ends, and that a create does not set the keys of its caller to zero.
+
 {section 2 nc bid=finding-38: Finding 38. --json writes C1 and text-direction characters as they are (information)}
 
 {b:Where:} the JSON output in {C bc=/._:src/internal/cli/ops.go}. Tested.
@@ -877,6 +911,14 @@ only.
 
 {b:Fix.} Open with {C:O_RDONLY} and {C:O_NONBLOCK}, as the other opens of the
 walk do.
+
+{b:Status.} Fixed after v1.1.4. {C:osSrcPaths.Open} opens with
+{C:O_RDONLY|O_NONBLOCK}, as the other opens of the walk do, and the check
+after the open refuses the FIFO as a file that changed after the walk.
+{C:TestFollowedLinkToAFIFODoesNotWait} points the link at a FIFO after the
+walk. Before the fix, the open waited until the test ended it after
+5 seconds. Design {ref t=design.html#archiving-tree-that-other:§14.5} has
+the rule.
 
 {section 2 nc bid=finding-40: Finding 40. No signal handling (information)}
 
@@ -960,6 +1002,13 @@ damaged archive for a fault of the disk.
 
 {b:Fix.} Map {C:codec.ErrUnknownCodec} to exit 3, with a test.
 
+{b:Status.} Fixed after v1.1.4. {C:exitCodeFor} maps
+{C:codec.ErrUnknownCodec} to exit 3. A codec name from the user, in
+{C:-Z}, {C:--recompress} or the configuration, is a usage error before it
+gets there, and stays exit 2. {C:TestUnknownCodecInTheArchiveIsExit3} names a
+codec that does not exist in the catalog: {C:-x} and {C:--verify} gave exit 4
+before the fix.
+
 {section 2 nc bid=finding-44: Finding 44. A member id can be used again after a compact (information)}
 
 {b:Where:} {C:OpenAppend} in {C bc=/._:src/internal/archive/writer.go}. Code
@@ -986,11 +1035,11 @@ format.md §8.3.
 | 5 | Holds | |
 | 6 | Holds again after the fix of finding 19 | Finding 19 went round it in Go memory. The memory of the decoded index is now bounded too. |
 | 7 | Documented | Finding 28 is the same inference for names. |
-| 8 | Holds for reads | Finding 32: writers and other owners give no warning. |
+| 8 | Holds, and since the fix of finding 32 also for writers and owners | Finding 32: writers and other owners gave no warning. |
 | 9 | Documented | Findings 26, 36 and 37 add to the known limits. |
 | 10 | Holds | |
 | 11 | Holds | |
-| 12 | Holds, with two gaps | Finding 25 ({C:--info}) and finding 38 ({C:--json}). |
+| 12 | Holds, with one gap | Finding 25 ({C:--info}) is fixed. Finding 38 ({C:--json}) is open. |
 }
 
 {section 1 bid=what-review-found-sound: What the review found sound}

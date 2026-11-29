@@ -698,3 +698,29 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   One bad byte there made it take the generation for an interrupted write
   and remove it with exit 0 (finding 20). `TestRepairOfADamagedTrailer`
   and `TestEndsWithTrailer` cover it.
+- Six small fixes from the second review:
+  - An archive that names a codec that this build does not have gives
+    exit 3, "too new or damaged", not exit 4 (finding 43). A codec name
+    from the user stays a usage error, exit 2.
+    `TestUnknownCodecInTheArchiveIsExit3` covers it.
+  - On a terminal, `--info` escapes the codec names and parameters of the
+    catalog, as the listing escapes names (design.eml §10.13). An archive
+    could clear the screen and set the window title (finding 25).
+    `TestInfoEscapesTheCatalogOnATerminal` covers it.
+  - A failed write of the output gives exit 4. `-t`, `-tv`, `--info`, the
+    summary of `--verify` and the list of `-n` ignored the error, and a
+    script kept a short listing from a full disk with exit 0 (finding 31).
+    `TestAFailedWriteOfTheOutputIsExit4` covers it.
+  - A passphrase file that other users can write, or that a user other
+    than you or root owns, gives a warning, as one that they can read does
+    (design.eml §14.2). That user could put a passphrase of their own in
+    it. The check is now of the open file, also on Windows (finding 32).
+    `TestPassphraseFileThatOthersCanRead`, `TestPassphraseFileOwner` and
+    `TestPassphraseFileACL` cover it.
+  - An append, an update and a delete set the data key to zero when they
+    end, as create and compact do (design.eml §14.2, finding 37).
+    `TestAppendSetsItsKeysToZero` covers it.
+  - Under `-h`, the open of the target of a link is with `O_NONBLOCK`, as
+    the other opens of the walk are (design.eml §14.5). A link changed to
+    a FIFO after the walk made the backup wait for ever (finding 39).
+    `TestFollowedLinkToAFIFODoesNotWait` covers it.

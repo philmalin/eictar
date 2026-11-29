@@ -137,8 +137,7 @@ func runChangePassphrase(o *Options, stdout, stderr io.Writer) error {
 		Rewrap: &archive.RewrapConfig{
 			Params: params,
 			Passphrase: func() ([]byte, error) {
-				newSrc.warnIfInsecureSource(rep.Warn)
-				return newSrc.get()
+				return newSrc.get(rep.Warn)
 			},
 		},
 	}
@@ -215,10 +214,13 @@ func runInfo(o *Options, stdout, stderr io.Writer) error {
 }
 
 func writeInfo(w io.Writer, path string, in *archive.ArchiveInfo) {
+	// The catalog comes from the archive, as the names do, so on a terminal
+	// it is escaped the same way (doc/Security_Audit_Pass_2.eml, finding 25).
+	name := namesFor(w)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	row := func(k, f string, args ...any) { fmt.Fprintf(tw, "%s:\t"+f+"\n", append([]any{k}, args...)...) }
 
-	row("archive", "%s", path)
+	row("archive", "%s", name(path))
 	row("format", "%d.%d", in.Header.VersionMajor, in.Header.VersionMinor)
 	row("uuid", "%x", in.Header.ArchiveUUID)
 	row("created", "%s", time.Unix(0, in.Header.CreatedUnixNanos).UTC().Format(time.RFC3339))
@@ -247,7 +249,7 @@ func writeInfo(w io.Writer, path string, in *archive.ArchiveInfo) {
 
 	var codecs []string
 	for _, c := range in.Codecs {
-		codecs = append(codecs, fmt.Sprintf("%s (%d members)", c.Spec, c.Members))
+		codecs = append(codecs, fmt.Sprintf("%s (%d members)", name(c.Spec.String()), c.Members))
 	}
 	if in.Stored > 0 {
 		codecs = append(codecs, fmt.Sprintf("none (%d members)", in.Stored))
@@ -275,8 +277,7 @@ func runEncryptArchive(o *Options, stdout, stderr io.Writer) error {
 		Reporter: rep,
 		Encrypt: &archive.EncryptArchiveConfig{
 			Passphrase: func() ([]byte, error) {
-				src.warnIfInsecureSource(rep.Warn)
-				return src.get()
+				return src.get(rep.Warn)
 			},
 			Params:       crypt.KDFParams{Time: o.KDFTime, Memory: o.KDFMemory, Threads: o.KDFThreads},
 			EncryptIndex: o.EncryptIdx,

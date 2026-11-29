@@ -1684,3 +1684,53 @@ func TestEndsWithTrailer(t *testing.T) {
 		}
 	}
 }
+
+// TestAppendSetsItsKeysToZero: a writer that OpenAppend made sets the keys
+// that it took from the reader to zero, when it closes and when it stops
+// (doc/Security_Audit_Pass_2.eml, finding 37). Nothing did after -r, -u
+// or --delete, against design.eml 14.2.
+func TestAppendSetsItsKeysToZero(t *testing.T) {
+	tree := mutTree(t)
+	archive := mkArchive(t, tree, true, "t/a.txt")
+	for _, end := range []struct {
+		name string
+		do   func(*Writer) error
+	}{
+		{"close", (*Writer).Close},
+		{"abort", (*Writer).Abort},
+	} {
+		w, err := OpenAppend(archive, Options{Codec: "zstd"}, openFor(true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := w.keys
+		before := bytes.Clone(keys.ContentKey())
+		if err := end.do(w); err != nil {
+			t.Fatalf("%s: %v", end.name, err)
+		}
+		if bytes.Equal(keys.ContentKey(), before) {
+			t.Errorf("%s: the data key is not zero", end.name)
+		}
+	}
+	// The keys of a create belong to its caller, which sets them to zero.
+	keys, err := crypt.NewKeys(bytes.Repeat([]byte{3}, crypt.DataKeySize), [16]byte{7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	salt, wrapped, err := keys.Wrap([]byte("p"), testKDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := Create(filepath.Join(t.TempDir(), "c.ect"), Options{Codec: "none", Keys: keys, Salt: salt,
+		WrappedKey: wrapped, KDFParams: testKDF, ArchiveUUID: [16]byte{7}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := bytes.Clone(keys.ContentKey())
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(keys.ContentKey(), before) {
+		t.Error("a create set the keys of its caller to zero")
+	}
+}

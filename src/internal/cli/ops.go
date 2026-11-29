@@ -73,8 +73,7 @@ func passphraseFor(o *Options, confirm bool) passphraseSource {
 func askFor(o *Options, rep *reporter) archive.PassphraseFunc {
 	src := passphraseFor(o, false)
 	return func() ([]byte, error) {
-		src.warnIfInsecureSource(rep.Warn)
-		return src.get()
+		return src.get(rep.Warn)
 	}
 }
 
@@ -160,9 +159,7 @@ func runCreate(o *Options, stdout, stderr io.Writer) error {
 
 	if o.Encrypt {
 		src := passphraseFor(o, true)
-		src.warnIfInsecureSource(rep.Warn)
-
-		passphrase, err := src.get()
+		passphrase, err := src.get(rep.Warn)
 		if err != nil {
 			return err
 		}

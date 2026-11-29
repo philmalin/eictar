@@ -90,7 +90,11 @@ type Writer struct {
 	hdr   format.Header
 	index format.Index
 
-	keys         *crypt.Keys
+	keys *crypt.Keys
+	// ownKeys: the keys came from the reader of OpenAppend, and the writer
+	// sets them to zero when it ends (doc/Security_Audit_Pass_2.eml, finding
+	// 37). A create borrows the keys of its caller, which sets them to zero.
+	ownKeys      bool
 	encryptIndex bool
 
 	enc       codec.Encoder
@@ -322,6 +326,7 @@ func OpenAppend(path string, opt Options, open OpenOptions) (*Writer, error) {
 		hdr:             r.hdr,
 		index:           index,
 		keys:            r.keys, // the reader's keys now belong to the writer
+		ownKeys:         true,
 		encryptIndex:    r.tr.IndexEncrypted(),
 		enc:             enc,
 		codecName:       codecName,
@@ -469,6 +474,7 @@ func (w *Writer) Close() error {
 		return nil
 	}
 	w.closed = true
+	defer w.zeroKeys() // the last: the index and the trailer use the keys
 	defer w.enc.Close()
 	defer w.releaseGuard() // after the rename, which the deferred calls follow
 
@@ -609,6 +615,14 @@ func (w *Writer) abort() {
 		w.enc.Close()
 	}
 	w.discard()
+	w.zeroKeys()
+}
+
+// zeroKeys sets the keys to zero, when they are the writer's own.
+func (w *Writer) zeroKeys() {
+	if w.ownKeys && w.keys != nil {
+		w.keys.Zero()
+	}
 }
 
 // discard undoes what this writer put on disk.

@@ -17,8 +17,18 @@ import (
 // isTerminal reports whether w is a terminal. It is a variable so that tests
 // can draw the meter into a buffer.
 var isTerminal = func(w io.Writer) bool {
-	f, ok := w.(*os.File)
+	f, ok := osFile(w)
 	return ok && term.IsTerminal(int(f.Fd()))
+}
+
+// osFile gives the file under w: w itself, or the file that an outputWriter
+// writes to.
+func osFile(w io.Writer) (*os.File, bool) {
+	if o, ok := w.(*outputWriter); ok {
+		w = o.w
+	}
+	f, ok := w.(*os.File)
+	return f, ok
 }
 
 // meterInterval is how often the meter redraws.

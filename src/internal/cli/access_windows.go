@@ -52,10 +52,14 @@ func checkConfigOwner(f *os.File, _ os.FileInfo) error {
 	return nil
 }
 
-// passphraseFileExposure gives the warning for a passphrase file that
-// another account owns or can read, or "" (doc/Security_Audit.eml, finding 8).
-func passphraseFileExposure(path string) string {
-	sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+// passphraseFileExposure gives the warning for the passphrase file f, at
+// path, that another account owns, or can read or write, or ""
+// (doc/Security_Audit.eml, finding 8, and doc/Security_Audit_Pass_2.eml,
+// finding 32). An account that can write the file can put a passphrase of
+// its own in it. The check reads the ACL of the open file, so that the file
+// it checks is the file that is read.
+func passphraseFileExposure(f *os.File, path string) string {
+	sd, err := windows.GetSecurityInfo(windows.Handle(f.Fd()), windows.SE_FILE_OBJECT,
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
 		return ""
@@ -64,14 +68,14 @@ func passphraseFileExposure(path string) string {
 	if err != nil {
 		return ""
 	}
-	owner, readers, err := exposure(sd, you, readRights)
+	owner, others, err := exposure(sd, you, readRights|writeRights)
 	switch {
 	case err != nil:
 		return ""
 	case owner != nil:
-		return fmt.Sprintf("%s is owned by %s, who can read it; give only your account access to it", path, accountName(owner))
-	case len(readers) > 0:
-		return fmt.Sprintf("%s can be read by %s; give only your account access to it", path, accountNames(readers))
+		return fmt.Sprintf("%s is owned by %s, who can read it and change it; give only your account access to it", path, accountName(owner))
+	case len(others) > 0:
+		return fmt.Sprintf("%s can be read or written by %s; give only your account access to it", path, accountNames(others))
 	}
 	return ""
 }

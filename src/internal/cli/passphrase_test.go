@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -30,7 +31,7 @@ func TestPassphraseFromFile(t *testing.T) {
 			if err := os.WriteFile(p, []byte(tc.content), 0o600); err != nil {
 				t.Fatalf("writing: %v", err)
 			}
-			got, err := passphraseSource{file: p}.get()
+			got, err := passphraseSource{file: p}.get(nil)
 			if err != nil {
 				t.Fatalf("get: %v", err)
 			}
@@ -48,18 +49,24 @@ func TestPassphraseFileErrors(t *testing.T) {
 	if err := os.WriteFile(empty, []byte("\n"), 0o600); err != nil {
 		t.Fatalf("writing: %v", err)
 	}
-	if _, err := (passphraseSource{file: empty}).get(); err == nil {
+	if _, err := (passphraseSource{file: empty}).get(nil); err == nil {
 		t.Error("an empty passphrase file was accepted")
 	}
-	if _, err := (passphraseSource{file: filepath.Join(dir, "missing")}).get(); err == nil {
-		t.Error("a missing passphrase file was accepted")
+	if _, err := (passphraseSource{file: filepath.Join(dir, "missing")}).get(nil); !errors.Is(err, fs.ErrNotExist) ||
+		!strings.Contains(err.Error(), "reading the passphrase file") {
+		t.Errorf("a missing passphrase file: %v, want the error of the open", err)
+	}
+	// A directory opens, and its read fails.
+	if _, err := (passphraseSource{file: dir}).get(nil); err == nil ||
+		!strings.Contains(err.Error(), "reading the passphrase file") {
+		t.Errorf("a directory as the passphrase file: %v, want the error of the read", err)
 	}
 }
 
 func TestPassphraseFromEnv(t *testing.T) {
 	t.Setenv("EICTAR_TEST_PASSPHRASE", "from the environment")
 
-	got, err := passphraseSource{env: "EICTAR_TEST_PASSPHRASE"}.get()
+	got, err := passphraseSource{env: "EICTAR_TEST_PASSPHRASE"}.get(nil)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -67,12 +74,12 @@ func TestPassphraseFromEnv(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 
-	if _, err := (passphraseSource{env: "EICTAR_TEST_UNSET"}).get(); err == nil {
+	if _, err := (passphraseSource{env: "EICTAR_TEST_UNSET"}).get(nil); err == nil {
 		t.Error("an unset variable was accepted")
 	}
 
 	t.Setenv("EICTAR_TEST_EMPTY", "")
-	if _, err := (passphraseSource{env: "EICTAR_TEST_EMPTY"}).get(); err == nil {
+	if _, err := (passphraseSource{env: "EICTAR_TEST_EMPTY"}).get(nil); err == nil {
 		t.Error("an empty variable was accepted")
 	}
 }
@@ -89,7 +96,7 @@ func TestPassphrasePromptNeedsATerminal(t *testing.T) {
 
 	var stderr bytes.Buffer
 	_ = stderr
-	_, err = passphraseSource{stdin: r}.get()
+	_, err = passphraseSource{stdin: r}.get(nil)
 	if !errors.Is(err, ErrNoPassphrase) {
 		t.Fatalf("error = %v, want ErrNoPassphrase", err)
 	}
@@ -109,13 +116,13 @@ func TestNewPassphraseNamesItsOwnOptions(t *testing.T) {
 	}
 	defer r.Close()
 	defer w.Close()
-	_, err = passphraseSource{stdin: r, isNew: true}.get()
+	_, err = passphraseSource{stdin: r, isNew: true}.get(nil)
 	if !errors.Is(err, ErrNoPassphrase) || !strings.Contains(err.Error(), "--new-passphrase-file") {
 		t.Errorf("error = %v, want ErrNoPassphrase naming --new-passphrase-file", err)
 	}
 	src := passphraseSource{env: "V", isNew: true}
 	var warned []string
-	src.warnIfInsecureSource(func(f string, a ...any) { warned = append(warned, fmt.Sprintf(f, a...)) })
+	src.get(func(f string, a ...any) { warned = append(warned, fmt.Sprintf(f, a...)) })
 	if len(warned) != 1 || !strings.Contains(warned[0], "--new-passphrase-env") {
 		t.Errorf("warnings = %q, want one naming --new-passphrase-env", warned)
 	}
@@ -125,35 +132,50 @@ func TestPassphraseWarnsAboutEnv(t *testing.T) {
 	var warned []string
 	warn := func(format string, args ...any) { warned = append(warned, format) }
 
-	passphraseSource{env: "SOMEVAR"}.warnIfInsecureSource(warn)
+	passphraseSource{env: "SOMEVAR"}.get(warn)
 	if len(warned) != 1 {
 		t.Errorf("--passphrase-env produced %d warnings, want 1", len(warned))
 	}
 
 	warned = nil
-	passphraseSource{file: "/tmp/p"}.warnIfInsecureSource(warn)
+	p := filepath.Join(t.TempDir(), "p")
+	if err := os.WriteFile(p, []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	passphraseSource{file: p}.get(warn)
 	if len(warned) != 0 {
 		t.Errorf("--passphrase-file warned %d times, want 0", len(warned))
 	}
 }
 
 // TestPassphraseFileThatOthersCanRead: a warning, as ssh gives for a key
-// (doc/Security_Audit.eml, finding 8).
+// (doc/Security_Audit.eml, finding 8). Also when other users can write it:
+// they can put a passphrase of their own in it, and there was no warning
+// (doc/Security_Audit_Pass_2.eml, finding 32).
 func TestPassphraseFileThatOthersCanRead(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has ACLs in place of modes; see TestPassphraseFileACL")
 	}
 	for _, tc := range []struct {
 		mode os.FileMode
-		warn bool
-	}{{0o600, false}, {0o400, false}, {0o640, true}, {0o644, true}} {
+		can  string // what other users can do, or "" for no warning
+	}{
+		{0o600, ""}, {0o400, ""},
+		{0o640, "read"}, {0o604, "read"}, {0o644, "read"},
+		{0o620, "written"}, {0o602, "written"}, {0o622, "written"},
+		{0o660, "read and written"}, {0o606, "read and written"},
+	} {
 		p := filepath.Join(t.TempDir(), "pass")
 		os.WriteFile(p, []byte("x\n"), tc.mode)
 		os.Chmod(p, tc.mode)
 		var warned []string
-		passphraseSource{file: p}.warnIfInsecureSource(func(f string, a ...any) { warned = append(warned, fmt.Sprintf(f, a...)) })
-		if got := len(warned) == 1 && strings.Contains(warned[0], "chmod 600"); got != tc.warn {
-			t.Errorf("mode %04o: warnings %q, want a warning: %v", tc.mode, warned, tc.warn)
+		got, err := passphraseSource{file: p}.get(func(f string, a ...any) { warned = append(warned, fmt.Sprintf(f, a...)) })
+		if err != nil || string(got) != "x" {
+			t.Errorf("mode %04o: %q, %v", tc.mode, got, err)
+		}
+		want := fmt.Sprintf("%s can be %s by other users (mode %04o); chmod 600 it", p, tc.can, tc.mode)
+		if (tc.can == "" && len(warned) != 0) || (tc.can != "" && (len(warned) != 1 || warned[0] != want)) {
+			t.Errorf("mode %04o: warnings %q, want %q", tc.mode, warned, tc.can)
 		}
 	}
 }
