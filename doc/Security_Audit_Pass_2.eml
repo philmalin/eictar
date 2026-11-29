@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 20, 25, 29 to 32, 37, 39 and 43 are fixed after v1.1.4; the others are open |
+| Status | findings 13 to 20, 25, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 26 to 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
 }
 
 {contents l=2}
@@ -57,25 +57,25 @@ names one finding in both documents.
 | 23 | Low | {C:--repair} takes quadratic time on a file of crafted trailers | Tested | Open |
 | 24 | Low | Large chunks make extraction and {C:--verify} use 1.6 to 2.6 times {C:--memory-limit} | Tested | Open |
 | 25 | Low | {C:--info} writes codec names and parameters from the archive with no escape | Tested | Fixed after v1.1.4 |
-| 26 | Low | An append to a plaintext archive put in place of an encrypted one stores new content in the clear | Tested | Open |
-| 27 | Low | With {C:--encrypt-index}, the trailers show the member count and the size of each generation | Tested | Open |
-| 28 | Low | With {C:--encrypt-index}, the length of the compressed index lets an attacker test a guess of a name | Tested | Open |
+| 26 | Low | An append to a plaintext archive put in place of an encrypted one stores new content in the clear | Tested | Documented after v1.1.4 |
+| 27 | Low | With {C:--encrypt-index}, the trailers show the member count and the size of each generation | Tested | Documented after v1.1.4 |
+| 28 | Low | With {C:--encrypt-index}, the length of the compressed index lets an attacker test a guess of a name | Tested | Documented after v1.1.4 |
 | 29 | Low | Create keeps the group bits of the old archive, but not its group | Tested | Fixed after v1.1.4 |
 | 30 | Low | The temporary file of create is wider than the old archive for a short time | Tested | Fixed after v1.1.4 |
 | 31 | Low | A failed write of the output of {C:-t}, {C:--info}, {C:--verify} or {C:-n} gives exit 0 | Tested | Fixed after v1.1.4 |
 | 32 | Low | The check of a passphrase file does not look at its write bits or its owner on Unix | Tested | Fixed after v1.1.4 |
 | 33 | Low | Windows: a member {C:x\\..} names the destination, and other names are aliases | Code | Open |
 | 34 | Information | {C:chown} after the xattrs removes file capabilities | Code | Open |
-| 35 | Information | The creation time in the header is not authenticated | Tested | Open |
-| 36 | Information | A rollback needs no old copy: a truncation is enough | Tested | Open |
+| 35 | Information | The creation time in the header is not authenticated | Tested | Documented after v1.1.4 |
+| 36 | Information | A rollback needs no old copy: a truncation is enough | Tested | Documented after v1.1.4 |
 | 37 | Information | After an append, update or delete, the data key is not set to zero | Code | Fixed after v1.1.4 |
 | 38 | Information | {C:--json} writes C1 control characters and text-direction characters as they are | Tested | Open |
 | 39 | Information | With {C:-h}, a link changed to a FIFO after the walk makes the open wait for ever | Tested | Fixed after v1.1.4 |
 | 40 | Information | No signal handling: a temporary file stays, and the prompt leaves echo off | Tested | Open |
 | 41 | Information | Windows: {C:-f} follows junctions, and a rewrite drops the ACL of the archive | Code | Open |
-| 42 | Information | Shared content allows a ratio of about 70,000 to 1 at extraction, with no bound | Tested | Open |
+| 42 | Information | Shared content allows a ratio of about 70,000 to 1 at extraction, with no bound | Tested | Documented after v1.1.4 |
 | 43 | Information | An unknown codec name gives exit 4, not 3 | Code | Fixed after v1.1.4 |
-| 44 | Information | A member id can be used again after a compact, against format.md §8.3 | Code | Open |
+| 44 | Information | A member id can be used again after a compact, against format.md §8.3 | Code | Documented after v1.1.4 |
 }
 
 Three findings bypass a fix of the first review. Finding 13 reaches the
@@ -612,6 +612,14 @@ A configuration key such as {C:require-encryption} lets a user set it once.
 Document the case in {ref t=design.html#integrity-its-limits:§14.4} and in
 the man page.
 
+{b:Status.} Documented after v1.1.4, with no change to the code. Design
+{ref t=design.html#integrity-its-limits:§14.4}, in the item on a downgrade,
+now says that an append to such a file stores the new files in the clear,
+and that a passphrase file or variable for each change refuses a plaintext
+archive. The man page says the same in SECURITY. The change to the code
+that the fix suggests, {C:-e} as "this archive must be encrypted" on each
+operation and a configuration key for it, is not made.
+
 {section 2 nc bid=finding-27: Finding 27. With --encrypt-index, the trailers show counts and sizes for each generation (low)}
 
 {b:Where:} the trailer ({C bc=/._:src/internal/format/trailer.go}) and the
@@ -635,6 +643,12 @@ it added. When a generation adds one file, its stored size is exact.
 page and the README. A sealed member count is possible in a later format
 version, but the old trailers of an append stay in the clear until a
 compact.
+
+{b:Status.} Documented after v1.1.4, with no change to the format. Design
+{ref t=design.html#what-observer-sees:§14.1} no longer says that an observer
+sees only the size of the archive. A new item lists what each trailer shows,
+and says that {C:--compact} removes the old trailers. The man page and the
+README say the same.
 
 {section 2 nc bid=finding-28: Finding 28. With --encrypt-index, the length of the index lets an attacker test a name (low)}
 
@@ -660,6 +674,11 @@ six runs.
 
 {b:Fix.} Document it in {ref t=design.html#what-observer-sees:§14.1}. In code,
 pad the sealed index to a bucket size, or do not compress a sealed index.
+
+{b:Status.} Documented after v1.1.4, with no change to the format. A new item
+in design {ref t=design.html#what-observer-sees:§14.1} describes the test of
+a name through the length of the sealed index, and the man page names it in
+SECURITY. The index is not padded.
 
 {section 2 nc bid=finding-29: Finding 29. Create keeps the group bits, but not the group (low)}
 
@@ -854,6 +873,10 @@ each key.
 In a later format version, bind the header into the input of the index
 digest.
 
+{b:Status.} Documented after v1.1.4, with no change to the format. Design
+{ref t=design.html#integrity-its-limits:§14.4} names the creation time as a
+field that the keyed digest does not cover, next to the trailer flags.
+
 {section 2 nc bid=finding-36: Finding 36. A rollback needs no old copy (information)}
 
 {b:Where:} the append path of {C bc=/._:src/internal/archive/writer.go}.
@@ -877,6 +900,12 @@ that option, or after an interrupted write.
 page that a truncation is a rollback, and that only {C:--compact} removes the
 earlier generations. The defence stays the same: record the uuid and the
 generation in another place.
+
+{b:Status.} Documented after v1.1.4. The item on a rollback in design
+{ref t=design.html#integrity-its-limits:§14.4} now says that a truncation
+after an earlier trailer is enough, and that only {C:--compact} removes the
+earlier generations. The man page says the same in SECURITY, with the
+defense: a record of the uuid and the generation in a safe place.
 
 {section 2 nc bid=finding-37: Finding 37. After an append, the data key is not set to zero (information)}
 
@@ -1010,6 +1039,13 @@ user sees the total in {C:-tv} and {C:--info} before an extraction. An option
 such as {C:--max-extract-bytes}, or a check of free space against the
 selected total, lets a script bound it.
 
+{b:Status.} Documented after v1.1.4, with no new option. A new item in design
+{ref t=design.html#extraction-reads-disk:§14.3} names the cost, and says
+that the limits there bound memory, not the bytes that an extraction
+writes. It and the man page tell the user to look at the total of
+{C:--info} before an extraction. {C:--info} counts shared content once for
+each member.
+
 {section 2 nc bid=finding-43: Finding 43. An unknown codec name gives exit 4 (information)}
 
 {b:Where:} {C:ErrUnknownCodec} in {C bc=/._:src/internal/codec/codec.go}, and
@@ -1046,6 +1082,11 @@ a rule that the format states.
 
 {b:Fix.} Keep the highest id ever used, for example in the index, or correct
 format.md §8.3.
+
+{b:Status.} Documented after v1.1.4. format.md §8.3 no longer says
+"never reused". It says how a writer gives an id, and that an id can be
+given again after a compact. The sketch of the index in design.eml says the
+same. The code does not change.
 
 {section 1 bid=prior-findings: The findings of the first review}
 

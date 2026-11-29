@@ -953,7 +953,7 @@ Dict := \{
 \}
 
 Member := \{
-  "id":      <uint64>,       # stable, monotonic, never reused
+  "id":      <uint64>,       # stable, monotonic; reused only after --compact
   "gen":     <uint64>,       # generation that added this member
   "path":    "src/main.go",  # slash-separated, relative, cleaned
   "type":    "reg"|"dir"|"symlink"|"hardlink"|"fifo"|"sock"|"chardev"|"blockdev",
@@ -4277,8 +4277,9 @@ section N of {C:testing.md}.
     timestamp, link target and xattr, with its value. A value can say more than
     a name: macOS records in {C bc=/._:com.apple.metadata:kMDItemWhereFroms} the address
     that a file came from. This default is useful, but the man page must state it
-    clearly. {C:--encrypt-index} hides it. Then an observer sees only that the
-    archive exists, and its total size.
+    clearly. {C:--encrypt-index} hides it. Then an observer sees no name and
+    no size of a member. The observer still sees the size of the archive, and
+    what the trailers and the length of the index show (below).
   }
   {item:
     {b:Content digests.} The plain index also shows the digest of each member.
@@ -4297,8 +4298,32 @@ section N of {C:testing.md}.
     {b:Sizes.} With a plain index, the compressed length of every member and
     every chunk is visible. With {C:--encrypt-index}, they are {b:not} visible.
     The body has no framing ({ref t=#member-payloads-chunks-compression:§4}), so the blob boundaries exist only in the
-    index. Then only the total size of the archive is visible. v1 has no
-    padding, so the total size is still information.
+    index. Then the size of the archive and the trailers are visible. v1 has
+    no padding, so these sizes are still information.
+  }
+  {item:
+    {b:The trailers are not encrypted} (section "Trailer and generations" of {C:doc/format.md}). Each
+    trailer gives the generation, the place and the length of its index, and
+    the number of live members. An append writes a new trailer after the
+    old one, and the old trailers stay in the file until a compact. Thus,
+    also with {C:--encrypt-index}, the file holds a history. For each
+    generation, an observer with no passphrase sees the number of live
+    members, and the bytes that the generation added. When a generation adds
+    one file, its stored size is exact. {C:--compact} writes the archive
+    again with one generation, and removes this history
+    ({C:Security_Audit_Pass_2.eml}, finding 27).
+  }
+  {item:
+    {b:The length of the sealed index can show a name.} The index is
+    compressed before it is sealed, with no padding, and the trailer gives
+    its length. A name that repeats part of another name makes the index a
+    little shorter. Suppose that a user can add files to a tree that is
+    archived again and again, and can see the archive. Then the user can
+    test a guess of a secret name: a file with the right name makes the
+    sealed index shorter. In a test, the right guess made it 7 to 8 bytes
+    shorter. {C:--encrypt-index} does not prevent this. The item on shared
+    content below gives the same attack on content
+    ({C:Security_Audit_Pass_2.eml}, finding 28).
   }
   {item:
     {b:Compression before encryption} permits an inference like CRIME or
@@ -4389,6 +4414,17 @@ section N of {C:testing.md}.
   {item:
     {b:Decompression bombs.} The index gives the plaintext size of each chunk.
     A chunk that decodes to another size is an error.
+  }
+  {item:
+    {b:Shared content multiplies the output.} Many members can name one
+    owner ({ref t=#identical-content-m11:§4.3}), and extraction writes the
+    full content for each of them. This is the feature as designed, but a
+    small archive can then extract to a very large tree. A plain archive of
+    1.4 MB lists 105 GB. With an owner of 1 GiB of zeros, the same index
+    gives about 100 TB. The limits below bound the memory of the reader, not
+    the bytes that an extraction writes. {C:--info} shows the total, and
+    {C:-tv} the size of each member. Look at them before you extract an
+    archive from someone else ({C:Security_Audit_Pass_2.eml}, finding 42).
   }
   {item:
     {b:Allocation from a crafted archive.} Before the reader uses a number to
@@ -4488,21 +4524,41 @@ Four attacks stay outside v1:
     refused ({ref t=#encryption:§10.3}). A user who gives no passphrase option gets no such
     warning. This gap cannot be closed, because a reader cannot know that an
     archive was meant to be encrypted unless the user says so.
+
+    A write is worse than a read. Suppose that an attacker puts a plaintext
+    archive in the place of an encrypted one. Then {C:-r}, {C:-u} or
+    {C:--delete} with no passphrase option gives no prompt, and an append
+    stores the new files in the clear, with exit 0. At a terminal, the
+    user cannot say "this archive must be encrypted": {C:-e} with {C:-r} is a
+    usage error. Give {C:--passphrase-file} or {C:--passphrase-env} for each
+    change to an encrypted archive. Then a plaintext archive is refused
+    ({C:Security_Audit_Pass_2.eml}, finding 26).
   }
   {item:
     {b:A rollback.} An attacker can put back last month's genuine archive, and
-    every check passes. Proof of freshness must come from outside the file.
-    One method is a record of {C:archive_uuid} and {C:generation} in a place that
-    the attacker cannot reach. Another method is signatures with timestamps.
+    every check passes. No old copy is necessary. An append writes after the
+    old trailer, so the file holds each earlier generation until a compact.
+    To cut the file just after an earlier trailer is enough: the archive
+    opens, {C:--verify} passes, and members that were deleted or replaced
+    come back. Only {C:--compact} removes the earlier generations
+    ({C:Security_Audit_Pass_2.eml}, finding 36). Proof of freshness must come
+    from outside the file. One method is a record of {C:archive_uuid} and
+    {C:generation} in a place that the attacker cannot reach. Another method
+    is signatures with timestamps.
   }
   {item:
     {b:Deletion.} No format can prevent it. More than one copy is the answer.
   }
 }
 
-Two smaller limits are known and accepted. The trailer flags are not in the
-keyed digest, so a changed flag stops the archive from opening. That is a
-denial of service, not a forgery. The derived subkeys are not set to zero
+Three smaller limits are known and accepted. The trailer flags are not in
+the keyed digest, so a changed flag stops the archive from opening. That is
+a denial of service, not a forgery. The creation time in the header is not
+in the keyed digest either. A person with no passphrase can change it, and
+{C:--info} then shows the new time while {C:--verify} passes
+({C:Security_Audit_Pass_2.eml}, finding 35). A change of the other fields
+of the header stops the read, because the archive uuid is part of each key.
+The derived subkeys are not set to zero
 ({ref t=#keys-passphrases:§14.2}).
 
 {section 2 bid=archiving-tree-that-other: Archiving a tree that other users can write}

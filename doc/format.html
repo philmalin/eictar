@@ -2042,7 +2042,7 @@ sealed</td>
 <td><code>id</code></td>
 <td>uint</td>
 <td>always</td>
-<td>unique in the index, never 0, never reused</td>
+<td>unique in the index, never 0 (see below)</td>
 </tr>
 <tr class="even">
 <td><code>gen</code></td>
@@ -2195,6 +2195,15 @@ bytes, values of at most 65536 bytes, at most 1024 entries.</td>
 </tr>
 </tbody>
 </table>
+<p>A writer gives each new member the highest <code>id</code> in the
+index plus one. A tombstone keeps its <code>id</code>, so an id stays
+unused while its tombstone is in the index. A compact removes
+tombstones. When it removes the tombstone with the highest
+<code>id</code>, the next append can give that <code>id</code> to a
+different file. A reader must not take an <code>id</code> as the
+identity of a file across a compact. The reuse has no effect on the
+encryption: the key of a blob comes from its own salt, not from its
+<code>id</code> (§7.1).</p>
 <p>Only <code>reg</code> members have content. A member of another type
 has no <code>off</code>, <code>len</code>, <code>chunks</code> or
 <code>chunk</code>, and its <code>size</code> is 0. A <code>reg</code>

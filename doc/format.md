@@ -338,7 +338,7 @@ A Dict map:
 
 | Key | Type | Presence | Value |
 |-----|------|----------|-------|
-| `id` | uint | always | unique in the index, never 0, never reused |
+| `id` | uint | always | unique in the index, never 0 (see below) |
 | `gen` | uint | always | the generation that added the member |
 | `path` | text | always | the stored path (§9.1) |
 | `type` | text | always | `reg`, `dir`, `symlink`, `hardlink`, `fifo`, `sock`, `chardev` or `blockdev` |
@@ -362,6 +362,14 @@ A Dict map:
 | `len` | uint | when there is a blob | the length of the blob |
 | `chunks` | array of uint | when there are chunks | the length on disk of each chunk |
 | `dead` | bool | tombstones only | true |
+
+A writer gives each new member the highest `id` in the index plus one. A
+tombstone keeps its `id`, so an id stays unused while its tombstone is in
+the index. A compact removes tombstones. When it removes the tombstone with
+the highest `id`, the next append can give that `id` to a different file. A
+reader must not take an `id` as the identity of a file across a compact.
+The reuse has no effect on the encryption: the key of a blob comes from its
+own salt, not from its `id` (§7.1).
 
 Only `reg` members have content. A member of another type has no `off`,
 `len`, `chunks` or `chunk`, and its `size` is 0. A `reg` member with an empty

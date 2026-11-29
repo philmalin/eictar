@@ -124,7 +124,8 @@ You choose encryption when you create the archive. Every later operation
 uses the same passphrase, and eictar asks for it for every operation, a
 listing too. Without `--encrypt-index`, the names, sizes and times are still
 readable with other tools, but the content is not. Use `--encrypt-index` to
-keep them secret too.
+keep them secret too. The number of files in each generation, and the bytes
+that each generation added, stay readable until `--compact`.
 
 `--encrypt-archive` encrypts an archive that was made without `-e`. The
 file is then encrypted, but copies of its old unencrypted contents can

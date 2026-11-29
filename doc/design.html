@@ -2699,7 +2699,7 @@ as one AEAD message (<a href = "#aead-layer">§6.3</a>).</div>
 <div class="noLineNum">}</div>
 <div class="noLineNum">&#x00A0;</div>
 <div class="noLineNum">Member&#x00A0;:=&#x00A0;{</div>
-<div class="noLineNum">&#x00A0;&#x00A0;"id":&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&lt;uint64&gt;,&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;stable,&#x00A0;monotonic,&#x00A0;never&#x00A0;reused</div>
+<div class="noLineNum">&#x00A0;&#x00A0;"id":&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&lt;uint64&gt;,&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;stable,&#x00A0;monotonic;&#x00A0;reused&#x00A0;only&#x00A0;after&#x00A0;--compact</div>
 <div class="noLineNum">&#x00A0;&#x00A0;"gen":&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&lt;uint64&gt;,&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;generation&#x00A0;that&#x00A0;added&#x00A0;this&#x00A0;member</div>
 <div class="noLineNum">&#x00A0;&#x00A0;"path":&#x00A0;&#x00A0;&#x00A0;&#x00A0;"src/main.go",&#x00A0;&#x00A0;#&#x00A0;slash-separated,&#x00A0;relative,&#x00A0;cleaned</div>
 <div class="noLineNum">&#x00A0;&#x00A0;"type":&#x00A0;&#x00A0;&#x00A0;&#x00A0;"reg"|"dir"|"symlink"|"hardlink"|"fifo"|"sock"|"chardev"|"blockdev",</div>
@@ -7017,8 +7017,9 @@ section N of <tt class="code">testing.md</tt>.</div>
     timestamp, link target and xattr, with its value. A value can say more than
     a name: macOS records in <tt class="code">com.&#8203;apple.&#8203;metadata:kMDItemWhereFroms</tt> the address
     that a file came from. This default is useful, but the man page must state it
-    clearly. <tt class="code">--encrypt-index</tt> hides it. Then an observer sees only that the
-    archive exists, and its total size.
+    clearly. <tt class="code">--encrypt-index</tt> hides it. Then an observer sees no name and
+    no size of a member. The observer still sees the size of the archive, and
+    what the trailers and the length of the index show (below).
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
@@ -7040,8 +7041,34 @@ section N of <tt class="code">testing.md</tt>.</div>
     <b>Sizes.</b> With a plain index, the compressed length of every member and
     every chunk is visible. With <tt class="code">--encrypt-index</tt>, they are <b>not</b> visible.
     The body has no framing (<a href = "#member-payloads-chunks-compression">§4</a>), so the blob boundaries exist only in the
-    index. Then only the total size of the archive is visible. v1 has no
-    padding, so the total size is still information.
+    index. Then the size of the archive and the trailers are visible. v1 has
+    no padding, so these sizes are still information.
+  </div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par">
+    <b>The trailers are not encrypted</b> (section "Trailer and generations" of <tt class="code">doc/format.md</tt>). Each
+    trailer gives the generation, the place and the length of its index, and
+    the number of live members. An append writes a new trailer after the
+    old one, and the old trailers stay in the file until a compact. Thus,
+    also with <tt class="code">--encrypt-index</tt>, the file holds a history. For each
+    generation, an observer with no passphrase sees the number of live
+    members, and the bytes that the generation added. When a generation adds
+    one file, its stored size is exact. <tt class="code">--compact</tt> writes the archive
+    again with one generation, and removes this history
+    (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 27).
+  </div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par">
+    <b>The length of the sealed index can show a name.</b> The index is
+    compressed before it is sealed, with no padding, and the trailer gives
+    its length. A name that repeats part of another name makes the index a
+    little shorter. Suppose that a user can add files to a tree that is
+    archived again and again, and can see the archive. Then the user can
+    test a guess of a secret name: a file with the right name makes the
+    sealed index shorter. In a test, the right guess made it 7 to 8 bytes
+    shorter. <tt class="code">--encrypt-index</tt> does not prevent this. The item on shared
+    content below gives the same attack on content
+    (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 28).
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
@@ -7142,6 +7169,18 @@ section N of <tt class="code">testing.md</tt>.</div>
   <li style="padding-left:0.5em;"><div class="par">
     <b>Decompression bombs.</b> The index gives the plaintext size of each chunk.
     A chunk that decodes to another size is an error.
+  </div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par">
+    <b>Shared content multiplies the output.</b> Many members can name one
+    owner (<a href = "#identical-content-m11">§4.3</a>), and extraction writes the
+    full content for each of them. This is the feature as designed, but a
+    small archive can then extract to a very large tree. A plain archive of
+    1.4 MB lists 105 GB. With an owner of 1 GiB of zeros, the same index
+    gives about 100 TB. The limits below bound the memory of the reader, not
+    the bytes that an extraction writes. <tt class="code">--info</tt> shows the total, and
+    <tt class="code">-tv</tt> the size of each member. Look at them before you extract an
+    archive from someone else (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 42).
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
@@ -7248,14 +7287,28 @@ Four attacks stay outside v1:</div>
     expectation of the user: with a passphrase source, a plaintext archive is
     refused (<a href = "#encryption">§10.3</a>). A user who gives no passphrase option gets no such
     warning. This gap cannot be closed, because a reader cannot know that an
-    archive was meant to be encrypted unless the user says so.
+    archive was meant to be encrypted unless the user says so.</div>
+<div class="par">    A write is worse than a read. Suppose that an attacker puts a plaintext
+    archive in the place of an encrypted one. Then <tt class="code">-r</tt>, <tt class="code">-u</tt> or
+    <tt class="code">--delete</tt> with no passphrase option gives no prompt, and an append
+    stores the new files in the clear, with exit 0. At a terminal, the
+    user cannot say "this archive must be encrypted": <tt class="code">-e</tt> with <tt class="code">-r</tt> is a
+    usage error. Give <tt class="code">--passphrase-file</tt> or <tt class="code">--passphrase-env</tt> for each
+    change to an encrypted archive. Then a plaintext archive is refused
+    (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 26).
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
     <b>A rollback.</b> An attacker can put back last month's genuine archive, and
-    every check passes. Proof of freshness must come from outside the file.
-    One method is a record of <tt class="code">archive_uuid</tt> and <tt class="code">generation</tt> in a place that
-    the attacker cannot reach. Another method is signatures with timestamps.
+    every check passes. No old copy is necessary. An append writes after the
+    old trailer, so the file holds each earlier generation until a compact.
+    To cut the file just after an earlier trailer is enough: the archive
+    opens, <tt class="code">--verify</tt> passes, and members that were deleted or replaced
+    come back. Only <tt class="code">--compact</tt> removes the earlier generations
+    (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 36). Proof of freshness must come
+    from outside the file. One method is a record of <tt class="code">archive_uuid</tt> and
+    <tt class="code">generation</tt> in a place that the attacker cannot reach. Another method
+    is signatures with timestamps.
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;">
@@ -7263,9 +7316,14 @@ Four attacks stay outside v1:</div>
   </div>
   </li>
 </ul>
-<div class="par">Two smaller limits are known and accepted. The trailer flags are not in the
-keyed digest, so a changed flag stops the archive from opening. That is a
-denial of service, not a forgery. The derived subkeys are not set to zero
+<div class="par">Three smaller limits are known and accepted. The trailer flags are not in
+the keyed digest, so a changed flag stops the archive from opening. That is
+a denial of service, not a forgery. The creation time in the header is not
+in the keyed digest either. A person with no passphrase can change it, and
+<tt class="code">--info</tt> then shows the new time while <tt class="code">--verify</tt> passes
+(<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 35). A change of the other fields
+of the header stops the read, because the archive uuid is part of each key.
+The derived subkeys are not set to zero
 (<a href = "#keys-passphrases">§14.2</a>).</div>
 <div style="page-break-inside:avoid;">
 <h2 id="archiving-tree-that-other">14.5&#x00A0;&#x00A0; Archiving a tree that other users can write</h2>

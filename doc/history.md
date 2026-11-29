@@ -745,3 +745,18 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   warned, but kept the group bits with the group of the caller, as create
   did before the fix of finding 29. `TestCompactKeepsTheGroupOrItsBits`
   covers it.
+- The documentation findings of the second review are documented, with no
+  change to the code or the format:
+  - With `--encrypt-index`, the trailers still show, for each generation,
+    the number of live members and the bytes that it added, until
+    `--compact` (design.eml §14.1, finding 27). The length of the sealed
+    index can show a guessed name (finding 28).
+  - Shared content lets a small archive extract to a very large tree;
+    `--info` shows the total (design.eml §14.3, finding 42).
+  - An append to a plaintext archive put in the place of an encrypted one
+    stores the new files in the clear, unless a passphrase file or variable
+    is given (design.eml §14.4, finding 26). A truncation after an earlier
+    trailer is a rollback (finding 36). The creation time in the header is
+    not authenticated (finding 35).
+  - An id can be given again after a compact; format.md §8.3 no longer says
+    "never reused" (finding 44).

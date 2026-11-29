@@ -1037,10 +1037,37 @@ has a copy of a file cannot find out from the digests if the archive holds
 it. Equal digests, and files that share data, still show which files have
 the same content.
 .IP \(bu 2
+With
+.BR \-\-encrypt\-index ,
+the trailers are still readable. Each append adds a trailer, and the old
+ones stay until
+.BR \-\-compact .
+Thus a person with no passphrase sees, for each generation, the number of
+files and the bytes that it added. The index is compressed before it is
+encrypted, so its length can also show if the archive holds a guessed name,
+to a person who can add files to the tree.
+.IP \(bu 2
 An encrypted archive detects changes to its content and to its index. A
 plain archive detects damage, but not a person who writes the file again.
 To know that an archive is the one that you made, keep its hash in a safe
 place.
+.IP \(bu 2
+An archive holds each earlier generation until
+.BR \-\-compact .
+A person who cuts the file after an earlier trailer puts back that
+generation, and every check passes: deleted files come back. To find this,
+keep the uuid and the generation that
+.B \-\-info
+shows in a safe place.
+.IP \(bu 2
+With no passphrase option, eictar cannot know that an archive must be
+encrypted. A person who puts a plaintext archive in its place gets no
+prompt from a listing, and an append to it stores the new files in the
+clear. To refuse a plaintext archive, give
+.B \-\-passphrase\-file
+or
+.B \-\-passphrase\-env
+for each operation on an encrypted archive.
 .IP \(bu 2
 With
 .BR \-O ,
@@ -1089,6 +1116,12 @@ if the archive holds a guessed file. For such a tree, use
 .B \-\-no\-dedup
 and no
 .BR train .
+.IP \(bu 2
+Many files can share one content, and extraction writes it for each of
+them. Thus a small archive can extract to a very large tree. Before you
+extract an archive from someone else, look at the total that
+.B \-\-info
+shows.
 .IP \(bu 2
 On a terminal, eictar escapes each character of a name, and of a codec
 name or parameter that
