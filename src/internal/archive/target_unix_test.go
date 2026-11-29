@@ -575,3 +575,53 @@ func TestCreateArchiveWarnsWhenItCannotKeepTheGroup(t *testing.T) {
 		t.Errorf("mode %03o, warnings %q; want 0600 and the warning of the group", fi.Mode().Perm(), rep.warnings)
 	}
 }
+
+func (c chownFailsFS) CreateTemp(dir, pattern string) (archiveFile, error) {
+	f, err := c.fileSystem.CreateTemp(dir, pattern)
+	if err != nil {
+		return nil, err
+	}
+	return chownFails{f}, nil
+}
+
+// TestCompactKeepsTheGroupOrItsBits: a compact that cannot keep the owner
+// keeps the group alone, when the caller is a member of it. When it cannot
+// keep the group either, the new file gets no group bits. It kept the bits
+// with the group of the caller, so that another group could read it
+// (doc/Security_Audit_Pass_2.eml, finding 29).
+func TestCompactKeepsTheGroupOrItsBits(t *testing.T) {
+	group := otherGroup(t)
+	for _, c := range []struct {
+		name      string
+		fs        fileSystem
+		wantGroup bool
+		wantM     fs.FileMode
+	}{
+		{"the owner fails", &faultFS{failOp: "chown"}, true, 0o640},
+		{"the owner and the group fail", chownFailsFS{osFS{}}, false, 0o600},
+	} {
+		archive := mkArchive(t, mutTree(t), false, "t")
+		if _, err := appendTo(t, archive, mutTree(t), false, nil, "t/a.txt"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(archive, -1, group); err != nil {
+			t.Fatal(err)
+		}
+		os.Chmod(archive, 0o640)
+		rep := &recordingReporter{}
+		if err := withFS(c.fs, func() error {
+			_, err := CompactArchive(CompactConfig{Archive: archive, Reporter: rep})
+			return err
+		}); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		fi := mustStat(t, archive)
+		kept := meta.Stat(fi).GID == uint32(group)
+		noAccess := len(rep.warnings) == 1 && strings.Contains(rep.warnings[0], "so the group gets no access")
+		if kept != c.wantGroup || fi.Mode().Perm() != c.wantM || len(rep.warnings) != 1 ||
+			!strings.Contains(rep.warnings[0], "could not keep the owner") || noAccess == c.wantGroup {
+			t.Errorf("%s: group kept %v, mode %03o, warnings %q; want group kept %v, mode %03o",
+				c.name, kept, fi.Mode().Perm(), rep.warnings, c.wantGroup, c.wantM)
+		}
+	}
+}

@@ -1906,9 +1906,11 @@ bits, and a warning says so. This is also true for the file of another
 user: the new archive then lets no group read it that could not read the
 old one. <tt class="code">TestCreateKeepsTheGroup</tt> and
 <tt class="code">TestCreateClearsTheGroupBitsThatItCannotKeep</tt> cover it. Before the fix,
-the new archive had the group of the caller. One difference from compact
-stays: when compact cannot keep the owner and the group, it warns, but it
-keeps the group bits. Design
+the new archive had the group of the caller. Compact, <tt class="code">--change-passphrase</tt>
+and <tt class="code">--encrypt-archive</tt> had the same fault when they could not keep the
+owner: they warned, but kept the group bits. Now they keep the group alone
+when they can, or clear the group bits.
+<tt class="code">TestCompactKeepsTheGroupOrItsBits</tt> covers it. Design
 <a href = "design.html#changes-checks">§9</a> has the rule.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-30"> Finding 30. The temporary file of create is wider than the old archive for a short time (low)</h2>

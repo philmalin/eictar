@@ -4057,7 +4057,9 @@ Windows, see <a href = "#other-platforms">§15.1</a>). A crash before the rename
 unchanged.</div>
 <div class="par">The new file gets the mode of the original. It also gets the owner and the
 group, when the process has permission to set them. Otherwise the program
-prints a warning. If <tt class="code">-f</tt> names a symbolic link, compact replaces the file
+prints a warning, and keeps the group alone when it has permission to set
+the group. When it cannot keep the group either, the new file gets no group
+bits, as for create (<a href = "#changes-checks">§9</a>). If <tt class="code">-f</tt> names a symbolic link, compact replaces the file
 that the link points to, and the link stays.</div>
 <div class="par">Compact copies each dictionary that a kept member uses, byte for byte, and
 drops the others. A dictionary that no live member uses is dead space.

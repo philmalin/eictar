@@ -485,14 +485,26 @@ func CompactArchive(cfg CompactConfig) (CompactResult, error) {
 		return res, err
 	}
 
-	// The same permissions, and the same owner where this process may set it.
-	if err := tmp.Chmod(fi.Mode().Perm()); err != nil {
-		return res, fmt.Errorf("setting the mode of the compacted archive: %w", err)
-	}
+	// The same permissions, and the same owner where this process may set
+	// it. A user who is not root can keep the group alone, when the user is
+	// a member of it. Without the old group, the new file gets no group
+	// bits: the bits of the old group must not let another group read it
+	// (doc/Security_Audit_Pass_2.eml, finding 29).
+	perm := fi.Mode().Perm()
 	if info := meta.Stat(fi); info.OK {
-		if err := tmp.Chown(int(info.UID), int(info.GID)); err != nil && cfg.Reporter != nil {
-			cfg.Reporter.Warn("%s: could not keep the owner %d:%d: %v", cfg.Archive, info.UID, info.GID, err)
+		if err := tmp.Chown(int(info.UID), int(info.GID)); err != nil {
+			warning := "%s: could not keep the owner %d:%d (%v)"
+			if tmp.Chown(-1, int(info.GID)) != nil {
+				perm &^= 0o070
+				warning += ", so the group gets no access"
+			}
+			if cfg.Reporter != nil {
+				cfg.Reporter.Warn(warning, cfg.Archive, info.UID, info.GID, err)
+			}
 		}
+	}
+	if err := tmp.Chmod(perm); err != nil {
+		return res, fmt.Errorf("setting the mode of the compacted archive: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
 		return res, fmt.Errorf("syncing the compacted archive: %w", err)

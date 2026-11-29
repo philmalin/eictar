@@ -694,9 +694,11 @@ bits, and a warning says so. This is also true for the file of another
 user: the new archive then lets no group read it that could not read the
 old one. {C:TestCreateKeepsTheGroup} and
 {C:TestCreateClearsTheGroupBitsThatItCannotKeep} cover it. Before the fix,
-the new archive had the group of the caller. One difference from compact
-stays: when compact cannot keep the owner and the group, it warns, but it
-keeps the group bits. Design
+the new archive had the group of the caller. Compact, {C:--change-passphrase}
+and {C:--encrypt-archive} had the same fault when they could not keep the
+owner: they warned, but kept the group bits. Now they keep the group alone
+when they can, or clear the group bits.
+{C:TestCompactKeepsTheGroupOrItsBits} covers it. Design
 {ref t=design.html#changes-checks:§9} has the rule.
 
 {section 2 nc bid=finding-30: Finding 30. The temporary file of create is wider than the old archive for a short time (low)}

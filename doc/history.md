@@ -739,3 +739,9 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   the caller with the group bits of the old file, so that another group
   could read it (finding 29). `TestCreateKeepsTheGroup` and
   `TestCreateClearsTheGroupBitsThatItCannotKeep` cover it.
+- Compact, `--change-passphrase` and `--encrypt-archive` keep the group of
+  the archive alone when they cannot keep its owner, and clear the group
+  bits when they cannot keep the group either (design.eml §9.3). They
+  warned, but kept the group bits with the group of the caller, as create
+  did before the fix of finding 29. `TestCompactKeepsTheGroupOrItsBits`
+  covers it.
