@@ -381,6 +381,7 @@ func TestIndexChecks(t *testing.T) {
 		{"members false", func(idx *cmap) { idx.set("members", false) }, 0, "not an array"},
 		{"two ids", func(idx *cmap) { memberOf(idx, 5).set("id", uint64(4)) }, -1, "two members have id 4"},
 		{"id 0", func(idx *cmap) { memberOf(idx, 5).set("id", uint64(0)) }, -1, "id 0"},
+		{"id above 2^63 - 1", func(idx *cmap) { memberOf(idx, 5).set("id", uint64(1<<63)) }, -1, "is more than 2^63 - 1"},
 		{"type", func(idx *cmap) { memberOf(idx, 7).set("type", text("door")) }, -1, "not known"},
 		{"mode", func(idx *cmap) { memberOf(idx, 7).set("mode", uint64(0o10000)) }, -1, "more than 07777"},
 		{"uid alone", func(idx *cmap) { memberOf(idx, 7).set("uid", uint64(1)) }, -1, "not both"},
@@ -513,7 +514,13 @@ func TestIndexChecks(t *testing.T) {
 			c.set("name", text("flate"))
 			c.set("dict", uint64(40000))
 		}, -1, "a dictionary on codec"},
-		{"a dict", func(idx *cmap) { idx.set("dicts", []any{dict(40000, 8, 64)}) }, -1, ""},
+		// At 64, the dictionary is on the blob of a member (finding 21 of
+		// doc/Security_Audit_Pass_2.eml). Just before the last index, it is on
+		// the dead space of an old generation.
+		{"a dict on a member", func(idx *cmap) { idx.set("dicts", []any{dict(40000, 8, 64)}) }, -1, "overlaps the blob at 64"},
+		{"a dict", func(idx *cmap) {
+			idx.set("dicts", []any{dict(40000, 8, binary.LittleEndian.Uint64(golden[len(golden)-trailerSize+24:])-8)})
+		}, -1, ""},
 	} {
 		idx := goldenIndex(t, golden)
 		tc.change(idx)

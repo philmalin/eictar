@@ -770,3 +770,14 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   `--encrypt=false` to turn it off for one run. `--encrypt-archive` still
   refuses `-e`. `TestEncryptRefusesAPlaintextArchive` and
   `TestEncryptInTheConfigurationRefusesAPlaintextArchive` cover it.
+- A reader refuses an index in which two blobs share a byte
+  (format.md §8.4, finding 21). No writer makes one. Compact and `--encrypt-archive`
+  copied such bytes once for each member that named them, so that a plain
+  archive of 1 MB made one of 210 MB. `TestBlobsThatOverlapAreRefused`
+  covers it.
+- A reader refuses a member id of 0, or above 2^63 − 1
+  (format.md §8.3, finding 22). An id of 2^64 − 1 made the next id of an append wrap to 0.
+  Then the append took each old member for a new one, and shared an old
+  blob with no check of it. The main reader also accepted id 0, which
+  format.md does not permit. `TestIndexValidateRejects` and
+  `TestTheHighestMemberID` cover it. `tools/ectread` has both checks too.

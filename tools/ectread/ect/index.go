@@ -1,6 +1,10 @@
 package ect
 
-import "fmt"
+import (
+	"cmp"
+	"fmt"
+	"slices"
+)
 
 // The index map and its checks (format.md 8).
 
@@ -279,6 +283,34 @@ func (a *Archive) parseIndex(v any, live uint64) error {
 			return err
 		}
 	}
+	return a.checkOverlaps()
+}
+
+// maxMemberID is the highest member id (format.md 11).
+const maxMemberID = 1<<63 - 1
+
+// checkOverlaps refuses two blobs, of members or of dictionaries, that share
+// a byte (format.md 8.4).
+func (a *Archive) checkOverlaps() error {
+	type blob struct{ off, n uint64 }
+	var blobs []blob
+	for _, d := range a.Dicts {
+		if d.Len > 0 {
+			blobs = append(blobs, blob{d.Off, d.Len})
+		}
+	}
+	for _, m := range a.Members {
+		if m.HasBlob && m.Len > 0 {
+			blobs = append(blobs, blob{m.Off, m.Len})
+		}
+	}
+	slices.SortFunc(blobs, func(x, y blob) int { return cmp.Compare(x.off, y.off) })
+	for i := 1; i < len(blobs); i++ {
+		if blobs[i].off < blobs[i-1].off+blobs[i-1].n {
+			return refusef("the blob at %d, of %d bytes, overlaps the blob at %d, of %d bytes",
+				blobs[i].off, blobs[i].n, blobs[i-1].off, blobs[i-1].n)
+		}
+	}
 	return nil
 }
 
@@ -425,6 +457,9 @@ func (a *Archive) parseMember(mm *cmap, where string) (*Member, error) {
 	}
 	if m.ID == 0 {
 		return nil, refusef("%s: id 0", where)
+	}
+	if m.ID > maxMemberID {
+		return nil, refusef("%s: id %d is more than 2^63 - 1", where, m.ID)
 	}
 	where = fmt.Sprintf("member id %d", m.ID)
 	if m.Gen, err = needUint(mm, "gen", where); err != nil {

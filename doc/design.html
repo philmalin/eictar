@@ -1607,7 +1607,13 @@ implementation does.</div>
 must start at or after the body and end at or before the index. A
 member that points into the header, into the index, or past the end of the
 file is a corrupt index. Without this step, a bad range can return the wrong
-bytes as file content.</div>
+bytes as file content. Two blobs that share a byte are a corrupt index too. No
+writer makes them: a member with the content of another names it with
+<tt class="code">data</tt>, and has no blob (<a href = "#identical-content-m11">§4.3</a>). Before,
+compact and <tt class="code">--encrypt-archive</tt> copied such bytes once for each member
+that named them. A plain archive of 1 MB then made one of 210 MB, and
+<tt class="code">--info</tt> gave a dead space below 0 (<tt class="code">Security_Audit_Pass_2.eml</tt>,
+finding 21).</div>
 <div class="par">Member blobs are <b>continuous</b> and <b>unordered</b>. The format does not tie
 the order of blobs to the order of the paths on the command line. Thus the
 writer can accept the member that a worker finishes first (<a href = "#concurrency-model">§8</a>).</div>
@@ -2427,7 +2433,12 @@ to an owner of an earlier generation for the first time, it decodes that
 owner's blob and checks its digest. If the check fails, the program warns,
 stores the new file in full, and does not use that owner again in the run.</div>
 <div class="par">A decode is much faster than a compression. An owner that the run wrote
-itself needs no check.</div>
+itself needs no check. The run tells its own owners from old ones by id: each new
+member gets the highest old id plus one, or more. A reader refuses an id
+above 2<sup>63</sup>-1, so that sum cannot wrap to 0. Before, an index with the id
+2<sup>64</sup>-1 made the first new id 0, each old owner looked new, and a
+damaged old blob was shared with no check
+(<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 22).</div>
 <div style="page-break-inside:avoid;">
 <h2 id="chunk-level-deduplication-not">4.4&#x00A0;&#x00A0; Chunk-level deduplication (not adopted)</h2>
 <div class="par">This section records a design that was examined and not adopted. It

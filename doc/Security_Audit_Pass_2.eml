@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 20, 25, 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
+| Status | findings 13 to 22, 25, 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
 }
 
 {contents l=2}
@@ -52,8 +52,8 @@ names one finding in both documents.
 | 18 | Medium | {C:-c} with a passphrase source and no {C:-e} writes a plaintext archive, with no message | Tested | Fixed after v1.1.4 |
 | 19 | Medium | A 7 KB plain archive makes a listing use 4 GB of memory | Tested | Fixed after v1.1.4 |
 | 20 | Low | {C:--repair} removes a complete generation when the damage is in its trailer magic | Tested | Fixed after v1.1.4 |
-| 21 | Low | Blobs that overlap: compact and {C:--encrypt-archive} write one copy for each member | Tested | Open |
-| 22 | Low | A member id of 2{S:64}-1 wraps the next id to 0, and the check of an old owner stops | Tested | Open |
+| 21 | Low | Blobs that overlap: compact and {C:--encrypt-archive} write one copy for each member | Tested | Fixed after v1.1.4 |
+| 22 | Low | A member id of 2{S:64}-1 wraps the next id to 0, and the check of an old owner stops | Tested | Fixed after v1.1.4 |
 | 23 | Low | {C:--repair} takes quadratic time on a file of crafted trailers | Tested | Open |
 | 24 | Low | Large chunks make extraction and {C:--verify} use 1.6 to 2.6 times {C:--memory-limit} | Tested | Open |
 | 25 | Low | {C:--info} writes codec names and parameters from the archive with no escape | Tested | Fixed after v1.1.4 |
@@ -466,6 +466,16 @@ offset, and refuse an overlap as a corrupt index. Apply the same rule in the
 second reader, and state it in format.md §8. Treat a negative dead space
 as damage.
 
+{b:Status.} Fixed after v1.1.4. {C:validateNoOverlap}, in
+{C bc=/._:src/internal/archive/reader.go}, sorts the blobs of the members
+and the dictionaries by offset, and refuses two that share a byte as a
+corrupt index, exit 3. The second reader, {C:tools/ectread}, has the same
+check, and format.md §8.4 states the rule. Each blob is inside the body and
+no two overlap, so the dead space that {C:--info} gives cannot be below 0,
+and it needs no check of its own. {C:TestBlobsThatOverlapAreRefused} forges
+three cases: two members with one blob, a member one byte into another, and
+a member on a dictionary. The golden archives of each release still open.
+
 {section 2 nc bid=finding-22: Finding 22. A member id of 2^64-1 wraps the next id to 0 (low)}
 
 {b:Where:} {C:OpenAppend} in {C bc=/._:src/internal/archive/writer.go}
@@ -493,6 +503,17 @@ same append warns and stores the file in full.
 {b:Fix.} In {C:Validate}, refuse an id above a bound such as 2{S:63}. In
 {C:OpenAppend}, refuse an id that wraps. In dedup, keep the set of the old
 ids, and do not compare ids.
+
+{b:Status.} Fixed after v1.1.4. {C:Index.Validate}, in
+{C bc=/._:src/internal/format/index.go}, refuses a member id of 0 or above
+2{S:63}-1 ({C:MaxMemberID}), so the highest id plus one cannot wrap. The
+check of id 0 was also not there: format.md said "never 0", and only
+{C:tools/ectread} refused it. {C:tools/ectread} now refuses an id above the
+bound too, and format.md §8.3, §8.4 and §11 state it.
+{C:TestIndexValidateRejects} and {C:TestTheHighestMemberID} cover it. The
+dedup still tells new owners from old ones by id. With the bound, that
+comparison is correct, so the set of old ids that the fix suggests is not
+needed.
 
 {section 2 nc bid=finding-23: Finding 23. --repair takes quadratic time on crafted trailers (low)}
 

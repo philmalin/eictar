@@ -5,10 +5,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/philmalin/eictar/src/internal/codec"
 	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/fsutil"
 	"github.com/philmalin/eictar/src/internal/meta"
@@ -514,5 +516,92 @@ func TestBeneathForgetsAReplacedDirectory(t *testing.T) {
 	}
 	if err := b.MkdirAll("x/y", 0o700); !errors.Is(err, fsutil.ErrUnsafePath) {
 		t.Errorf("error %v, want an unsafe path", err)
+	}
+}
+
+// Tests of doc/Security_Audit_Pass_2.eml.
+
+// blobMembers gives the positions of the members of ix with a blob.
+func blobMembers(ix *format.Index) []int {
+	var with []int
+	for i := range ix.Members {
+		if ix.Members[i].Type.HasPayload() && ix.Members[i].Length > 0 {
+			with = append(with, i)
+		}
+	}
+	return with
+}
+
+// Finding 21: an index with two blobs that share a byte is refused as
+// corrupt. No writer makes one. Before, compact and --encrypt-archive copied
+// the bytes once for each member that named them, and --info gave a dead
+// space below 0.
+func TestBlobsThatOverlapAreRefused(t *testing.T) {
+	tree := dictTree(t, "t", 40)
+	for _, c := range []struct {
+		name  string
+		train bool
+		forge func(t *testing.T, ix *format.Index)
+	}{
+		{"two members with one blob", false, func(t *testing.T, ix *format.Index) {
+			m := blobMembers(ix)
+			a, b := &ix.Members[m[0]], &ix.Members[m[1]]
+			b.Offset, b.Length, b.Chunks, b.ChunkSize = a.Offset, a.Length, slices.Clone(a.Chunks), a.ChunkSize
+		}},
+		{"a member one byte into another", false, func(t *testing.T, ix *format.Index) {
+			m := blobMembers(ix)
+			ix.Members[m[1]].Offset = ix.Members[m[0]].Offset + 1
+		}},
+		{"a member on a dictionary", true, func(t *testing.T, ix *format.Index) {
+			if len(ix.Dicts) == 0 {
+				t.Fatal("no dictionary")
+			}
+			m := &ix.Members[blobMembers(ix)[0]]
+			m.Offset = ix.Dicts[0].Offset + 1
+		}},
+	} {
+		params := codec.Params{}
+		if c.train {
+			params["train"] = "on"
+		}
+		archive := dictCreate(t, tree, false, params, nil, "t")
+		if _, err := Open(archive, nil); err != nil {
+			t.Fatalf("%s: the archive before the forgery: %v", c.name, err)
+		}
+		forgeIndex(t, archive, nil, func(ix *format.Index) { c.forge(t, ix) })
+		_, err := Open(archive, nil)
+		if !errors.Is(err, format.ErrCorruptIndex) || !strings.Contains(err.Error(), "overlaps the blob of") {
+			t.Errorf("%s: %v, want a corrupt index for the overlap", c.name, err)
+		}
+		if c.train && (err == nil || !strings.Contains(err.Error(), "overlaps the blob of dictionary")) {
+			t.Errorf("%s: %v, want the dictionary named", c.name, err)
+		}
+	}
+}
+
+// TestAnEmptyMemberWithAnOffsetIsNoBlob: eictar 1.1.0 and earlier wrote an
+// offset on an empty member, with no length. It is no blob, so it overlaps
+// nothing, also when it points into a blob (finding 21).
+func TestAnEmptyMemberWithAnOffsetIsNoBlob(t *testing.T) {
+	tree := dictTree(t, "t", 4)
+	tree.Text("t/empty.txt", 0o644, "")
+	archive := dictCreate(t, tree, false, codec.Params{}, nil, "t")
+	forgeIndex(t, archive, nil, func(ix *format.Index) {
+		blob := ix.Members[blobMembers(ix)[0]]
+		for i := range ix.Members {
+			if ix.Members[i].Path == "t/empty.txt" {
+				ix.Members[i].Offset = blob.Offset + 1
+			}
+		}
+	})
+	r, err := Open(archive, nil)
+	if err != nil {
+		t.Fatalf("an empty member with an offset: %v", err)
+	}
+	defer r.Close()
+	for _, m := range r.index.Members {
+		if m.Path == "t/empty.txt" && m.Offset == 0 {
+			t.Fatal("the forged index has no offset on the empty member")
+		}
 	}
 }

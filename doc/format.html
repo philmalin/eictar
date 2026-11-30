@@ -2042,7 +2042,7 @@ sealed</td>
 <td><code>id</code></td>
 <td>uint</td>
 <td>always</td>
-<td>unique in the index, never 0 (see below)</td>
+<td>unique in the index, 1 to 2^63 − 1 (see below)</td>
 </tr>
 <tr class="even">
 <td><code>gen</code></td>
@@ -2228,6 +2228,7 @@ or <code>format_major</code>.</p>
 <ul>
 <li>the rules of presence and type in §8.3, and the limits in them</li>
 <li>two members with the same <code>id</code></li>
+<li>a member <code>id</code> of 0, or above 2^63 − 1</li>
 <li>a <code>codec</code> that is not -1 and not a catalog position</li>
 <li>a catalog <code>dict</code> that names no Dict map, or that is on a
 codec other than <code>zstd</code></li>
@@ -2245,6 +2246,9 @@ overlapping, or that end after <code>size</code></li>
 and at most <code>chunk × n</code></li>
 <li>a blob, of a member or of a dictionary, that does not lie inside
 <code>[body start, index_offset)</code></li>
+<li>two blobs, of members or of dictionaries, that share a byte. No
+writer makes one: a member with the content of another has
+<code>data</code>, and no blob (§8.5)</li>
 <li>a count of members without <code>dead</code> that is not the
 trailer’s live_member_count</li>
 <li>in an encrypted archive, a member with chunks and no
@@ -2452,18 +2456,23 @@ more</td>
 <td>4194304</td>
 </tr>
 <tr class="odd">
+<td>member <code>id</code></td>
+<td>2^63 − 1. An append gives a new member the highest <code>id</code>
+plus one, and below this bound the sum does not wrap.</td>
+</tr>
+<tr class="even">
 <td>codec entries in one index, parameters of one entry</td>
 <td>65536, 64</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>memory of the decoded index (eictar)</td>
 <td>8 × the decompressed index, or 1 MiB, whichever is more</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>dictionaries in one index, dictionary size</td>
 <td>1024, 1048576 bytes</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>xattr name, value, count</td>
 <td>255 bytes, 65536 bytes, 1024</td>
 </tr>

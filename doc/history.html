@@ -2324,6 +2324,18 @@ each operation on an existing archive too, not only to create. Type
 <code>TestEncryptRefusesAPlaintextArchive</code> and
 <code>TestEncryptInTheConfigurationRefusesAPlaintextArchive</code> cover
 it.</li>
+<li>A reader refuses an index in which two blobs share a byte (format.md
+§8.4, finding 21). No writer makes one. Compact and
+<code>--encrypt-archive</code> copied such bytes once for each member
+that named them, so that a plain archive of 1 MB made one of 210 MB.
+<code>TestBlobsThatOverlapAreRefused</code> covers it.</li>
+<li>A reader refuses a member id of 0, or above 2^63 − 1 (format.md
+§8.3, finding 22). An id of 2^64 − 1 made the next id of an append wrap
+to 0. Then the append took each old member for a new one, and shared an
+old blob with no check of it. The main reader also accepted id 0, which
+format.md does not permit. <code>TestIndexValidateRejects</code> and
+<code>TestTheHighestMemberID</code> cover it. <code>tools/ectread</code>
+has both checks too.</li>
 </ul>
 </body>
 </html>

@@ -803,7 +803,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 20, 25, 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 22, 25, 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
 </td>
 </tr>
 </tbody>
@@ -982,7 +982,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -994,7 +994,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1710,6 +1710,15 @@ about the blob size for each 4.5 bytes of index.</div>
 offset, and refuse an overlap as a corrupt index. Apply the same rule in the
 second reader, and state it in format.md §8. Treat a negative dead space
 as damage.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">validateNoOverlap</tt>, in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;reader.&#8203;go</tt>, sorts the blobs of the members
+and the dictionaries by offset, and refuses two that share a byte as a
+corrupt index, exit 3. The second reader, <tt class="code">tools/ectread</tt>, has the same
+check, and format.md §8.4 states the rule. Each blob is inside the body and
+no two overlap, so the dead space that <tt class="code">--info</tt> gives cannot be below 0,
+and it needs no check of its own. <tt class="code">TestBlobsThatOverlapAreRefused</tt> forges
+three cases: two members with one blob, a member one byte into another, and
+a member on a dictionary. The golden archives of each release still open.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-22"> Finding 22. A member id of 2^64-1 wraps the next id to 0 (low)</h2>
 <div class="par"><b>Where:</b> <tt class="code">OpenAppend</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>
@@ -1734,6 +1743,16 @@ same append warns and stores the file in full.</div>
 <div class="par"><b>Fix.</b> In <tt class="code">Validate</tt>, refuse an id above a bound such as 2<sup>63</sup>. In
 <tt class="code">OpenAppend</tt>, refuse an id that wraps. In dedup, keep the set of the old
 ids, and do not compare ids.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">Index.Validate</tt>, in
+<tt class="code">src/&#8203;internal/&#8203;format/&#8203;index.&#8203;go</tt>, refuses a member id of 0 or above
+2<sup>63</sup>-1 (<tt class="code">MaxMemberID</tt>), so the highest id plus one cannot wrap. The
+check of id 0 was also not there: format.md said "never 0", and only
+<tt class="code">tools/ectread</tt> refused it. <tt class="code">tools/ectread</tt> now refuses an id above the
+bound too, and format.md §8.3, §8.4 and §11 state it.
+<tt class="code">TestIndexValidateRejects</tt> and <tt class="code">TestTheHighestMemberID</tt> cover it. The
+dedup still tells new owners from old ones by id. With the bound, that
+comparison is correct, so the set of old ids that the fix suggests is not
+needed.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-23"> Finding 23. --repair takes quadratic time on crafted trailers (low)</h2>
 <div class="par"><b>Where:</b> the scan of <tt class="code">RepairArchive</tt> in

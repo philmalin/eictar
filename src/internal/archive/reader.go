@@ -1,11 +1,13 @@
 package archive
 
 import (
+	"cmp"
 	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 
 	"github.com/philmalin/eictar/src/internal/codec"
@@ -297,6 +299,47 @@ func (r *Reader) validateMemberRanges() error {
 		if !inBody(m.Offset, m.Length) {
 			return fmt.Errorf("%s: %w: member %q blob [%d,+%d) lies outside the archive body [%d,%d)",
 				r.path, format.ErrCorruptIndex, m.Path, m.Offset, m.Length, body, indexStart)
+		}
+	}
+	return r.validateNoOverlap()
+}
+
+// validateNoOverlap refuses two blobs, of members or of dictionaries, that
+// share a byte. No writer makes one: a member with the content of another
+// names it with data, and has no blob. Before, compact and --encrypt-archive
+// copied the bytes once for each member that named them, so that a small
+// archive made a large one, and --info gave a dead space below 0
+// (doc/Security_Audit_Pass_2.eml, finding 21).
+func (r *Reader) validateNoOverlap() error {
+	type blob struct {
+		off, length uint64
+		dict        bool // index is in Dicts, not in Members
+		index       int
+	}
+	var blobs []blob
+	// Validate gives each dictionary a length, and a length only to a reg
+	// member. A member with no blob can still have an offset, which eictar
+	// 1.1.0 and earlier wrote (format.md 8.3): it is no blob.
+	for i, d := range r.index.Dicts {
+		blobs = append(blobs, blob{d.Offset, d.Length, true, i})
+	}
+	for i := range r.index.Members {
+		if m := &r.index.Members[i]; m.Length > 0 {
+			blobs = append(blobs, blob{m.Offset, m.Length, false, i})
+		}
+	}
+	what := func(b blob) string {
+		if b.dict {
+			return fmt.Sprintf("dictionary %d", r.index.Dicts[b.index].ID)
+		}
+		return fmt.Sprintf("member %q", r.index.Members[b.index].Path)
+	}
+	slices.SortFunc(blobs, func(a, b blob) int { return cmp.Compare(a.off, b.off) })
+	// Each blob is inside the body, so no end can wrap.
+	for i := 1; i < len(blobs); i++ {
+		if prev, b := blobs[i-1], blobs[i]; b.off < prev.off+prev.length {
+			return fmt.Errorf("%s: %w: the blob of %s [%d,+%d) overlaps the blob of %s [%d,+%d)",
+				r.path, format.ErrCorruptIndex, what(b), b.off, b.length, what(prev), prev.off, prev.length)
 		}
 	}
 	return nil

@@ -256,6 +256,11 @@ func TestIndexValidateRejects(t *testing.T) {
 		mutate func(ix *Index)
 	}{
 		{"duplicate id", "duplicate member id", func(ix *Index) { ix.Members[1].ID = ix.Members[0].ID }},
+		// Finding 22 of doc/Security_Audit_Pass_2.eml: above MaxMemberID, the
+		// next id of an append wraps to 0.
+		{"id 0", "member id 0 is not between 1 and", func(ix *Index) { ix.Members[len(ix.Members)-1].ID = 0 }},
+		{"id above the bound", "is not between 1 and 9223372036854775807", func(ix *Index) { ix.Members[len(ix.Members)-1].ID = MaxMemberID + 1 }},
+		{"the highest id", "is not between 1 and", func(ix *Index) { ix.Members[len(ix.Members)-1].ID = 1<<64 - 1 }},
 		{"empty path", "empty path", func(ix *Index) { ix.Members[0].Path = "" }},
 		{"unknown type", "unknown type", func(ix *Index) { ix.Members[0].Type = MemberType("wormhole") }},
 		{"unknown type with no content", "unknown type", func(ix *Index) { ix.Members[1].Type = MemberType("wormhole") }},
@@ -929,4 +934,18 @@ func zeroBomb(t *testing.T, n int) []byte {
 		t.Fatalf("zstd close: %v", err)
 	}
 	return out.Bytes()
+}
+
+// TestTheHighestMemberID: MaxMemberID is a valid id, and the id after it
+// does not wrap (doc/Security_Audit_Pass_2.eml, finding 22).
+func TestTheHighestMemberID(t *testing.T) {
+	ix := sampleIndex()
+	last := &ix.Members[len(ix.Members)-1]
+	last.ID = MaxMemberID
+	if err := ix.Validate(); err != nil {
+		t.Errorf("an index with id %d: %v", uint64(MaxMemberID), err)
+	}
+	if next := uint64(MaxMemberID) + 1; next == 0 {
+		t.Error("the id after MaxMemberID wraps")
+	}
 }

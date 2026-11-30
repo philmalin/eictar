@@ -338,7 +338,7 @@ A Dict map:
 
 | Key | Type | Presence | Value |
 |-----|------|----------|-------|
-| `id` | uint | always | unique in the index, never 0 (see below) |
+| `id` | uint | always | unique in the index, 1 to 2^63 − 1 (see below) |
 | `gen` | uint | always | the generation that added the member |
 | `path` | text | always | the stored path (§9.1) |
 | `type` | text | always | `reg`, `dir`, `symlink`, `hardlink`, `fifo`, `sock`, `chardev` or `blockdev` |
@@ -397,6 +397,7 @@ A reader refuses an index that breaks any of these rules:
 
 - the rules of presence and type in §8.3, and the limits in them
 - two members with the same `id`
+- a member `id` of 0, or above 2^63 − 1
 - a `codec` that is not -1 and not a catalog position
 - a catalog `dict` that names no Dict map, or that is on a codec other than
   `zstd`
@@ -412,6 +413,9 @@ A reader refuses an index that breaks any of these rules:
   must be more than `chunk × (n − 1)` and at most `chunk × n`
 - a blob, of a member or of a dictionary, that does not lie inside
   `[body start, index_offset)`
+- two blobs, of members or of dictionaries, that share a byte. No writer
+  makes one: a member with the content of another has `data`, and no blob
+  (§8.5)
 - a count of members without `dead` that is not the trailer's
   live_member_count
 - in an encrypted archive, a member with chunks and no `enc`, or a
@@ -519,6 +523,7 @@ a new `key` (§7.1). The blobs do not change.
 | `chunk` | 268435456 bytes |
 | decompressed index | 1 GiB, and at most 200 × its compressed size or 64 MiB, whichever is more |
 | members in one index | 4194304 |
+| member `id` | 2^63 − 1. An append gives a new member the highest `id` plus one, and below this bound the sum does not wrap. |
 | codec entries in one index, parameters of one entry | 65536, 64 |
 | memory of the decoded index (eictar) | 8 × the decompressed index, or 1 MiB, whichever is more |
 | dictionaries in one index, dictionary size | 1024, 1048576 bytes |

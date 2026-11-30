@@ -26,6 +26,10 @@ const (
 	// bigger number here.
 	MaxIndexMembers = 1 << 22 // 4,194,304
 
+	// MaxMemberID is the highest member id. An append gives a new member the
+	// highest id plus one, and below this bound that sum cannot wrap.
+	MaxMemberID = 1<<63 - 1
+
 	// minBytesPerElement converts the input length into a bound on how many
 	// array elements it can possibly hold, so a small input cannot claim a
 	// huge array.

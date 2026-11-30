@@ -201,7 +201,13 @@ Step 7 exists because {C:Index.Validate} has no file to compare with. A blob
 must start at or after the body and end at or before the index. A
 member that points into the header, into the index, or past the end of the
 file is a corrupt index. Without this step, a bad range can return the wrong
-bytes as file content.
+bytes as file content. Two blobs that share a byte are a corrupt index too. No
+writer makes them: a member with the content of another names it with
+{C:data}, and has no blob ({ref t=#identical-content-m11:§4.3}). Before,
+compact and {C:--encrypt-archive} copied such bytes once for each member
+that named them. A plain archive of 1 MB then made one of 210 MB, and
+{C:--info} gave a dead space below 0 ({C:Security_Audit_Pass_2.eml},
+finding 21).
 
 Member blobs are {b:continuous} and {b:unordered}. The format does not tie
 the order of blobs to the order of the paths on the command line. Thus the
@@ -674,7 +680,12 @@ owner's blob and checks its digest. If the check fails, the program warns,
 stores the new file in full, and does not use that owner again in the run.
 
 A decode is much faster than a compression. An owner that the run wrote
-itself needs no check.
+itself needs no check. The run tells its own owners from old ones by id: each new
+member gets the highest old id plus one, or more. A reader refuses an id
+above 2{S:63}-1, so that sum cannot wrap to 0. Before, an index with the id
+2{S:64}-1 made the first new id 0, each old owner looked new, and a
+damaged old blob was shared with no check
+({C:Security_Audit_Pass_2.eml}, finding 22).
 
 {section 2 bid=chunk-level-deduplication-not: Chunk-level deduplication (not adopted)}
 

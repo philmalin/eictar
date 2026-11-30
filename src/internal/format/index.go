@@ -422,6 +422,13 @@ func (ix *Index) Validate() error {
 	for i := range ix.Members {
 		m := &ix.Members[i]
 
+		// An append gives a new member the highest id plus one, so an id
+		// above MaxMemberID could wrap the next id to 0. Append then took each
+		// old member for one of its own, and shared its blob with no check of
+		// the blob (doc/Security_Audit_Pass_2.eml, finding 22).
+		if m.ID == 0 || m.ID > MaxMemberID {
+			return corrupt(m, fmt.Sprintf("member id %d is not between 1 and %d", m.ID, uint64(MaxMemberID)))
+		}
 		if _, dup := types[m.ID]; dup {
 			return corrupt(m, "duplicate member id")
 		}
