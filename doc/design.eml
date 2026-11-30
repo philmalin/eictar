@@ -2882,7 +2882,9 @@ passphrase.
 because the operation itself says "encrypt". {C:--compact -e} was the other
 choice. It was not used, because two options would then make one atomic
 operation, and {C:-e} would mean a different thing with {C:-c} and with
-{C:--compact}. With {C:--encrypt-archive}, {C:-e} is a usage error that says so.
+{C:--compact}. With {C:--encrypt-archive}, {C:-e} is a usage error that says so. On the
+other operations on an existing archive, {C:-e} now says that the archive
+must be encrypted ({ref t=#encryption:§10.3}).
 
 {b:An archive that is already encrypted.} The reader checks the flag of the
 file header ({C:RequirePlaintext}), before it reads the crypto header and
@@ -3242,7 +3244,7 @@ the selected codec, as constraint 2 of the problem statement requires.
 {section 2 bid=encryption: Encryption}
 
 {code:
--e, --encrypt                # turn encryption on; prompts for a passphrase
+-e, --encrypt                # -c: encrypt; an existing archive: it must be encrypted
     --passphrase-file FILE   # the first line of FILE
     --passphrase-env VAR     # the value of VAR (visible in /proc; not recommended)
     --encrypt-index          # also seal the index (default: off)
@@ -3257,7 +3259,9 @@ You select encryption when you create an archive, and it applies to the whole
 archive. An append to an encrypted archive needs the same passphrase. This
 agrees with the problem statement: one secret key for all members.
 
-{C:--encrypt} applies to create only. {C:--encrypt-index} applies to create and
+{C:--encrypt} on create encrypts the new archive. On an operation on an
+existing archive, it says that the archive must be encrypted (below).
+{C:--encrypt-archive} refuses it. {C:--encrypt-index} applies to create and
 to {C:--encrypt-archive} ({ref t=#encryption-existing-archive-encrypt:§9.11}). The {C:--kdf-*} options apply to create,
 {C:--change-passphrase} and {C:--encrypt-archive}. On any other operation they
 are a usage error, because the header of an existing archive fixes its
@@ -3287,6 +3291,18 @@ process's environment can see the value.
 {C:--passphrase-file} or {C:--passphrase-env} and the archive is plaintext, the
 program refuses the archive with exit 3. This is how it catches an archive
 whose encryption was removed ({ref t=#security-considerations:§14}).
+
+{b:{C:-e} on an existing archive means the same.} With {C:-e}, an operation on
+an existing archive asks for the passphrase as usual, and refuses a
+plaintext archive with exit 3 before it reads or writes anything. At a
+terminal, this is the only way to say "this archive is encrypted". Before,
+{C:-e} there was a usage error. Then an append to a plaintext archive put in
+the place of an encrypted one stored the new files in the clear, with exit
+0, and no prompt came ({C:Security_Audit_Pass_2.eml}, finding 26).
+{C:encrypt = true} in a configuration file applies to create and to each
+operation on an existing archive, so that a user can set it once.
+{C:--encrypt=false} turns it off for one run. {C:--encrypt-archive} ignores
+the key, because its archive is plaintext.
 
 On {C:-c}, a passphrase source without {C:-e} is a usage error (exit 2). The
 source does not stand for {C:-e}: as for {C:--encrypt-index}, the user states
@@ -3437,7 +3453,7 @@ value never causes this error.
 | 0 | success |
 | 1 | the operation completed, but one or more members failed under {C:--keep-going}. Also, {C:--diff} or {C:--diff-extract} found a difference between the archive and the disk ({ref t=#compare-disk-diff:§9.8}, {ref t=#compare-extraction-diff-extract:§9.10}). Also, {C:--strip-components} gave two members the same path, and one was left out ({ref t=#strip-components-strip-components:§10.14}). |
 | 2 | usage error: an unknown option, no operation, two operations, no {C:-f}, a bad compression spec. Also a pattern that matches no member, for {C:-t}, {C:-x}, {C:--verify}, {C:--diff} and {C:--delete}, an {C:-R} that matches no path or member, a regular expression that does not compile, a path that is already in the archive under {C:--on-conflict=error}, and a scratch directory of {C:--diff-extract} in the compared tree. Nothing is changed or extracted. |
-| 3 | the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names ({C:Security_Audit_Pass_2.eml}, finding 43). Also a plaintext archive when a passphrase source was given, and an archive path through a link that the program does not follow ({ref t=#changes-checks:§9}). |
+| 3 | the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names ({C:Security_Audit_Pass_2.eml}, finding 43). Also a plaintext archive when {C:-e}, a passphrase source or {C:encrypt = true} says that it is encrypted ({ref t=#encryption:§10.3}), and an archive path through a link that the program does not follow ({ref t=#changes-checks:§9}). |
 | 4 | any other failure, usually an I/O error on the archive or the filesystem. Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 ({C:Security_Audit_Pass_2.eml}, finding 31). |
 | 70 | an option that is not built yet ({C:EX_SOFTWARE}). The message names the milestone. No option of this build gives it. |
 }
@@ -3860,6 +3876,8 @@ except {C:--help} and {C:--version}. The compression shorthands {C:-z}, {C:-J} a
 {b:A configured value applies only to the operations that use it.} On any
 other operation, the program ignores it. For example, {C:compress = xz} does
 not stop a listing, and {C:preserve-owner = true} applies only to {C:-x}. The
+{C:encrypt} applies to create and to each operation on an existing archive,
+but not to {C:--encrypt-archive} ({ref t=#encryption:§10.3}). The
 {C:kdf-*} keys apply only to create and to {C:--encrypt-archive}, which make new
 keys. Thus {C:--change-passphrase} keeps the
 parameters of the archive unless its command line gives new ones ({ref t=#change-passphrase:§9.7}). On the
@@ -4520,19 +4538,18 @@ Four attacks stay outside v1:
     people read the listing to check a backup.
 
     The defense is the
-    expectation of the user: with a passphrase source, a plaintext archive is
-    refused ({ref t=#encryption:§10.3}). A user who gives no passphrase option gets no such
-    warning. This gap cannot be closed, because a reader cannot know that an
+    expectation of the user: with {C:-e} or a passphrase source, a plaintext
+    archive is refused ({ref t=#encryption:§10.3}). {C:encrypt = true} in a
+    configuration file does the same for each operation. A user who gives
+    none of these gets no such warning. This gap cannot be closed, because a reader cannot know that an
     archive was meant to be encrypted unless the user says so.
 
     A write is worse than a read. Suppose that an attacker puts a plaintext
     archive in the place of an encrypted one. Then {C:-r}, {C:-u} or
-    {C:--delete} with no passphrase option gives no prompt, and an append
-    stores the new files in the clear, with exit 0. At a terminal, the
-    user cannot say "this archive must be encrypted": {C:-e} with {C:-r} is a
-    usage error. Give {C:--passphrase-file} or {C:--passphrase-env} for each
-    change to an encrypted archive. Then a plaintext archive is refused
-    ({C:Security_Audit_Pass_2.eml}, finding 26).
+    {C:--delete} with none of these gives no prompt, and an append stores the
+    new files in the clear, with exit 0. With {C:-e}, a passphrase source or
+    {C:encrypt = true}, the plaintext archive is refused before anything is
+    written ({C:Security_Audit_Pass_2.eml}, finding 26).
   }
   {item:
     {b:A rollback.} An attacker can put back last month's genuine archive, and

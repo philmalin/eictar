@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 20, 25, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 26 to 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
+| Status | findings 13 to 20, 25, 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
 }
 
 {contents l=2}
@@ -57,7 +57,7 @@ names one finding in both documents.
 | 23 | Low | {C:--repair} takes quadratic time on a file of crafted trailers | Tested | Open |
 | 24 | Low | Large chunks make extraction and {C:--verify} use 1.6 to 2.6 times {C:--memory-limit} | Tested | Open |
 | 25 | Low | {C:--info} writes codec names and parameters from the archive with no escape | Tested | Fixed after v1.1.4 |
-| 26 | Low | An append to a plaintext archive put in place of an encrypted one stores new content in the clear | Tested | Documented after v1.1.4 |
+| 26 | Low | An append to a plaintext archive put in place of an encrypted one stores new content in the clear | Tested | Fixed after v1.1.4 |
 | 27 | Low | With {C:--encrypt-index}, the trailers show the member count and the size of each generation | Tested | Documented after v1.1.4 |
 | 28 | Low | With {C:--encrypt-index}, the length of the compressed index lets an attacker test a guess of a name | Tested | Documented after v1.1.4 |
 | 29 | Low | Create keeps the group bits of the old archive, but not its group | Tested | Fixed after v1.1.4 |
@@ -612,13 +612,20 @@ A configuration key such as {C:require-encryption} lets a user set it once.
 Document the case in {ref t=design.html#integrity-its-limits:§14.4} and in
 the man page.
 
-{b:Status.} Documented after v1.1.4, with no change to the code. Design
-{ref t=design.html#integrity-its-limits:§14.4}, in the item on a downgrade,
-now says that an append to such a file stores the new files in the clear,
-and that a passphrase file or variable for each change refuses a plaintext
-archive. The man page says the same in SECURITY. The change to the code
-that the fix suggests, {C:-e} as "this archive must be encrypted" on each
-operation and a configuration key for it, is not made.
+{b:Status.} Fixed after v1.1.4. {C:-e} on an operation on an existing archive
+now says that the archive must be encrypted: {C:expectsEncryption}, in
+{C bc=/._:src/internal/cli/options.go}, includes it, and a plaintext archive
+gives exit 3 before the operation reads or writes anything. The
+configuration key is {C:encrypt}, not a new key: {C:encrypt = true} applies
+to create and to each operation on an existing archive, and
+{C:--encrypt=false} turns it off for one run. {C:--encrypt-archive} still
+refuses {C:-e} and ignores the key, because its archive is plaintext.
+{C:TestEncryptRefusesAPlaintextArchive} runs each such operation, {C:-n -r}
+too, with {C:-e} on a plaintext archive, and checks that the file does not
+change. {C:TestEncryptInTheConfigurationRefusesAPlaintextArchive} covers the
+key. Before the fix, {C:-e} there was a usage error. Design
+{ref t=design.html#encryption:§10.3} and
+{ref t=design.html#integrity-its-limits:§14.4} have the rule.
 
 {section 2 nc bid=finding-27: Finding 27. With --encrypt-index, the trailers show counts and sizes for each generation (low)}
 

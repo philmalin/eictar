@@ -2311,6 +2311,19 @@ header is not authenticated (finding 35).</li>
 <li>An id can be given again after a compact; format.md §8.3 no longer
 says “never reused” (finding 44).</li>
 </ul></li>
+<li><code>-e</code> on an operation on an existing archive says that the
+archive must be encrypted. eictar asks for the passphrase, and refuses a
+plaintext archive with exit 3 before it reads or writes anything
+(design.eml §10.3, finding 26). <code>-e</code> there was a usage error,
+so at a terminal an append to a plaintext archive put in the place of an
+encrypted one stored the new files in the clear.
+<code>encrypt = true</code> in the configuration file now applies to
+each operation on an existing archive too, not only to create. Type
+<code>--encrypt=false</code> to turn it off for one run.
+<code>--encrypt-archive</code> still refuses <code>-e</code>.
+<code>TestEncryptRefusesAPlaintextArchive</code> and
+<code>TestEncryptInTheConfigurationRefusesAPlaintextArchive</code> cover
+it.</li>
 </ul>
 </body>
 </html>

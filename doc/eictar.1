@@ -391,18 +391,33 @@ KiB, MiB, GiB or TiB, also written K, M, G and T.
 .SS Encryption
 .TP
 .BR \-e ", " \-\-encrypt
-Encrypt the new archive. The program asks for the passphrase two times. At
+With
+.BR \-c ,
+encrypt the new archive. The program asks for the passphrase two times. At
 a prompt, Ctrl-D at the start of the line, or a terminal that closes, stops
-the program with exit code 4. Only
-.B \-c
-takes this option: every later operation uses the passphrase of the archive,
-until
+the program with exit code 4. Every later operation uses the passphrase of
+the archive, until
 .B \-\-change\-passphrase
 changes it.
+.IP
+On an operation on an existing archive,
+.B \-e
+says that the archive must be encrypted: eictar asks for its passphrase, and
+refuses a plaintext archive with exit 3 before it reads or writes anything.
+Thus an archive that someone put in the place of an encrypted one cannot get
+your new files in the clear.
+With
+.B encrypt = true
+in the configuration file, each create encrypts, and each operation on an
+existing archive refuses a plaintext archive.
+.B \-\-encrypt=false
+turns this off for one run.
 To encrypt an archive that was made without
 .BR \-e ,
 use
-.BR \-\-encrypt\-archive .
+.BR \-\-encrypt\-archive ,
+which does not take
+.BR \-e .
 .TP
 .B \-\-encrypt\-index
 Also encrypt the index, which hides the names, sizes and digests. Only
@@ -999,8 +1014,11 @@ of an archive that is already encrypted. Nothing was changed.
 .TP
 .B 3
 The archive failed a check: damaged data, a wrong passphrase, a failed
-authentication tag, an unsafe path, or a plain archive where a passphrase
-was given. Also an archive path through a symbolic link that the program
+authentication tag, an unsafe path, or a plain archive where
+.BR \-e ,
+a passphrase or
+.B encrypt = true
+says that it is encrypted. Also an archive path through a symbolic link that the program
 does not follow, or a file at that path that the program does not replace.
 Also an archive that names a codec that this build does not have.
 .TP
@@ -1060,14 +1078,15 @@ keep the uuid and the generation that
 .B \-\-info
 shows in a safe place.
 .IP \(bu 2
-With no passphrase option, eictar cannot know that an archive must be
-encrypted. A person who puts a plaintext archive in its place gets no
-prompt from a listing, and an append to it stores the new files in the
-clear. To refuse a plaintext archive, give
-.B \-\-passphrase\-file
-or
-.B \-\-passphrase\-env
-for each operation on an encrypted archive.
+eictar cannot know that an archive must be encrypted unless you say so.
+Without
+.BR \-e ,
+a passphrase option or
+.B encrypt = true
+in the configuration file, a person who puts a plaintext archive in the
+place of an encrypted one gets no prompt from a listing, and an append to
+it stores the new files in the clear. With one of these, eictar refuses a
+plaintext archive with exit 3.
 .IP \(bu 2
 With
 .BR \-O ,

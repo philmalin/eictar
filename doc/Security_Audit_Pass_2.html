@@ -803,7 +803,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 20, 25, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 26 to 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 20, 25, 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
 </td>
 </tr>
 </tbody>
@@ -1042,7 +1042,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1835,13 +1835,20 @@ archive must be encrypted": prompt as now, and refuse a plaintext archive.
 A configuration key such as <tt class="code">require-encryption</tt> lets a user set it once.
 Document the case in <a href = "design.html#integrity-its-limits">§14.4</a> and in
 the man page.</div>
-<div class="par"><b>Status.</b> Documented after v1.1.4, with no change to the code. Design
-<a href = "design.html#integrity-its-limits">§14.4</a>, in the item on a downgrade,
-now says that an append to such a file stores the new files in the clear,
-and that a passphrase file or variable for each change refuses a plaintext
-archive. The man page says the same in SECURITY. The change to the code
-that the fix suggests, <tt class="code">-e</tt> as "this archive must be encrypted" on each
-operation and a configuration key for it, is not made.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">-e</tt> on an operation on an existing archive
+now says that the archive must be encrypted: <tt class="code">expectsEncryption</tt>, in
+<tt class="code">src/&#8203;internal/&#8203;cli/&#8203;options.&#8203;go</tt>, includes it, and a plaintext archive
+gives exit 3 before the operation reads or writes anything. The
+configuration key is <tt class="code">encrypt</tt>, not a new key: <tt class="code">encrypt = true</tt> applies
+to create and to each operation on an existing archive, and
+<tt class="code">--encrypt=false</tt> turns it off for one run. <tt class="code">--encrypt-archive</tt> still
+refuses <tt class="code">-e</tt> and ignores the key, because its archive is plaintext.
+<tt class="code">TestEncryptRefusesAPlaintextArchive</tt> runs each such operation, <tt class="code">-n -r</tt>
+too, with <tt class="code">-e</tt> on a plaintext archive, and checks that the file does not
+change. <tt class="code">TestEncryptInTheConfigurationRefusesAPlaintextArchive</tt> covers the
+key. Before the fix, <tt class="code">-e</tt> there was a usage error. Design
+<a href = "design.html#encryption">§10.3</a> and
+<a href = "design.html#integrity-its-limits">§14.4</a> have the rule.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-27"> Finding 27. With --encrypt-index, the trailers show counts and sizes for each generation (low)</h2>
 <div class="par"><b>Where:</b> the trailer (<tt class="code">src/&#8203;internal/&#8203;format/&#8203;trailer.&#8203;go</tt>) and the

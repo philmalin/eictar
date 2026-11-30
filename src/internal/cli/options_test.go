@@ -235,7 +235,6 @@ func TestParseUsageErrors(t *testing.T) {
 			"--new-passphrase-file", "f", "--new-passphrase-env", "V"}},
 		{"new passphrase without change-passphrase", []string{"-tf", "a", "--new-passphrase-file", "f"}},
 		{"new passphrase env on create", []string{"-cef", "a", "--new-passphrase-env", "V", "p"}},
-		{"encrypt on change-passphrase", []string{"--change-passphrase", "-f", "a", "-e"}},
 		{"encrypt-index on change-passphrase", []string{"--change-passphrase", "-f", "a", "--encrypt-index"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -579,8 +578,8 @@ func TestChdirOnExtractMustExist(t *testing.T) {
 // by its header, so these options elsewhere would be silently ignored.
 func TestEncryptionOptionsOnlyOnCreate(t *testing.T) {
 	for _, argv := range [][]string{
-		{"-tf", "a", "-e"},
 		{"-xf", "a", "--encrypt-index"},
+		{"--encrypt-archive", "-f", "a", "-e"},
 		{"-tf", "a", "--kdf-time", "5"},
 		{"-xf", "a", "--kdf-memory", "65536"},
 		{"-tf", "a", "--kdf-threads", "2"},
@@ -593,6 +592,30 @@ func TestEncryptionOptionsOnlyOnCreate(t *testing.T) {
 	}
 	// Supplying a passphrase is fine anywhere: reading needs one.
 	mustParse(t, "-tf", "a", "--passphrase-file", "p")
+}
+
+// TestEncryptOnAnExistingArchive: -e on an operation on an existing archive
+// says that the archive must be encrypted. It was a usage error, and at a
+// terminal the user had no way to say it (doc/Security_Audit_Pass_2.eml,
+// finding 26). It does not apply to -c, where it encrypts, or to
+// --encrypt-archive, whose archive is plaintext.
+func TestEncryptOnAnExistingArchive(t *testing.T) {
+	for _, op := range onExisting {
+		argv := []string{op.String(), "-f", "a", "-e"}
+		if op == OpAppend || op == OpUpdate || op == OpDelete {
+			argv = append(argv, "p")
+		}
+		o, err := Parse(argv)
+		if err != nil || !o.expectsEncryption() {
+			t.Errorf("%v: %v; want -e accepted, as a requirement", argv, err)
+		}
+	}
+	if o := mustParse(t, "-tf", "a", "--encrypt=false"); o.expectsEncryption() {
+		t.Error("--encrypt=false requires encryption")
+	}
+	if o := mustParse(t, "-cef", "a", "p"); o.expectsEncryption() {
+		t.Error("-c -e requires an encrypted archive: there is none yet")
+	}
 }
 
 // TestChangePassphraseOptions: a change of passphrase takes the --kdf-*

@@ -268,7 +268,7 @@ func (o *Options) flagSet(name string) (*pflag.FlagSet, *operationFlags) {
 	fs.BoolVarP(&ops.xz, "xz", "J", false, "shorthand for --compress xz")
 	fs.BoolVar(&ops.zstd, "zstd", false, "shorthand for --compress zstd")
 
-	fs.BoolVarP(&o.Encrypt, "encrypt", "e", o.Encrypt, "encrypt the archive")
+	fs.BoolVarP(&o.Encrypt, "encrypt", "e", o.Encrypt, "encrypt the archive; on an existing archive, refuse it if it is not encrypted")
 	fs.BoolVar(&o.EncryptIdx, "encrypt-index", o.EncryptIdx, "also encrypt the index")
 	fs.StringVar(&o.PassphraseFile, "passphrase-file", "", "read the passphrase from the first line of this file")
 	fs.StringVar(&o.PassphraseEnv, "passphrase-env", "", "read the passphrase from this environment variable")
@@ -563,12 +563,16 @@ func resolveOverwrite(o *Options, ops *operationFlags) error {
 	return nil
 }
 
-// expectsEncryption reports whether the user told us, by supplying a
-// passphrase source, that the archive should be encrypted. Reading a
-// plaintext archive in that case is refused: it is how a stripped or
-// substituted archive is caught (doc/design.eml 14.4).
+// expectsEncryption reports whether the user told us that the archive is
+// encrypted: with a passphrase source, or with -e on an operation on an
+// existing archive. A plaintext archive is then refused: it is how a
+// stripped or substituted archive is caught (doc/design.eml 14.4). Without
+// it, an append to a plaintext archive put in the place of an encrypted one
+// stored the new files in the clear, and at a terminal the user had no way
+// to say "this archive is encrypted" (doc/Security_Audit_Pass_2.eml,
+// finding 26).
 func (o *Options) expectsEncryption() bool {
-	return o.PassphraseFile != "" || o.PassphraseEnv != ""
+	return o.PassphraseFile != "" || o.PassphraseEnv != "" || (o.Encrypt && containsOp(onExisting, o.Op))
 }
 
 // validate applies the cross-option rules. Each one exists because the
@@ -727,10 +731,14 @@ func (o *Options) validate() error {
 	// Encryption is decided when an archive is created; afterwards the
 	// archive's own header says how it was made. Accepting these elsewhere
 	// would let someone believe they had chosen something they had not. The
-	// one exception is the key derivation, which a change of passphrase sets
-	// again (doc/design.eml 9.7).
+	// exceptions are the key derivation, which a change of passphrase sets
+	// again (doc/design.eml 9.7), and -e on an existing archive, which says
+	// that the archive must be encrypted (expectsEncryption).
 	for _, name := range []string{"encrypt", "encrypt-index", "kdf-time", "kdf-memory", "kdf-threads"} {
 		if !o.explicit[name] || o.Op == OpCreate {
+			continue
+		}
+		if name == "encrypt" && containsOp(onExisting, o.Op) {
 			continue
 		}
 		if o.Op == OpChangePassphrase && strings.HasPrefix(name, "kdf-") {

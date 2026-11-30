@@ -284,6 +284,11 @@ Windows release is a `.zip` file with `eictar.exe`.
   content.
 - An encrypted archive detects any change to its content or its index. A
   plain archive detects damage, but not a person who writes it again.
+- eictar asks for a passphrase only when an archive is encrypted. Thus a
+  plaintext archive that someone puts in the place of yours gives no
+  prompt, and an append to it stores your new files in the clear. Give `-e`
+  on each operation, or set `encrypt = true` in the configuration file:
+  eictar then refuses a plaintext archive with exit 3.
 - Extraction restores nothing that gives privilege: no setuid bits, no file
   capabilities or other privileged attributes, and no owner. `-p` restores
   exact modes and those attributes. Use it only for an archive that you

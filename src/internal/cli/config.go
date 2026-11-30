@@ -36,6 +36,12 @@ var adding = []Operation{OpCreate, OpAppend, OpUpdate}
 // --diff-extract, which must walk it as create did.
 var walking = append([]Operation{OpDiff, OpDiffExtract}, adding...)
 
+// onExisting are the operations on an archive that exists, where -e says
+// that the archive must be encrypted. --encrypt-archive is not one: its
+// archive is plaintext.
+var onExisting = []Operation{OpAppend, OpList, OpExtract, OpUpdate, OpDelete, OpCompact, OpVerify,
+	OpRepair, OpInfo, OpChangePassphrase, OpDiff, OpDiffExtract}
+
 // configKeys are the options a configuration can set, and the operations
 // each one applies to. On any other operation a value from the configuration
 // is ignored: compress = xz must not stop a listing, and preserve-owner in a
@@ -50,7 +56,7 @@ var configKeys = map[string][]Operation{
 	"memory-limit":    allOps,
 	"spill-threshold": allOps,
 
-	"encrypt":       {OpCreate},
+	"encrypt":       append([]Operation{OpCreate}, onExisting...),
 	"encrypt-index": {OpCreate, OpEncryptArchive},
 	"kdf-time":      {OpCreate, OpEncryptArchive},
 	"kdf-memory":    {OpCreate, OpEncryptArchive},

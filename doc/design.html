@@ -4829,7 +4829,9 @@ passphrase.</div>
 because the operation itself says "encrypt". <tt class="code">--compact -e</tt> was the other
 choice. It was not used, because two options would then make one atomic
 operation, and <tt class="code">-e</tt> would mean a different thing with <tt class="code">-c</tt> and with
-<tt class="code">--compact</tt>. With <tt class="code">--encrypt-archive</tt>, <tt class="code">-e</tt> is a usage error that says so.</div>
+<tt class="code">--compact</tt>. With <tt class="code">--encrypt-archive</tt>, <tt class="code">-e</tt> is a usage error that says so. On the
+other operations on an existing archive, <tt class="code">-e</tt> now says that the archive
+must be encrypted (<a href = "#encryption">§10.3</a>).</div>
 <div class="par"><b>An archive that is already encrypted.</b> The reader checks the flag of the
 file header (<tt class="code">RequirePlaintext</tt>), before it reads the crypto header and
 before it asks for a passphrase. The run stops with exit status 2:</div>
@@ -5487,7 +5489,7 @@ the selected codec, as constraint 2 of the problem statement requires.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="encryption">10.3&#x00A0;&#x00A0; Encryption</h2>
 <div class="code-container" style="page-break-inside : avoid;">
-<div class="noLineNum" style="padding-top:0.5em;">-e,&#x00A0;--encrypt&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;turn&#x00A0;encryption&#x00A0;on;&#x00A0;prompts&#x00A0;for&#x00A0;a&#x00A0;passphrase</div>
+<div class="noLineNum" style="padding-top:0.5em;">-e,&#x00A0;--encrypt&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;-c:&#x00A0;encrypt;&#x00A0;an&#x00A0;existing&#x00A0;archive:&#x00A0;it&#x00A0;must&#x00A0;be&#x00A0;encrypted</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--passphrase-file&#x00A0;FILE&#x00A0;&#x00A0;&#x00A0;#&#x00A0;the&#x00A0;first&#x00A0;line&#x00A0;of&#x00A0;FILE</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--passphrase-env&#x00A0;VAR&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;the&#x00A0;value&#x00A0;of&#x00A0;VAR&#x00A0;(visible&#x00A0;in&#x00A0;/proc;&#x00A0;not&#x00A0;recommended)</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--encrypt-index&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;also&#x00A0;seal&#x00A0;the&#x00A0;index&#x00A0;(default:&#x00A0;off)</div>
@@ -5502,7 +5504,9 @@ the selected codec, as constraint 2 of the problem statement requires.</div>
 <div class="par">You select encryption when you create an archive, and it applies to the whole
 archive. An append to an encrypted archive needs the same passphrase. This
 agrees with the problem statement: one secret key for all members.</div>
-<div class="par"><tt class="code">--encrypt</tt> applies to create only. <tt class="code">--encrypt-index</tt> applies to create and
+<div class="par"><tt class="code">--encrypt</tt> on create encrypts the new archive. On an operation on an
+existing archive, it says that the archive must be encrypted (below).
+<tt class="code">--encrypt-archive</tt> refuses it. <tt class="code">--encrypt-index</tt> applies to create and
 to <tt class="code">--encrypt-archive</tt> (<a href = "#encryption-existing-archive-encrypt">§9.11</a>). The <tt class="code">--kdf-*</tt> options apply to create,
 <tt class="code">--change-passphrase</tt> and <tt class="code">--encrypt-archive</tt>. On any other operation they
 are a usage error, because the header of an existing archive fixes its
@@ -5528,6 +5532,17 @@ process's environment can see the value.</div>
 <tt class="code">--passphrase-file</tt> or <tt class="code">--passphrase-env</tt> and the archive is plaintext, the
 program refuses the archive with exit 3. This is how it catches an archive
 whose encryption was removed (<a href = "#security-considerations">§14</a>).</div>
+<div class="par"><b><tt class="code">-e</tt> on an existing archive means the same.</b> With <tt class="code">-e</tt>, an operation on
+an existing archive asks for the passphrase as usual, and refuses a
+plaintext archive with exit 3 before it reads or writes anything. At a
+terminal, this is the only way to say "this archive is encrypted". Before,
+<tt class="code">-e</tt> there was a usage error. Then an append to a plaintext archive put in
+the place of an encrypted one stored the new files in the clear, with exit
+0, and no prompt came (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 26).
+<tt class="code">encrypt = true</tt> in a configuration file applies to create and to each
+operation on an existing archive, so that a user can set it once.
+<tt class="code">--encrypt=false</tt> turns it off for one run. <tt class="code">--encrypt-archive</tt> ignores
+the key, because its archive is plaintext.</div>
 <div class="par">On <tt class="code">-c</tt>, a passphrase source without <tt class="code">-e</tt> is a usage error (exit 2). The
 source does not stand for <tt class="code">-e</tt>: as for <tt class="code">--encrypt-index</tt>, the user states
 <tt class="code">-e</tt>. Before, the create read no passphrase and wrote a plaintext archive
@@ -6064,7 +6079,7 @@ value never causes this error.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 3 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 43). Also a plaintext archive when a passphrase source was given, and an archive path through a link that the program does not follow (<a href = "#changes-checks">§9</a>). </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 43). Also a plaintext archive when <tt class="code">-e</tt>, a passphrase source or <tt class="code">encrypt = true</tt> says that it is encrypted (<a href = "#encryption">§10.3</a>), and an archive path through a link that the program does not follow (<a href = "#changes-checks">§9</a>). </div>
 </td>
 </tr>
 <tr>
@@ -6517,6 +6532,8 @@ except <tt class="code">--help</tt> and <tt class="code">--version</tt>. The com
 <div class="par"><b>A configured value applies only to the operations that use it.</b> On any
 other operation, the program ignores it. For example, <tt class="code">compress = xz</tt> does
 not stop a listing, and <tt class="code">preserve-owner = true</tt> applies only to <tt class="code">-x</tt>. The
+<tt class="code">encrypt</tt> applies to create and to each operation on an existing archive,
+but not to <tt class="code">--encrypt-archive</tt> (<a href = "#encryption">§10.3</a>). The
 <tt class="code">kdf-*</tt> keys apply only to create and to <tt class="code">--encrypt-archive</tt>, which make new
 keys. Thus <tt class="code">--change-passphrase</tt> keeps the
 parameters of the archive unless its command line gives new ones (<a href = "#change-passphrase">§9.7</a>). On the
@@ -7284,18 +7301,17 @@ Four attacks stay outside v1:</div>
     because the sealed blobs do not agree with their plaintext digests. But
     people read the listing to check a backup.</div>
 <div class="par">    The defense is the
-    expectation of the user: with a passphrase source, a plaintext archive is
-    refused (<a href = "#encryption">§10.3</a>). A user who gives no passphrase option gets no such
-    warning. This gap cannot be closed, because a reader cannot know that an
+    expectation of the user: with <tt class="code">-e</tt> or a passphrase source, a plaintext
+    archive is refused (<a href = "#encryption">§10.3</a>). <tt class="code">encrypt = true</tt> in a
+    configuration file does the same for each operation. A user who gives
+    none of these gets no such warning. This gap cannot be closed, because a reader cannot know that an
     archive was meant to be encrypted unless the user says so.</div>
 <div class="par">    A write is worse than a read. Suppose that an attacker puts a plaintext
     archive in the place of an encrypted one. Then <tt class="code">-r</tt>, <tt class="code">-u</tt> or
-    <tt class="code">--delete</tt> with no passphrase option gives no prompt, and an append
-    stores the new files in the clear, with exit 0. At a terminal, the
-    user cannot say "this archive must be encrypted": <tt class="code">-e</tt> with <tt class="code">-r</tt> is a
-    usage error. Give <tt class="code">--passphrase-file</tt> or <tt class="code">--passphrase-env</tt> for each
-    change to an encrypted archive. Then a plaintext archive is refused
-    (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 26).
+    <tt class="code">--delete</tt> with none of these gives no prompt, and an append stores the
+    new files in the clear, with exit 0. With <tt class="code">-e</tt>, a passphrase source or
+    <tt class="code">encrypt = true</tt>, the plaintext archive is refused before anything is
+    written (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 26).
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">

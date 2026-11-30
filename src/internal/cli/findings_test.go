@@ -188,3 +188,78 @@ func TestOSFileLooksThroughTheOutputWriter(t *testing.T) {
 		}
 	}
 }
+
+// Finding 26: -e on an operation on an existing archive says that the
+// archive must be encrypted, and a plaintext archive is refused with exit 3
+// before the operation reads or writes anything. -e was a usage error there,
+// so at a terminal an append to a plaintext archive put in the place of an
+// encrypted one stored the new files in the clear, with exit 0.
+func TestEncryptRefusesAPlaintextArchive(t *testing.T) {
+	dir, archivePath := opsTree(t)
+	pass := filepath.Join(dir, "pass")
+	if err := os.WriteFile(pass, []byte("battery staple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(archivePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, argv := range [][]string{
+		{"-rf", archivePath, "-C", dir, "t"},
+		{"-uf", archivePath, "-C", dir, "t"},
+		{"-nrf", archivePath, "-C", dir, "t"},
+		{"-tf", archivePath},
+		{"-xf", archivePath, "-C", t.TempDir()},
+		{"--delete", "-f", archivePath, "t/a.txt"},
+		{"--compact", "-f", archivePath},
+		{"--verify", "-f", archivePath},
+		{"--repair", "-f", archivePath},
+		{"--info", "-f", archivePath},
+		{"--change-passphrase", "-f", archivePath, "--new-passphrase-file", pass},
+		{"--diff", "-f", archivePath, "-C", dir},
+		{"--diff-extract", "-f", archivePath, "-C", dir},
+	} {
+		code, out, stderr := runCLI(append([]string{"--no-config", "-e"}, argv...)...)
+		if code != ExitCorrupt || !strings.Contains(stderr, "the archive is not encrypted") || out != "" {
+			t.Errorf("-e %v: exit %d, %q, %q; want exit %d and no output", argv, code, out, stderr, ExitCorrupt)
+		}
+	}
+	if after, _ := os.ReadFile(archivePath); !bytes.Equal(after, before) {
+		t.Error("an operation with -e changed the plaintext archive")
+	}
+
+	// An encrypted archive works with -e.
+	enc := filepath.Join(dir, "e.ect")
+	if code, _, stderr := runCLI(append([]string{"--no-config", "-cef", enc, "-C", dir, "--passphrase-file", pass, "t"}, kdfFast...)...); code != ExitOK {
+		t.Fatalf("create: exit %d, %s", code, stderr)
+	}
+	if code, out, stderr := runCLI("--no-config", "-etf", enc, "--passphrase-file", pass); code != ExitOK || !strings.Contains(out, "t/a.txt") {
+		t.Errorf("-e -t of an encrypted archive: exit %d, %q, %q", code, out, stderr)
+	}
+}
+
+// Finding 26: encrypt = true in a configuration file says "my archives are
+// encrypted": -c encrypts, and the operations on an existing archive refuse
+// a plaintext one. --encrypt=false turns it off for one run, and
+// --encrypt-archive, whose archive is plaintext, ignores it.
+func TestEncryptInTheConfigurationRefusesAPlaintextArchive(t *testing.T) {
+	dir, archivePath := opsTree(t)
+	pass := filepath.Join(dir, "pass")
+	if err := os.WriteFile(pass, []byte("battery staple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := writeConfig(t, filepath.Join(t.TempDir(), "config"), "encrypt = true\n")
+	if code, _, stderr := runCLI("--config", cfg, "-tf", archivePath); code != ExitCorrupt ||
+		!strings.Contains(stderr, "the archive is not encrypted") {
+		t.Errorf("-t with encrypt = true: exit %d, %q; want exit %d", code, stderr, ExitCorrupt)
+	}
+	if code, _, stderr := runCLI("--config", cfg, "--encrypt=false", "-tf", archivePath); code != ExitOK {
+		t.Errorf("-t with encrypt = true and --encrypt=false: exit %d, %q", code, stderr)
+	}
+	if code, _, stderr := runCLI(append([]string{"--config", cfg, "--encrypt-archive", "-f", archivePath, "--passphrase-file", pass}, kdfFast...)...); code != ExitOK {
+		t.Errorf("--encrypt-archive with encrypt = true: exit %d, %q", code, stderr)
+	}
+	if code, _, stderr := runCLI("--config", cfg, "-tf", archivePath, "--passphrase-file", pass); code != ExitOK {
+		t.Errorf("-t of the encrypted archive with encrypt = true: exit %d, %q", code, stderr)
+	}
+}

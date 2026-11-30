@@ -760,3 +760,13 @@ stream, or longer than its plaintext, but no version of eictar writes one.
     not authenticated (finding 35).
   - An id can be given again after a compact; format.md §8.3 no longer says
     "never reused" (finding 44).
+- `-e` on an operation on an existing archive says that the archive must be
+  encrypted. eictar asks for the passphrase, and refuses a plaintext
+  archive with exit 3 before it reads or writes anything (design.eml §10.3,
+  finding 26). `-e` there was a usage error, so at a terminal an append to a
+  plaintext archive put in the place of an encrypted one stored the new
+  files in the clear. `encrypt = true` in the configuration file now applies
+  to each operation on an existing archive too, not only to create. Type
+  `--encrypt=false` to turn it off for one run. `--encrypt-archive` still
+  refuses `-e`. `TestEncryptRefusesAPlaintextArchive` and
+  `TestEncryptInTheConfigurationRefusesAPlaintextArchive` cover it.
