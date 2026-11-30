@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 22, 25, 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
+| Status | findings 13 to 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
 }
 
 {contents l=2}
@@ -54,8 +54,8 @@ names one finding in both documents.
 | 20 | Low | {C:--repair} removes a complete generation when the damage is in its trailer magic | Tested | Fixed after v1.1.4 |
 | 21 | Low | Blobs that overlap: compact and {C:--encrypt-archive} write one copy for each member | Tested | Fixed after v1.1.4 |
 | 22 | Low | A member id of 2{S:64}-1 wraps the next id to 0, and the check of an old owner stops | Tested | Fixed after v1.1.4 |
-| 23 | Low | {C:--repair} takes quadratic time on a file of crafted trailers | Tested | Open |
-| 24 | Low | Large chunks make extraction and {C:--verify} use 1.6 to 2.6 times {C:--memory-limit} | Tested | Open |
+| 23 | Low | {C:--repair} takes quadratic time on a file of crafted trailers | Tested | Fixed after v1.1.4 |
+| 24 | Low | Large chunks make extraction and {C:--verify} use 1.6 to 2.6 times {C:--memory-limit} | Tested | Fixed after v1.1.4 |
 | 25 | Low | {C:--info} writes codec names and parameters from the archive with no escape | Tested | Fixed after v1.1.4 |
 | 26 | Low | An append to a plaintext archive put in place of an encrypted one stores new content in the clear | Tested | Fixed after v1.1.4 |
 | 27 | Low | With {C:--encrypt-index}, the trailers show the member count and the size of each generation | Tested | Documented after v1.1.4 |
@@ -547,6 +547,20 @@ doubling of the size made it 3 to 4 times slower.
 file size plus 1 GiB, and stop with exit 3 when it is used. Do the cheap
 checks first: the index must end at the trailer.
 
+{b:Status.} Fixed after v1.1.4. The candidates of one repair share a budget
+of {C:4 × file size + 1 GiB} bytes of index, in {C:RepairArchiveWith}
+({C bc=/._:src/internal/archive/mutate.go}). {C:Reader.load} takes the
+length of each index from the budget before it reads the index. When the
+budget is used, the repair stops with exit 3 and changes nothing. The
+indexes of the real generations do not overlap, so together they are
+smaller than the file, and a real repair does not reach the budget.
+{C:TestRepairStopsOnCraftedTrailers} covers it, and
+{C:TestRepairSkipsTheTrailersOfNestedArchives} and
+{C:TestRepairAcrossWindows} now run with a budget of 4 times the file size
+alone. The cheap check that the index ends at the trailer is not a filter
+for candidates: format.md lets an index end before its trailer, and the
+budget alone stops the attack.
+
 {section 2 nc bid=finding-24: Finding 24. Large chunks exceed --memory-limit (low)}
 
 {b:Where:} {C:boundByMemory} in {C bc=/._:src/internal/archive/extract.go},
@@ -570,6 +584,36 @@ the archive decides how far the real use goes past the limit.
 {b:Fix.} Give each codec a {C:DecodeMemory(chunk)}, as {C:EncodeMemory} does
 for the writer, and count it. Keep the xz dictionary in the decoder. Call
 {C:debug.SetMemoryLimit} when {C:--memory-limit} is given.
+
+{b:Status.} Fixed after v1.1.4, with four changes:
+
+{list t=*:
+  {item: {C:codec.DecodeMemory} gives what a decoder holds while it decodes:
+  the chunk size and 1 MiB for xz, and 2 MiB for the other codecs, from
+  measurements. {C:Reader.workerMemory}, in
+  {C bc=/._:src/internal/archive/extract.go}, counts two buffers and the
+  decoder memory for the largest chunk of each codec.}
+  {item: A sealed chunk is opened in place, in the buffer that it was read
+  into. Before, it was opened into a third buffer.}
+  {item: A worker of extraction, {C:--verify}, {C:--diff-extract} and
+  {C:--encrypt-archive} uses its two buffers again for each member. Before,
+  each member made a new pair, and the old pair waited for the collector.}
+  {item: With {C:--memory-limit}, and with no {C:GOMEMLIMIT}, {C:limitHeap}
+  sets the soft memory limit of the runtime while the workers run: the
+  memory in use at the start, plus the budget, or plus what the workers
+  need when one worker needs more.}
+}
+
+The xz dictionary is not kept in the decoder: the library cannot use a
+reader again after the end of its stream. It is counted instead.
+{C:--verify --memory-limit 512M} on an encrypted archive of six files, with
+chunks of 256 MiB, used 1.34 GB with xz and 782 MB with zstd. It now uses
+823 MB and 291 MB. One xz worker holds the plain chunk and the dictionary,
+so with chunks of 256 MiB the use cannot go below about 770 MiB. The man
+page now says this. {C:TestDecodeMemory}, {C:TestExtractionWorkersAreBoundedByMemory},
+{C:TestASealedChunkIsOpenedInPlace}, {C:TestAWorkerUsesItsBuffersAgain},
+{C:TestDecodesSetASoftMemoryLimit} and {C:TestDiffExtractSetsASoftMemoryLimit}
+cover it.
 
 {section 2 nc bid=finding-25: Finding 25. --info writes codec names and parameters with no escape (low)}
 

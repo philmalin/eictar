@@ -144,3 +144,13 @@ func (xzFactory) encodeMemory(p Params, maxChunk int) (int64, error) {
 	}
 	return 7*int64(dict) + 2<<20, nil
 }
+
+// decodeMemory is the dictionary that each Decode call makes, of the chunk
+// size, and a little state. The library has no way to use a reader again
+// after the end of its stream, so the dictionary is new for each chunk
+// (doc/Security_Audit_Pass_2.eml, finding 24). The decoder also makes many
+// small values that live for one step of the decode. They are garbage at
+// once, and they are not counted here.
+func (xzFactory) decodeMemory(chunk int) int64 {
+	return int64(max(lzma.MinDictCap, chunk)) + 1<<20
+}

@@ -1,6 +1,7 @@
 package codec
 
 import (
+	"bytes"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -101,5 +102,83 @@ func TestLimitedBoundsTheCalls(t *testing.T) {
 	wg.Wait()
 	if m := s.most.Load(); m != 2 {
 		t.Errorf("at most %d calls at once, want 2", m)
+	}
+}
+
+// TestDecodeMemory: what a new decoder allocates for its first chunk, beyond
+// the destination, is at most DecodeMemory. That is all it allocates, live
+// or garbage, so it bounds what stays live. xz makes many small values that
+// are garbage at once, so its count is the dictionary alone: one chunk
+// (doc/Security_Audit_Pass_2.eml, finding 24).
+func TestDecodeMemory(t *testing.T) {
+	files := sourceLike(300)
+	dict, err := TrainDict("zstd", nil, files, 64<<10, 40000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, chunk := range []int{64 << 10, 4 << 20, 32 << 20} {
+		src := make([]byte, chunk)
+		for i := range src {
+			src[i] = byte(i * i % 7)
+		}
+		for _, tc := range []struct {
+			name string
+			dict []byte
+		}{{"zstd", nil}, {"zstd", dict}, {"flate", nil}, {"gzip", nil}, {"s2", nil}, {"none", nil}} {
+			enc, err := NewEncoderWith(tc.name, nil, EncoderOptions{Concurrency: 1, MaxChunk: chunk, Dict: tc.dict})
+			if err != nil {
+				t.Fatal(err)
+			}
+			packed, err := enc.Encode(nil, src)
+			enc.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			dst := make([]byte, 0, chunk)
+			runtime.GC()
+			var a, b runtime.MemStats
+			runtime.ReadMemStats(&a)
+			dec, err := NewDecoderWithDict(tc.name, chunk, tc.dict)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = dec.Decode(dst, packed, chunk)
+			runtime.ReadMemStats(&b)
+			dec.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := int64(b.TotalAlloc-a.TotalAlloc), DecodeMemory(tc.name, chunk); got > want {
+				t.Errorf("%s (dictionary %v), chunks of %d: %d bytes, more than DecodeMemory %d",
+					tc.name, tc.dict != nil, chunk, got, want)
+			}
+		}
+		if got := DecodeMemory("xz", chunk); got < int64(chunk) {
+			t.Errorf("xz, chunks of %d: %d, less than its dictionary", chunk, got)
+		}
+	}
+	// For a small chunk, the state of the xz decoder and its garbage are
+	// most of what it allocates, and they are inside the estimate too.
+	src := bytes.Repeat([]byte("xz state "), 400)
+	enc, err := NewEncoder("xz", nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	packed, err := enc.Encode(nil, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := make([]byte, 0, len(src))
+	runtime.GC()
+	var a, b runtime.MemStats
+	runtime.ReadMemStats(&a)
+	dec, _ := NewDecoder("xz", len(src))
+	_, err = dec.Decode(dst, packed, len(src))
+	runtime.ReadMemStats(&b)
+	if got, want := int64(b.TotalAlloc-a.TotalAlloc), DecodeMemory("xz", len(src)); err != nil || got > want {
+		t.Errorf("xz, a chunk of %d bytes: %d bytes, %v; want at most DecodeMemory %d", len(src), got, err, want)
+	}
+	if got := DecodeMemory("nope", 1<<30); got != defaultDecodeMemory {
+		t.Errorf("an unknown codec: %d, want the default", got)
 	}
 }

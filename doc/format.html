@@ -2469,10 +2469,15 @@ plus one, and below this bound the sum does not wrap.</td>
 <td>8 × the decompressed index, or 1 MiB, whichever is more</td>
 </tr>
 <tr class="even">
+<td>index that one repair reads, over all its candidate trailers
+(eictar)</td>
+<td>4 × the file size + 1 GiB</td>
+</tr>
+<tr class="odd">
 <td>dictionaries in one index, dictionary size</td>
 <td>1024, 1048576 bytes</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>xattr name, value, count</td>
 <td>255 bytes, 65536 bytes, 1024</td>
 </tr>

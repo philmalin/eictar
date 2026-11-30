@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/philmalin/eictar/src/internal/codec"
 	"github.com/philmalin/eictar/src/internal/crypt"
 	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/meta"
@@ -952,7 +953,15 @@ func TestDiffExtractWorkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	d := &differ{cfg: DiffConfig{Workers: 8, MemoryLimit: 3 * 2 * 4096}, r: r,
+	// Each worker holds two chunks, and what its decoder holds.
+	var name string
+	for i := range r.index.Members {
+		if m := &r.index.Members[i]; m.Type.HasPayload() && len(m.Chunks) > 0 {
+			name, _ = r.CodecName(m)
+		}
+	}
+	per := 2*4096 + codec.DecodeMemory(name, 4096)
+	d := &differ{cfg: DiffConfig{Workers: 8, MemoryLimit: 3 * per}, r: r,
 		want: map[string]*format.Member{}, byID: map[uint64]*format.Member{}}
 	for i := range r.index.Members {
 		m := &r.index.Members[i]
@@ -978,4 +987,16 @@ func TestDiffExtractProgress(t *testing.T) {
 	if p.total == 0 || p.advanced != p.total {
 		t.Errorf("advanced %d of %d", p.advanced, p.total)
 	}
+}
+
+// TestDiffExtractSetsASoftMemoryLimit: the workers of --diff-extract decode,
+// so they set the soft memory limit as extraction does
+// (TestDecodesSetASoftMemoryLimit).
+func TestDiffExtractSetsASoftMemoryLimit(t *testing.T) {
+	tree := mutTree(t)
+	path := mkArchive(t, tree, false, "t")
+	checkSoftLimit(t, "diff-extract", func(limit int64) error {
+		_, err := diffExtract(t, path, tree.Root, DiffConfig{MemoryLimit: limit})
+		return err
+	})
 }

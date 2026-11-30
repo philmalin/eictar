@@ -10,12 +10,15 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/philmalin/eictar/src/internal/codec"
 	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/fsutil"
 	"github.com/philmalin/eictar/src/internal/meta"
@@ -511,10 +514,12 @@ func (x *extraction) extractFiles(files []*format.Member) error {
 		workers = runtime.GOMAXPROCS(0)
 	}
 	workers = min(workers, len(files))
-	workers = boundByMemory(workers, largestChunk(files, x.r.Owner), x.cfg.MemoryLimit)
+	per := x.r.workerMemory(files, x.r.Owner)
+	workers = boundByMemory(workers, per, x.cfg.MemoryLimit)
 	if workers < 1 {
 		return nil
 	}
+	defer limitHeap(x.cfg.MemoryLimit, workers, per)()
 
 	var (
 		wg       sync.WaitGroup
@@ -1047,36 +1052,76 @@ func extractToStdout(r *Reader, members []format.Member, byID map[uint64]*format
 	return stats, nil
 }
 
-// largestChunk is the largest chunk size that decoding members reads. A
-// member that shares content decodes its owner's chunks.
-func largestChunk(members []*format.Member, owner func(*format.Member) *format.Member) int64 {
-	var largest int64
+// workerMemory is what one worker holds at most to decode the members: the
+// chunk as read, the chunk as decoded, and what the decoder holds while it
+// runs (codec.DecodeMemory), for the largest chunk of each codec. A sealed
+// chunk is opened in place, so it needs no third buffer. A member that
+// shares content decodes the chunks of its owner. The estimate counted the
+// two buffers alone, and an xz decoder holds a third, its dictionary
+// (doc/Security_Audit_Pass_2.eml, finding 24).
+func (r *Reader) workerMemory(members []*format.Member, owner func(*format.Member) *format.Member) int64 {
+	var most int64
 	for _, m := range members {
 		if o := owner(m); o != nil {
 			m = o
 		}
-		largest = max(largest, int64(m.ChunkSize))
+		if m.ChunkSize <= 0 {
+			continue
+		}
+		// A codec that the index does not have stops the decode, so the
+		// default estimate is enough for it.
+		name, _ := r.CodecName(m)
+		most = max(most, 2*int64(m.ChunkSize)+codec.DecodeMemory(name, int(m.ChunkSize)))
 	}
-	return largest
+	return most
 }
 
-// boundByMemory limits the worker count by what the largest chunk will make
-// each worker allocate.
+// setMemoryLimit is debug.SetMemoryLimit. A test records the calls.
+var setMemoryLimit = debug.SetMemoryLimit
+
+// limitHeap sets the soft memory limit of the Go runtime for a decode by
+// workers workers that each hold perWorker bytes, and returns the function
+// that sets the limit back. It does so only when the caller gave a limit, and
+// GOMEMLIMIT does not set one.
+//
+// With no soft limit, the runtime lets the heap grow to twice its live size
+// before it collects. A decode makes buffers of the chunk size, and xz makes a
+// new dictionary for each chunk, so a decode used up to 2.6 times the
+// limit (doc/Security_Audit_Pass_2.eml, finding 24). The soft limit is the
+// memory in use at the start, which holds the index, and then what the
+// workers need: the limit, or more when one worker needs more. A soft limit
+// of the bare --memory-limit would make the collector run all the time for an
+// archive whose index alone is near it.
+func limitHeap(limit int64, workers int, perWorker int64) (restore func()) {
+	if limit <= 0 || os.Getenv("GOMEMLIMIT") != "" {
+		return func() {}
+	}
+	// The free pages go back to the OS first: Argon2id leaves 256 MiB or
+	// more of them, and the runtime counts them as in use until then.
+	debug.FreeOSMemory()
+	s := []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"}}
+	metrics.Read(s)
+	inUse := int64(s[0].Value.Uint64() - s[1].Value.Uint64())
+	prev := setMemoryLimit(inUse + max(limit, int64(workers)*perWorker))
+	return func() { setMemoryLimit(prev) }
+}
+
+// boundByMemory limits the worker count by perWorker, what each worker
+// allocates at most (workerMemory).
 //
 // Every worker decodes into a buffer of its member's chunk size, and that
 // number comes from the index. It is capped at format.MaxChunkSize, but a cap
 // of 256 MiB times 64 workers is still 16 GiB, so the archive's own figures
 // decide how many workers are affordable rather than the flag alone
 // (doc/design.eml 8.3).
-func boundByMemory(workers int, largest, limit int64) int {
-	if largest <= 0 {
+func boundByMemory(workers int, perWorker, limit int64) int {
+	if perWorker <= 0 {
 		return workers
 	}
 	if limit <= 0 {
 		limit = defaultExtractBudget()
 	}
-	// Two buffers per worker: the chunk as read and the chunk as decoded.
-	affordable := int(limit / (2 * largest))
+	affordable := int(limit / perWorker)
 	if affordable < 1 {
 		affordable = 1
 	}

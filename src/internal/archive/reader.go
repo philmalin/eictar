@@ -110,6 +110,12 @@ type OpenOptions struct {
 	// caller's: the reader does not zero them. Repair uses this to derive the
 	// keys once for many candidate trailers.
 	keys *crypt.Keys
+
+	// indexBudget, when set, is how many bytes of index the reader can still
+	// read and hash. A load that needs more stops with errIndexBudget and
+	// reads nothing. Repair shares one budget among all its candidates
+	// (doc/Security_Audit_Pass_2.eml, finding 23).
+	indexBudget *int64
 }
 
 // Open reads an archive's header, trailer and index.
@@ -205,6 +211,13 @@ func (r *Reader) load(opt OpenOptions) error {
 	if r.tr.IndexLength > format.MaxIndexSize {
 		return fmt.Errorf("%s: %w: trailer claims a %d-byte index",
 			r.path, format.ErrIndexTooLarge, r.tr.IndexLength)
+	}
+
+	if b := opt.indexBudget; b != nil {
+		if r.tr.IndexLength > uint64(*b) {
+			return errIndexBudget
+		}
+		*b -= int64(r.tr.IndexLength)
 	}
 
 	indexBytes := make([]byte, r.tr.IndexLength)
@@ -519,14 +532,20 @@ func (r *Reader) writeMember(m *format.Member, dst io.Writer, set *decoderSet, o
 	hasher := newDigest(r.keys)
 	out := io.MultiWriter(dst, hasher)
 
-	var opened []byte
-
 	var (
 		off       = int64(m.Offset)
 		remaining = payload
 		raw       []byte // the chunk as it sits on disk
 		plain     []byte // the decode destination; must never alias raw
 	)
+	// A worker uses its two buffers again for each member. A new pair for
+	// each member left the old pair to the collector, and the heap held
+	// twice what the workers need (doc/Security_Audit_Pass_2.eml,
+	// finding 24).
+	if set != nil {
+		raw, plain = set.raw, set.plain
+		defer func() { set.raw, set.plain = raw, plain }()
+	}
 	for i, onDisk := range m.Chunks {
 		plainSize := uint64(chunkSize)
 		if remaining < plainSize {
@@ -549,15 +568,17 @@ func (r *Reader) writeMember(m *format.Member, dst io.Writer, set *decoderSet, o
 		}
 
 		// Unseal first: everything below works on the compressed form, and
-		// the tag covers exactly what was written.
+		// the tag covers exactly what was written. The chunk is opened in
+		// place, so a worker holds two buffers, not three
+		// (doc/Security_Audit_Pass_2.eml, finding 24). raw is read again for
+		// the next chunk.
 		encoded := raw
 		if sealer != nil {
 			final := i == len(m.Chunks)-1
-			opened, err = sealer.Open(opened[:0], raw, uint64(i), final)
+			encoded, err = sealer.Open(raw[:0], raw, uint64(i), final)
 			if err != nil {
 				return fmt.Errorf("%s: member %q: %w", r.path, m.Path, err)
 			}
-			encoded = opened
 		}
 
 		// A chunk that compression would have grown is stored as plaintext.
@@ -685,6 +706,9 @@ func (r *Reader) giveDecoder(key decoderKey, dec codec.Decoder) {
 type decoderSet struct {
 	r   *Reader
 	dec map[decoderKey]codec.Decoder
+	// raw and plain are the buffers of writeMember: the chunk as read, and
+	// the chunk as decoded.
+	raw, plain []byte
 }
 
 func (r *Reader) newDecoderSet() *decoderSet {

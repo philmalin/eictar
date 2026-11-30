@@ -249,6 +249,32 @@ func EncodeMemory(name string, p Params, maxChunk int) (int64, error) {
 	return 2*int64(maxChunk) + 1<<20, nil
 }
 
+// decodeMemoryFactory is a codec whose decoder holds more than the default
+// while one Decode call runs.
+type decodeMemoryFactory interface {
+	decodeMemory(chunk int) int64
+}
+
+// defaultDecodeMemory is what a decoder holds while it decodes, beyond its
+// source and its destination, for a codec with no decodeMemory. The largest
+// measured is zstd, at 1.5 MB for chunks of 256 MiB. flate and gzip hold
+// 38 KB, and s2 and none nothing.
+const defaultDecodeMemory = 2 << 20
+
+// DecodeMemory estimates the bytes that one Decode call holds while it runs,
+// beyond the chunk that it reads and the chunk that it writes, for chunks of
+// chunk bytes. A reader adds it to those two buffers for each worker, to
+// bound the workers by --memory-limit (doc/design.eml 8.3). A name that no
+// codec has gets the default: its chunks cannot be decoded.
+func DecodeMemory(name string, chunk int) int64 {
+	if f, err := Lookup(name); err == nil {
+		if mf, ok := f.(decodeMemoryFactory); ok {
+			return mf.decodeMemory(chunk)
+		}
+	}
+	return defaultDecodeMemory
+}
+
 // dictFactory is a codec with dictionaries. Only zstd has them.
 type dictFactory interface {
 	newDictDecoder(maxPlain int, dict []byte) (Decoder, error)

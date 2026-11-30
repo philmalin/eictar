@@ -58,6 +58,7 @@ func TestKept(t *testing.T) {
 // trailer that falls across two windows must still be found, whatever the
 // size of the window.
 func TestRepairAcrossWindows(t *testing.T) {
+	smallRepairBudget(t)
 	tree := mutTree(t)
 	tree.Text("t/big.txt", 0o644, strings.Repeat("several chunks of text. ", 500))
 	archive := mkArchive(t, tree, false, "t")
@@ -465,6 +466,8 @@ func TestInfoCounts(t *testing.T) {
 // of eictar can have made them. Repair takes such a trailer as no
 // generation of this archive, and goes on to the one before.
 func TestRepairSkipsTheTrailersOfNestedArchives(t *testing.T) {
+	// The budget does not stop a real repair.
+	smallRepairBudget(t)
 	newer, err := (&format.Trailer{VersionMajor: format.VersionMajor + 1}).MarshalBinary()
 	if err != nil {
 		t.Fatal(err)
@@ -590,5 +593,48 @@ func TestRepairWithNoGeneration(t *testing.T) {
 	}
 	if _, err := RepairArchive(path, OpenOptions{}); !errors.Is(err, format.ErrCorruptIndex) || !strings.Contains(err.Error(), "no complete generation") {
 		t.Errorf("RepairArchive = %v, want no complete generation", err)
+	}
+}
+
+// smallRepairBudget gives a repair a budget of 4 times the file size alone.
+func smallRepairBudget(t *testing.T) {
+	saved := repairBudgetBase
+	t.Cleanup(func() { repairBudgetBase = saved })
+	repairBudgetBase = 0
+}
+
+// TestRepairStopsOnCraftedTrailers: a file with a trailer every 96 bytes, each
+// one with a correct CRC and an index from the body start to itself, made
+// the repair hash about size*size/192 bytes. The repair now stops when the
+// candidates have named more index bytes than its budget, and changes
+// nothing (doc/Security_Audit_Pass_2.eml, finding 23).
+func TestRepairStopsOnCraftedTrailers(t *testing.T) {
+	smallRepairBudget(t)
+	path := copyArchive(t, mkArchive(t, mutTree(t), false, "t"))
+	r, err := Open(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, body := r.Trailer(), r.hdr.BodyOffset()
+	r.Close()
+	b := readAll(t, path)
+	for range 1000 {
+		tr := format.Trailer{VersionMajor: real.VersionMajor, VersionMinor: real.VersionMinor,
+			Generation: 7, IndexOffset: uint64(body), IndexLength: uint64(int64(len(b)) - body)}
+		enc, err := tr.MarshalBinary()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = append(b, enc...)
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = RepairArchiveWith(path, OpenOptions{}, RepairOptions{DiscardDamaged: true})
+	if !errors.Is(err, format.ErrCorruptIndex) || !strings.Contains(err.Error(), "most likely crafted") {
+		t.Errorf("RepairArchive = %v, want a stop on the budget", err)
+	}
+	if !slices.Equal(readAll(t, path), b) {
+		t.Error("the repair changed the file")
 	}
 }

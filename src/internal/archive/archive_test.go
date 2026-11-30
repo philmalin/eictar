@@ -1635,33 +1635,35 @@ func TestPrivateDirectoryIsNeverWorldTraversable(t *testing.T) {
 
 // TestExtractionWorkersAreBoundedByMemory: each worker decodes into a buffer
 // the size of its member's chunk, so a large chunk size must reduce the number
-// of workers rather than multiply the allocation by it.
+// of workers rather than multiply the allocation by it. A worker holds the
+// chunk as read, the chunk as decoded, and what its decoder holds. For xz
+// that is a dictionary of the chunk size, which the estimate did not count
+// (doc/Security_Audit_Pass_2.eml, finding 24).
 func TestExtractionWorkersAreBoundedByMemory(t *testing.T) {
-	members := []format.Member{
-		{ChunkSize: 64 << 20}, {ChunkSize: 4 << 20},
-	}
-
+	r := &Reader{index: &format.Index{Codecs: []format.CodecSpec{{Name: "zstd"}, {Name: "xz"}}}}
+	zstd := func(chunk uint32) format.Member { return format.Member{Codec: 0, ChunkSize: chunk} }
+	xz := func(chunk uint32) format.Member { return format.Member{Codec: 1, ChunkSize: chunk} }
+	perZstd := int64(2*64<<20 + codec.DecodeMemory("zstd", 64<<20))
 	for _, tc := range []struct {
 		name    string
+		members []format.Member
 		workers int
 		limit   int64
 		want    int
 	}{
-		{"tight budget allows one", 64, 64 << 20, 1},
-		{"room for four", 64, 8 * 64 << 20, 4},
-		{"never below one", 64, 1, 1},
-		{"small chunks unaffected", 8, 1 << 30, 8},
+		{"tight budget allows one", []format.Member{zstd(64 << 20), zstd(4 << 20)}, 64, 64 << 20, 1},
+		{"room for four", []format.Member{zstd(64 << 20), zstd(4 << 20)}, 64, 4 * perZstd, 4},
+		{"xz holds a third chunk", []format.Member{xz(64 << 20), zstd(4 << 20)}, 64, 4 * perZstd, 2},
+		{"a codec that the index does not have", []format.Member{{Codec: 7, ChunkSize: 64 << 20}}, 64, 4 * perZstd, 4},
+		{"never below one", []format.Member{zstd(64 << 20)}, 64, 1, 1},
+		{"small chunks unaffected", []format.Member{zstd(64 << 10)}, 8, 1 << 30, 8},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ms := members
-			if tc.name == "small chunks unaffected" {
-				ms = []format.Member{{ChunkSize: 64 << 10}}
+			ptrs := make([]*format.Member, len(tc.members))
+			for i := range tc.members {
+				ptrs[i] = &tc.members[i]
 			}
-			ptrs := make([]*format.Member, len(ms))
-			for i := range ms {
-				ptrs[i] = &ms[i]
-			}
-			if got := boundByMemory(tc.workers, largestChunk(ptrs, func(m *format.Member) *format.Member { return m }), tc.limit); got != tc.want {
+			if got := boundByMemory(tc.workers, r.workerMemory(ptrs, func(m *format.Member) *format.Member { return m }), tc.limit); got != tc.want {
 				t.Errorf("boundByMemory(%d, limit=%d) = %d, want %d",
 					tc.workers, tc.limit, got, tc.want)
 			}
@@ -1685,8 +1687,8 @@ func TestExtractionWorkersAreBoundedByMemory(t *testing.T) {
 		}
 		return nil
 	}
-	if got := largestChunk([]*format.Member{sharer}, ownerOf); got != 64<<20 {
-		t.Errorf("largestChunk of a member that shares content = %d, want its owner's %d", got, 64<<20)
+	if got := r.workerMemory([]*format.Member{sharer}, ownerOf); got != perZstd {
+		t.Errorf("workerMemory of a member that shares content = %d, want that of its owner, %d", got, perZstd)
 	}
 }
 
@@ -2316,5 +2318,140 @@ func TestBlobOutsideTheBody(t *testing.T) {
 				t.Errorf("Open = %v, want %v with %q", err, format.ErrCorruptIndex, tc.want)
 			}
 		})
+	}
+}
+
+// TestASealedChunkIsOpenedInPlace: a worker holds the chunk as read and the
+// chunk as decoded, and workerMemory counts those two. A sealed chunk was
+// opened into a third buffer. A chunk that compression did not shrink is
+// stored, so its decode needs no buffer of its own, and the read buffer is
+// then all that a member of one chunk allocates
+// (doc/Security_Audit_Pass_2.eml, finding 24).
+func TestASealedChunkIsOpenedInPlace(t *testing.T) {
+	const chunk = 4 << 20
+	tree := testutil.NewTree(t)
+	noise := make([]byte, chunk)
+	if _, err := rand.New(rand.NewSource(1)).Read(noise); err != nil {
+		t.Fatal(err)
+	}
+	tree.File("noise", 0o644, noise)
+	path := filepath.Join(t.TempDir(), "x.ect")
+	if _, err := CreateArchive(CreateConfig{Archive: path, Paths: []string{"noise"}, BaseDir: tree.Root,
+		Options:    Options{Codec: "zstd", ChunkSize: chunk},
+		Encryption: &EncryptionConfig{Passphrase: []byte("pw"), Params: testKDF}}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := OpenWith(path, OpenOptions{Passphrase: passphrase("pw")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	m := r.Members()[0]
+	if len(m.Chunks) != 1 || m.Chunks[0] <= chunk {
+		t.Fatalf("chunks %v: want one stored chunk", m.Chunks)
+	}
+	runtime.GC()
+	var a, b runtime.MemStats
+	runtime.ReadMemStats(&a)
+	if err := r.WriteMember(&m, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&b)
+	if got := b.TotalAlloc - a.TotalAlloc; got > chunk*3/2 {
+		t.Errorf("the decode of one sealed chunk of %d bytes allocated %d bytes, want one buffer", chunk, got)
+	}
+}
+
+// checkSoftLimit runs a decode with --memory-limit and without, and checks
+// the soft memory limits that it sets: with it, one of at least the limit
+// while the workers run, and then the one before. Without it, none.
+func checkSoftLimit(t *testing.T, name string, run func(limit int64) error) {
+	t.Helper()
+	var calls []int64
+	saved := setMemoryLimit
+	defer func() { setMemoryLimit = saved }()
+	setMemoryLimit = func(n int64) int64 {
+		calls = append(calls, n)
+		return 12345
+	}
+	const limit = 64 << 20
+	if err := run(limit); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	if len(calls) != 2 || calls[0] < limit || calls[1] != 12345 {
+		t.Errorf("%s: soft limits %v, want one of at least %d, then the one before", name, calls, limit)
+	}
+	calls = nil
+	if err := run(0); err != nil || len(calls) != 0 {
+		t.Errorf("%s with no limit: soft limits %v, %v; want none", name, calls, err)
+	}
+}
+
+// TestDecodesSetASoftMemoryLimit: with --memory-limit, extraction and
+// --verify set the soft memory limit of the Go runtime while their workers
+// run, and set it back after. With no soft limit, the heap grew to twice what
+// the workers held before a collection (doc/Security_Audit_Pass_2.eml,
+// finding 24). With no --memory-limit, or with GOMEMLIMIT set, the limit does
+// not change. TestDiffExtractSetsASoftMemoryLimit is the test for
+// --diff-extract.
+func TestDecodesSetASoftMemoryLimit(t *testing.T) {
+	path := mkArchive(t, mutTree(t), false, "t")
+	extract := func(limit int64) error {
+		_, err := Extract(ExtractConfig{Archive: path, Destination: t.TempDir(), MemoryLimit: limit})
+		return err
+	}
+	verify := func(limit int64) error {
+		_, err := VerifyArchive(VerifyConfig{Archive: path, MemoryLimit: limit})
+		return err
+	}
+	checkSoftLimit(t, "extract", extract)
+	checkSoftLimit(t, "verify", verify)
+
+	t.Setenv("GOMEMLIMIT", "1GiB")
+	saved := setMemoryLimit
+	defer func() { setMemoryLimit = saved }()
+	setMemoryLimit = func(n int64) int64 {
+		t.Errorf("with GOMEMLIMIT: a soft limit of %d", n)
+		return 0
+	}
+	if err := verify(64 << 20); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAWorkerUsesItsBuffersAgain: a worker decodes each member into the
+// buffers of its decoderSet. A new pair for each member left the old pair to
+// the collector, and the heap held twice what workerMemory counts
+// (doc/Security_Audit_Pass_2.eml, finding 24).
+func TestAWorkerUsesItsBuffersAgain(t *testing.T) {
+	const chunk = 1 << 20
+	tree := testutil.NewTree(t)
+	tree.Text("a", 0o644, strings.Repeat("alpha beta ", chunk/11))
+	tree.Text("b", 0o644, strings.Repeat("gamma delta ", chunk/12))
+	path := filepath.Join(t.TempDir(), "x.ect")
+	if _, err := CreateArchive(CreateConfig{Archive: path, Paths: []string{"a", "b"}, BaseDir: tree.Root,
+		Options: Options{Codec: "zstd", ChunkSize: chunk}}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Open(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	ms := r.Members()
+	set := r.newDecoderSet()
+	defer set.close()
+	if err := r.writeMember(&ms[0], io.Discard, set, nil); err != nil {
+		t.Fatal(err)
+	}
+	runtime.GC()
+	var a, b runtime.MemStats
+	runtime.ReadMemStats(&a)
+	if err := r.writeMember(&ms[1], io.Discard, set, nil); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&b)
+	if got := b.TotalAlloc - a.TotalAlloc; got > chunk/2 {
+		t.Errorf("the second member allocated %d bytes, want the buffers of the first", got)
 	}
 }

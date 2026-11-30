@@ -2336,6 +2336,24 @@ old blob with no check of it. The main reader also accepted id 0, which
 format.md does not permit. <code>TestIndexValidateRejects</code> and
 <code>TestTheHighestMemberID</code> cover it. <code>tools/ectread</code>
 has both checks too.</li>
+<li><code>--repair</code> stops with exit 3, and changes nothing, when
+the trailers that it finds name more than 4 times the file size plus 1
+GiB of index in total (design.eml §9.5, finding 23). A file with a
+trailer every 96 bytes, each one with a correct CRC and an index from
+the body start to itself, made the repair take time that grew with the
+square of the file size. <code>TestRepairStopsOnCraftedTrailers</code>
+covers it.</li>
+<li>Extraction, <code>--verify</code>, <code>--diff-extract</code> and
+<code>--encrypt-archive</code> keep closer to
+<code>--memory-limit</code> (design.eml §8.3, finding 24). The estimate
+for each worker now counts the memory of the decoder, which is a
+dictionary of the chunk size for xz. A sealed chunk is opened in place,
+and a worker uses its buffers again for each member. With
+<code>--memory-limit</code>, the program sets the soft memory limit of
+the Go runtime while the workers run, unless <code>GOMEMLIMIT</code> is
+set. On an encrypted archive with chunks of 256 MiB,
+<code>--verify --memory-limit 512M</code> used 1.34 GB with xz and 782
+MB with zstd, and now uses 823 MB and 291 MB.</li>
 </ul>
 </body>
 </html>

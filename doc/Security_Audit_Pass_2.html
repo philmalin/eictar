@@ -803,7 +803,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 22, 25, 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
 </td>
 </tr>
 </tbody>
@@ -1006,7 +1006,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1018,7 +1018,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -1780,6 +1780,19 @@ doubling of the size made it 3 to 4 times slower.</div>
 <div class="par"><b>Fix.</b> Give the scan a budget of bytes to hash, for example 4 times the
 file size plus 1 GiB, and stop with exit 3 when it is used. Do the cheap
 checks first: the index must end at the trailer.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. The candidates of one repair share a budget
+of <tt class="code">4 × file size + 1 GiB</tt> bytes of index, in <tt class="code">RepairArchiveWith</tt>
+(<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go</tt>). <tt class="code">Reader.load</tt> takes the
+length of each index from the budget before it reads the index. When the
+budget is used, the repair stops with exit 3 and changes nothing. The
+indexes of the real generations do not overlap, so together they are
+smaller than the file, and a real repair does not reach the budget.
+<tt class="code">TestRepairStopsOnCraftedTrailers</tt> covers it, and
+<tt class="code">TestRepairSkipsTheTrailersOfNestedArchives</tt> and
+<tt class="code">TestRepairAcrossWindows</tt> now run with a budget of 4 times the file size
+alone. The cheap check that the index ends at the trailer is not a filter
+for candidates: format.md lets an index end before its trailer, and the
+budget alone stops the attack.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-24"> Finding 24. Large chunks exceed --memory-limit (low)</h2>
 <div class="par"><b>Where:</b> <tt class="code">boundByMemory</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go</tt>,
@@ -1800,6 +1813,37 @@ the archive decides how far the real use goes past the limit.</div>
 <div class="par"><b>Fix.</b> Give each codec a <tt class="code">DecodeMemory(chunk)</tt>, as <tt class="code">EncodeMemory</tt> does
 for the writer, and count it. Keep the xz dictionary in the decoder. Call
 <tt class="code">debug.SetMemoryLimit</tt> when <tt class="code">--memory-limit</tt> is given.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4, with four changes:</div>
+<ul>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> <tt class="code">codec.DecodeMemory</tt> gives what a decoder holds while it decodes:
+  the chunk size and 1 MiB for xz, and 2 MiB for the other codecs, from
+  measurements. <tt class="code">Reader.workerMemory</tt>, in
+  <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go</tt>, counts two buffers and the
+  decoder memory for the largest chunk of each codec.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> A sealed chunk is opened in place, in the buffer that it was read
+  into. Before, it was opened into a third buffer.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> A worker of extraction, <tt class="code">--verify</tt>, <tt class="code">--diff-extract</tt> and
+  <tt class="code">--encrypt-archive</tt> uses its two buffers again for each member. Before,
+  each member made a new pair, and the old pair waited for the collector.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;"> With <tt class="code">--memory-limit</tt>, and with no <tt class="code">GOMEMLIMIT</tt>, <tt class="code">limitHeap</tt>
+  sets the soft memory limit of the runtime while the workers run: the
+  memory in use at the start, plus the budget, or plus what the workers
+  need when one worker needs more.</div>
+  </li>
+</ul>
+<div class="par">The xz dictionary is not kept in the decoder: the library cannot use a
+reader again after the end of its stream. It is counted instead.
+<tt class="code">--verify --memory-limit 512M</tt> on an encrypted archive of six files, with
+chunks of 256 MiB, used 1.34 GB with xz and 782 MB with zstd. It now uses
+823 MB and 291 MB. One xz worker holds the plain chunk and the dictionary,
+so with chunks of 256 MiB the use cannot go below about 770 MiB. The man
+page now says this. <tt class="code">TestDecodeMemory</tt>, <tt class="code">TestExtractionWorkersAreBoundedByMemory</tt>,
+<tt class="code">TestASealedChunkIsOpenedInPlace</tt>, <tt class="code">TestAWorkerUsesItsBuffersAgain</tt>,
+<tt class="code">TestDecodesSetASoftMemoryLimit</tt> and <tt class="code">TestDiffExtractSetsASoftMemoryLimit</tt>
+cover it.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-25"> Finding 25. --info writes codec names and parameters with no escape (low)</h2>
 <div class="par"><b>Where:</b> <tt class="code">writeInfo</tt> in <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;mutate.&#8203;go</tt>. Tested.

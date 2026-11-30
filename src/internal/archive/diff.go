@@ -358,6 +358,9 @@ type differ struct {
 
 	jobs chan contentJob
 	wg   sync.WaitGroup
+	// restoreHeap sets back the soft memory limit that the workers of
+	// --diff-extract set (limitHeap).
+	restoreHeap func()
 
 	// mu guards what the workers share with the walk.
 	mu       sync.Mutex
@@ -434,17 +437,25 @@ func (d *differ) workers() int {
 	if d.scratch == nil {
 		return workers
 	}
+	return boundByMemory(workers, d.workerMemory(), d.cfg.MemoryLimit)
+}
+
+// workerMemory is what one worker of --diff-extract holds at most.
+func (d *differ) workerMemory() int64 {
 	var files []*format.Member
 	for _, m := range d.want {
 		if c := contentOf(m, d.byID); c.Type.HasPayload() {
 			files = append(files, c)
 		}
 	}
-	return boundByMemory(workers, largestChunk(files, d.r.Owner), d.cfg.MemoryLimit)
+	return d.r.workerMemory(files, d.r.Owner)
 }
 
 func (d *differ) startWorkers() {
 	workers := d.workers()
+	if d.scratch != nil {
+		d.restoreHeap = limitHeap(d.cfg.MemoryLimit, workers, d.workerMemory())
+	}
 	d.jobs = make(chan contentJob, workers)
 	newHash := func() hash.Hash { return newDigest(d.r.keys) }
 	for range workers {
@@ -488,6 +499,9 @@ func (d *differ) startWorkers() {
 func (d *differ) stopWorkers() {
 	close(d.jobs)
 	d.wg.Wait()
+	if d.restoreHeap != nil {
+		d.restoreHeap()
+	}
 }
 
 // walk visits each root of the archived tree on disk. A root that is not on

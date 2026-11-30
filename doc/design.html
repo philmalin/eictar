@@ -3621,10 +3621,30 @@ is not in v1. For this reason it is not in <a href = "#general-options">§10.4</
   </div>
   </li>
 </ol>
-<div class="par">Each worker decodes into a buffer of its member's chunk size. The chunk size
-comes from the index, so the reader limits the number of workers against the
-memory budget: <tt class="code">workers × 2 × chunk_size</tt> must fit. Without <tt class="code">--memory-limit</tt>,
-the budget is 25% of RAM, or 512 MiB when RAM is not known.</div>
+<div class="par">Each worker holds two buffers of its member's chunk size: the chunk as read,
+and the chunk as decoded. A sealed chunk is opened in place, in the first
+buffer. A worker uses its two buffers again for each member. The decoder
+also holds memory while it runs. For xz, this is a dictionary of the chunk
+size. The xz library cannot use a reader again, so the decoder makes a new
+dictionary for each chunk. The other codecs hold 2 MiB or less.</div>
+<div class="par">The chunk size comes from the index, so the reader limits the number of
+workers against the memory budget. For the largest chunk of each codec,
+<tt class="code">workers × (2 × chunk_size + decoder memory)</tt> must fit. Without
+<tt class="code">--memory-limit</tt>, the budget is 25% of RAM, or 512 MiB when RAM is not
+known. One worker is always allowed. Thus an archive with large chunks can
+still take the use above the budget: with xz and chunks of 256 MiB, one
+worker holds about 770 MiB.</div>
+<div class="par"><b>The soft memory limit.</b> The Go runtime lets the heap grow to twice its
+live size before it collects. With <tt class="code">--memory-limit</tt>, the workers of
+extraction, <tt class="code">--verify</tt>, <tt class="code">--diff-extract</tt> and <tt class="code">--encrypt-archive</tt> set
+the soft memory limit of the runtime while they run. The limit is the
+memory in use at the start, which holds the index, plus the budget, or plus
+what the workers need when one worker needs more. A soft limit of the budget
+alone would make the collector run all the time when the index alone is
+near the budget. When <tt class="code">GOMEMLIMIT</tt> is set, it has priority. Before these
+rules, <tt class="code">--verify --memory-limit 512M</tt> used up to 1.35 GB on an archive with
+chunks of 256 MiB (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 24). Now it uses
+823 MB with xz, and 291 MB with zstd.</div>
 <div class="par"><b>Decoders are used again.</b> A new zstd decoder costs more than the decode
 of a small file. With a dictionary it costs much more, because each new
 decoder parses the dictionary. Thus the reader keeps the decoders that no
@@ -4146,6 +4166,18 @@ archive, the digest check needs the passphrase.</div>
 <div class="par"><tt class="code">--repair</tt> asks for the passphrase one time, and derives the keys one time.
 An archive of archives, stored with no compression, contains a real trailer
 inside each member. One Argon2id run for each candidate is too slow.</div>
+<div class="par"><b>The scan has a budget.</b> Each candidate reads and hashes the index that
+its trailer names. A crafted file can hold a trailer every 96 bytes, each
+with a correct CRC and an index from the body start to the trailer. Then
+each candidate hashes almost the whole file, and the work grows with the
+square of the file size: about <i>n</i><sup>2</sup>/192 bytes for a file of <i>n</i>
+bytes. Thus the candidates of one repair can read at most
+<tt class="code">4 × file size + 1 GiB</tt> of index in total. The indexes of the real
+generations do not overlap, so together they are smaller than the file. So
+are the indexes of the archives stored in its members. When the budget is
+used, <tt class="code">--repair</tt> stops with exit 3 and changes nothing
+(<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 23).
+<tt class="code">TestRepairStopsOnCraftedTrailers</tt> covers this rule.</div>
 <div class="par">Then <tt class="code">--repair</tt> truncates the file after the first valid trailer from the
 end. That restores the last complete generation exactly, and it reports how
 many bytes it removed. On an archive that opens correctly, <tt class="code">--repair</tt> changes

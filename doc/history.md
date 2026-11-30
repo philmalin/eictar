@@ -781,3 +781,19 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   blob with no check of it. The main reader also accepted id 0, which
   format.md does not permit. `TestIndexValidateRejects` and
   `TestTheHighestMemberID` cover it. `tools/ectread` has both checks too.
+- `--repair` stops with exit 3, and changes nothing, when the trailers that
+  it finds name more than 4 times the file size plus 1 GiB of index in
+  total (design.eml §9.5, finding 23). A file with a trailer every 96 bytes,
+  each one with a correct CRC and an index from the body start to itself,
+  made the repair take time that grew with the square of the file size.
+  `TestRepairStopsOnCraftedTrailers` covers it.
+- Extraction, `--verify`, `--diff-extract` and `--encrypt-archive` keep
+  closer to `--memory-limit` (design.eml §8.3, finding 24). The estimate
+  for each worker now counts the memory of the decoder, which is a
+  dictionary of the chunk size for xz. A sealed chunk is opened in place,
+  and a worker uses its buffers again for each member. With
+  `--memory-limit`, the program sets the soft memory limit of the Go
+  runtime while the workers run, unless `GOMEMLIMIT` is set. On an
+  encrypted archive with chunks of 256 MiB, `--verify --memory-limit 512M`
+  used 1.34 GB with xz and 782 MB with zstd, and now uses 823 MB and
+  291 MB.

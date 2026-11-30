@@ -526,5 +526,6 @@ a new `key` (§7.1). The blobs do not change.
 | member `id` | 2^63 − 1. An append gives a new member the highest `id` plus one, and below this bound the sum does not wrap. |
 | codec entries in one index, parameters of one entry | 65536, 64 |
 | memory of the decoded index (eictar) | 8 × the decompressed index, or 1 MiB, whichever is more |
+| index that one repair reads, over all its candidate trailers (eictar) | 4 × the file size + 1 GiB |
 | dictionaries in one index, dictionary size | 1024, 1048576 bytes |
 | xattr name, value, count | 255 bytes, 65536 bytes, 1024 |

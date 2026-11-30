@@ -780,7 +780,9 @@ func decodeInParallelWith(r *Reader, work []*format.Member, workers int, memoryL
 		return
 	}
 	// The members of work hold their own blobs, so each is its own owner.
-	workers = boundByMemory(workers, largestChunk(work, func(*format.Member) *format.Member { return nil }), memoryLimit)
+	per := r.workerMemory(work, func(*format.Member) *format.Member { return nil })
+	workers = boundByMemory(workers, per, memoryLimit)
+	defer limitHeap(memoryLimit, workers, per)()
 
 	// starts[b] is the first member of batch b; the last entry is len(work).
 	starts := []int{0}
@@ -1135,6 +1137,22 @@ var ErrDamagedGeneration = errors.New("the newest generation looks complete, and
 // small, so that a trailer falls across the boundary of two steps.
 var repairWindow int64 = 1 << 20
 
+// errIndexBudget stops a repair whose candidates named more index bytes
+// than its budget.
+var errIndexBudget = errors.New("the budget of index bytes is used")
+
+// repairBudget is how many bytes of index a repair of a file of size bytes
+// can read and hash, over all its candidates. The indexes of the real
+// generations lie in the file and do not overlap, so together they are less
+// than the file. So are the indexes of the archives stored in its members,
+// on each level of nesting. A crafted file can hold a trailer every 96 bytes, each one
+// naming an index from the body start to itself, and with no budget a
+// repair hashes about size*size/192 bytes (doc/Security_Audit_Pass_2.eml,
+// finding 23). A test makes the base small.
+var repairBudgetBase int64 = 1 << 30
+
+func repairBudget(size int64) int64 { return 4*size + repairBudgetBase }
+
 // trailerMagic starts every trailer.
 var trailerMagic = format.TrailerMagic[:]
 
@@ -1233,9 +1251,15 @@ func RepairArchiveWith(path string, open OpenOptions, opt RepairOptions) (res Re
 	// compression holds the trailers of its members, which a later version
 	// can have made. Another error, a read that failed say, stops the repair:
 	// the generation can be whole on a disk that works.
+	budget := repairBudget(size)
 	candidate := func(p int64) (*Reader, error) {
 		c := &Reader{f: f, path: path, size: p + format.TrailerSize}
-		if err := c.load(OpenOptions{keys: base.keys}); err != nil {
+		if err := c.load(OpenOptions{keys: base.keys, indexBudget: &budget}); err != nil {
+			if errors.Is(err, errIndexBudget) {
+				return nil, fmt.Errorf("%s: %w: the trailers in the file name more than %d bytes of index in total, "+
+					"more than the archives that eictar writes can have. The file is most likely crafted, and the repair stops",
+					path, format.ErrCorruptIndex, repairBudget(size))
+			}
 			if IsDamage(err) || errors.Is(err, format.ErrUnsupportedVersion) {
 				return nil, nil
 			}

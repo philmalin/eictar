@@ -234,6 +234,11 @@ to remove the generation.
 .B \-n
 shows the generation that a repair restores and the bytes that it removes,
 and changes nothing.
+.IP
+The repair reads the index of each trailer that it finds. If the trailers
+of the file name more index bytes in total than 4 times the file size plus
+1 GiB, the file is most likely made to slow the repair. The repair then
+stops with exit 3 and changes nothing.
 .TP
 .B \-\-info
 Show the header, the encryption settings, the generation, the member counts,
@@ -687,6 +692,13 @@ rounded down, and at least 1.
 .BI \-\-memory\-limit " size"
 The memory for data in flight. The default comes from the size of the
 machine.
+The number of workers that decode is limited by this size and the chunk
+size in the archive. With this option, the program also sets the soft
+memory limit of the Go runtime while those workers run, unless
+.B GOMEMLIMIT
+is set. One worker always runs, so an archive with large chunks can use
+more: about 3 times the chunk size with xz, and 2 times with the other
+codecs.
 .TP
 .BI \-\-spill\-threshold " size"
 Above this size, a member waits on disk, not in memory. The default is
