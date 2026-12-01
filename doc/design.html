@@ -3223,6 +3223,20 @@ path, and a refusal is an error, not a skip.</div>
 canonical. A path that is not canonical stays as it is, and the check
 refuses it. Thus a strip cannot change <tt class="code">../../etc/x</tt> into <tt class="code">etc/x</tt>, which
 passes.</div>
+<div class="par"><b>On Windows, some names are other paths.</b> Windows reads <tt class="code">\</tt> as a
+separator, and <tt class="code">:</tt> as the start of a drive or a data stream. It removes a
+dot or a space at the end of a name, and it reads names such as <tt class="code">NUL</tt> and
+<tt class="code">aux.c</tt> as devices. Thus the member <tt class="code">x\..</tt> is the destination, and
+<tt class="code">f.</tt> is <tt class="code">f</tt>. On Unix, each of these names is an ordinary name. On
+Windows, the check (<tt class="code">fsutil.WindowsNameProblem</tt>) refuses such a path with
+exit 3, and <tt class="code">--strip-components</tt> does not strip it
+(<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 33).</div>
+<div class="par">Windows also does not tell upper from lower case. Thus <tt class="code">F</tt> and <tt class="code">f</tt> are
+one file there, and the later member is extracted, as in a collision after
+<tt class="code">--strip-components</tt> (<a href = "#strip-components-strip-components">§10.14</a>).
+One alias stays: an NTFS volume can give each long name a short name, such
+as <tt class="code">PROGRA~1</tt>. A member with such a name can write over a file that an
+earlier member of the archive wrote, but only inside the destination.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="symbolic-links">7.6&#x00A0;&#x00A0; Symbolic links</h2>
 <div class="par">Three rules apply to links:</div>
@@ -6110,7 +6124,7 @@ value never causes this error.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 1 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> the operation completed, but one or more members failed under <tt class="code">--keep-going</tt>. Also, <tt class="code">--diff</tt> or <tt class="code">--diff-extract</tt> found a difference between the archive and the disk (<a href = "#compare-disk-diff">§9.8</a>, <a href = "#compare-extraction-diff-extract">§9.10</a>). Also, <tt class="code">--strip-components</tt> gave two members the same path, and one was left out (<a href = "#strip-components-strip-components">§10.14</a>). </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> the operation completed, but one or more members failed under <tt class="code">--keep-going</tt>. Also, <tt class="code">--diff</tt> or <tt class="code">--diff-extract</tt> found a difference between the archive and the disk (<a href = "#compare-disk-diff">§9.8</a>, <a href = "#compare-extraction-diff-extract">§9.10</a>). Also, two members had the same path, and one was left out: after <tt class="code">--strip-components</tt>, or on Windows, where upper and lower case are the same (<a href = "#strip-components-strip-components">§10.14</a>). </div>
 </td>
 </tr>
 <tr>
@@ -6477,6 +6491,12 @@ question, except for a passphrase, so that a script never waits. A dry run
 gives the same warnings, so <tt class="code">-n</tt> shows the collisions before a real run.
 Two directories with one path are not a collision. The contents of both go
 into the one directory, which gets the metadata of the later member.</div>
+<div class="par">On Windows, the same rule applies with no strip, to two paths that differ
+only in case (<a href = "#how-paths-are-checked">§7.5</a>). The warning then says
+<tt class="code">has the same path on Windows, where upper and lower case are the same</tt>.
+With no strip, two members with exactly one path are both written, on all
+systems. Only a crafted index has them, and the checks of
+<a href = "#symbolic-links">§7.6</a> apply to each write.</div>
 <div class="par"><b>Hard links follow their targets.</b> A hard link names its target by its
 member id, not by its path. Thus a link goes to the target at the target's
 path after the strip. When the target is not extracted, because the strip
@@ -7823,7 +7843,10 @@ Unix in these ways, and the program does as follows:</div>
     <b>Names.</b> Windows file names are UTF-16. A name that is not valid UTF-8
     cannot be created, and the tests of such names skip. A name cannot hold a
     control character. Windows refuses such a name from an archive made on
-    Unix, so that member does not extract there.
+    Unix, so that member does not extract there. Windows reads some names
+    as other paths, such as <tt class="code">x\..</tt> and <tt class="code">f.</tt>, and does not tell upper
+    from lower case. Extraction refuses such a name, and gives a collision
+    for two paths that differ only in case (<a href = "#how-paths-are-checked">§7.5</a>).
   </div>
   </li>
 </ul>

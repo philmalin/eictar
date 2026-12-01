@@ -111,7 +111,8 @@ type DiffResult struct {
 	// archive. Only --diff-extract decodes.
 	Damaged int
 	// Collided counts the members left out because a later member has the
-	// same path after --strip-components.
+	// same path: after --strip-components, or on Windows without case
+	// (dropCollisions).
 	Collided int
 }
 
@@ -174,6 +175,8 @@ func DiffArchive(cfg DiffConfig) (DiffResult, error) {
 			c.Path, _ = stripPath(m.Path, cfg.StripComponents)
 			byID[id] = &c
 		}
+	} else {
+		selected, res.Collided = dropCollisions(selected, nil, false, cfg.Reporter, "not compared")
 	}
 
 	// The writer never stores the root of the tree, ".". Another writer can:

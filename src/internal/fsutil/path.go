@@ -101,3 +101,61 @@ func IsStoredPath(s string) bool {
 	}
 	return true
 }
+
+// WindowsNameProblem says why Windows reads the stored path s as another
+// path than the one it names, or returns "". Windows reads \ as a separator,
+// and : as the start of a data stream. It removes a dot or a space at the
+// end of a name, and it reads some names as a device, with any extension.
+// Thus x\.. names the directory that holds x, and f. names f
+// (doc/Security_Audit_Pass_2.eml, finding 33). s is in the stored form
+// (IsStoredPath). The extractor applies this check on Windows only: on
+// other systems, each of these names is an ordinary name.
+func WindowsNameProblem(s string) string {
+	if s == RootPath {
+		return ""
+	}
+	for _, part := range strings.Split(s, "/") {
+		switch {
+		case strings.ContainsRune(part, '\\'):
+			return fmt.Sprintf("Windows reads the \\ in %q as a separator", part)
+		case strings.ContainsRune(part, ':'):
+			return fmt.Sprintf("Windows reads the : in %q as a drive or a data stream", part)
+		case strings.HasSuffix(part, ".") || strings.HasSuffix(part, " "):
+			return fmt.Sprintf("Windows removes the dot or space at the end of %q", part)
+		case isWindowsDevice(part):
+			return fmt.Sprintf("Windows reads %q as a device", part)
+		}
+	}
+	return ""
+}
+
+// isWindowsDevice reports whether Windows reads the name part as a device.
+// The part before the first dot, with no spaces at its end, is compared
+// without case. The list has the names that Microsoft documents, with
+// COM0 to COM9, LPT0 to LPT9, CONIN$ and CONOUT$. Windows 11 allows some
+// of these names with an extension, but earlier versions do not.
+func isWindowsDevice(part string) bool {
+	base, _, _ := strings.Cut(part, ".")
+	base = strings.ToUpper(strings.TrimRight(base, " "))
+	switch base {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return true
+	}
+	if rest, ok := strings.CutPrefix(base, "COM"); ok {
+		return isDeviceNumber(rest)
+	}
+	if rest, ok := strings.CutPrefix(base, "LPT"); ok {
+		return isDeviceNumber(rest)
+	}
+	return false
+}
+
+// isDeviceNumber reports whether s is the number of a COM or LPT device: a
+// digit, or the superscript 1, 2 or 3.
+func isDeviceNumber(s string) bool {
+	switch s {
+	case "¹", "²", "³":
+		return true
+	}
+	return len(s) == 1 && s[0] >= '0' && s[0] <= '9'
+}

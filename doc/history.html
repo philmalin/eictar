@@ -2354,6 +2354,18 @@ the Go runtime while the workers run, unless <code>GOMEMLIMIT</code> is
 set. On an encrypted archive with chunks of 256 MiB,
 <code>--verify --memory-limit 512M</code> used 1.34 GB with xz and 782
 MB with zstd, and now uses 823 MB and 291 MB.</li>
+<li>On Windows, extraction, the dry run and <code>--diff</code> refuse a
+member path that Windows reads as another path, with exit 3 (design.eml
+§7.5, finding 33). This is a path with <code>\</code> or <code>:</code>,
+a name that ends in a dot or a space, or a device name such as
+<code>NUL</code> or <code>aux.c</code>. Before, the directory
+<code>x\..</code> was the destination, and <code>f</code> and
+<code>f.</code> were one file. On Windows, two members whose paths
+differ only in case are a collision. The later member is extracted, and
+the earlier one is left out with a warning and exit 1, as after
+<code>--strip-components</code>.
+<code>TestWindowsRefusesNamesThatItReadsAsOtherPaths</code> and
+<code>TestWindowsCaseIsACollision</code> cover it.</li>
 </ul>
 </body>
 </html>

@@ -557,7 +557,10 @@ gets the same checks as any other path.
 .IP
 When two members get the same path, the later member in path order is
 extracted, and the program gives a warning that names both. The run then
-ends with exit 1. Two directories with the same path are not a collision:
+ends with exit 1. On Windows, paths that differ only in case are the
+same path (see
+.BR PLATFORMS ).
+Two directories with the same path are not a collision:
 the contents of both go into one directory. A hard link to a member that is
 not extracted gets a copy of its content.
 .IP
@@ -1008,9 +1011,10 @@ Also, for
 .B \-\-diff
 and
 .BR \-\-diff\-extract ,
-the archive and the disk are different. Also, with
+the archive and the disk are different. Also, two members had the same
+path, and one was left out: after
 .BR \-\-strip\-components ,
-two members had the same path, and one was left out.
+or on Windows, where upper and lower case are the same.
 .TP
 .B 2
 A usage error: a bad option, a bad configuration, a pattern or an
@@ -1207,7 +1211,8 @@ OpenBSD has no extended attributes.
 .PP
 Windows has the times, hardlinks and symbolic links. It records no owner, no
 mode and no extended attributes. Extraction skips named pipes and device
-nodes with a notice. A file with holes is stored dense. Link targets are
+nodes with a notice.
+A file with holes is stored dense. Link targets are
 stored with
 .B /
 and created with
@@ -1216,6 +1221,19 @@ The configuration file is found under
 .B %USERPROFILE%
 in place of
 .BR $HOME .
+.PP
+Windows reads some member paths as other paths. On Windows, extraction
+refuses a member path with
+.B \e
+or
+.BR : ,
+a name that ends in a dot or a space, and a device name such as
+.B NUL
+or
+.BR aux.c ,
+with exit 3. Paths that differ only in case name one file there. The later
+member in path order is extracted, and the program gives a warning that
+names both, with exit 1.
 .PP
 Extended attribute names are stored as the source platform gives them:
 .B user.comment

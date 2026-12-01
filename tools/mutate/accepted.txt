@@ -815,6 +815,11 @@ src/internal/archive/syncdir_other.go: syncDir: if false: err != nil → false #
 	Too costly. It needs a file system on which the fsync of a directory
 	that opened fails. The crash model of step 3 (crash_test.go) shows what
 	a sync that is not done costs.
+src/internal/archive/strip.go: stripMembers: operator: < → <=
+	Equivalent. With "<=", the sort can change the order of two members
+	with one path after the strip. dropCollisions sorts them again by
+	their stored paths, and keeps one member for each path, so the result
+	is the same.
 
 # --- fsutil ---
 

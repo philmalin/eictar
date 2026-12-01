@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
+| Status | findings 13 to 26, 29 to 33, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
 }
 
 {contents l=2}
@@ -64,7 +64,7 @@ names one finding in both documents.
 | 30 | Low | The temporary file of create is wider than the old archive for a short time | Tested | Fixed after v1.1.4 |
 | 31 | Low | A failed write of the output of {C:-t}, {C:--info}, {C:--verify} or {C:-n} gives exit 0 | Tested | Fixed after v1.1.4 |
 | 32 | Low | The check of a passphrase file does not look at its write bits or its owner on Unix | Tested | Fixed after v1.1.4 |
-| 33 | Low | Windows: a member {C:x\\..} names the destination, and other names are aliases | Code | Open |
+| 33 | Low | Windows: a member {C:x\\..} names the destination, and other names are aliases | Code | Fixed after v1.1.4 |
 | 34 | Information | {C:chown} after the xattrs removes file capabilities | Code | Open |
 | 35 | Information | The creation time in the header is not authenticated | Tested | Documented after v1.1.4 |
 | 36 | Information | A rollback needs no old copy: a truncation is enough | Tested | Documented after v1.1.4 |
@@ -909,6 +909,25 @@ in a dot or a space, or a reserved name. Compare paths without case for
 collisions. The fix of finding 13 closes the case of the destination on all
 systems.
 
+{b:Status.} Fixed after v1.1.4. On Windows, {C:checkPath} in
+{C bc=/._:src/internal/archive/extract.go} refuses a member path with
+{C:\\} or {C::}, a name that ends in a dot or a space, or a device name,
+with exit 3. The rule is {C:fsutil.WindowsNameProblem}, in
+{C bc=/._:src/internal/fsutil/path.go}. The device names are those that
+Microsoft documents, with any extension. Extraction,
+the dry run and {C:--diff} apply the check, and {C:--strip-components} does
+not strip such a path. On Windows, {C:dropCollisions} in
+{C bc=/._:src/internal/archive/strip.go} compares the paths in upper case.
+Of two members whose paths differ only in case, the later one is
+extracted, and the earlier one is left out with a warning and exit 1, as
+after {C:--strip-components}. {C:TestWindowsNameProblem},
+{C:TestWindowsRefusesNamesThatItReadsAsOtherPaths},
+{C:TestWindowsNamesAreNotStripped} and {C:TestWindowsCaseIsACollision} cover
+it. The checks are
+lexical, so these tests run on each system. A short name of NTFS, such as
+{C:PROGRA~1}, is still an alias of a long name. It is documented in design
+{ref t=design.html#how-paths-are-checked:§7.5}.
+
 {section 2 nc bid=finding-34: Finding 34. chown after the xattrs removes file capabilities (information)}
 
 {b:Where:} {C:writeFile} in {C bc=/._:src/internal/archive/extract.go}: the
@@ -1165,7 +1184,7 @@ same. The code does not change.
 {stable col=3 header sb b== i=3% w=94%:
 | # | Status in v1.1.4 | Notes |
 | 1 | Holds | See finding 34 for the order of {C:chown} and the xattrs. |
-| 2 | Holds again after the fix of finding 13 | On Windows, a member {C:x\\..} (finding 33) named the destination. The check that no directory below the destination is the destination itself now refuses it (Code). |
+| 2 | Holds again after the fix of finding 13 | On Windows, a member {C:x\\..} (finding 33) named the destination. The check that no directory below the destination is the destination itself now refuses it (Code). Since the fix of finding 33, the check of the path refuses it first (Tested). |
 | 3 | Holds | With {C:-h}, finding 39 makes the open wait, but no wrong file is read. |
 | 4 | Holds again after the fix of findings 15 to 17 | Findings 15 and 16 went round the rule, and finding 17 was the same pattern for a file. Finding 41 on Windows is open. |
 | 5 | Holds | |

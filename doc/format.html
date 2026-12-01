@@ -2288,6 +2288,15 @@ refuses to write through a symbolic link that an earlier member made. It
 does not apply a member <code>.</code> to its destination. The archive
 does not own that directory, and the member changes its mode, its owner
 and its times.</p>
+<p>On Unix, a name can hold <code>\</code> and <code>:</code>, and can
+end in a dot or a space. Windows reads these names, and some others, as
+other paths: <code>\</code> is a separator there, <code>:</code> starts
+a drive or a data stream, a dot or a space at the end of a name is
+removed, and names such as <code>NUL</code> and <code>aux.c</code> are
+devices. Thus on Windows, <code>x\..</code> names the destination, and
+<code>f.</code> names <code>f</code>. An extractor on Windows refuses
+such a path. Windows also does not tell upper from lower case, so there
+<code>F</code> and <code>f</code> name one file.</p>
 <h3 id="hardlinks">9.2 Hardlinks</h3>
 <p>A <code>hardlink</code> member has no content. It names a
 <code>reg</code> member, whose content it shares. That member can be a

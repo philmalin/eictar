@@ -742,10 +742,11 @@ func (e *partialError) Error() string {
 	return fmt.Sprintf("%d member(s) failed; the archive is otherwise complete", e.failed)
 }
 
-// collisionError ends a run in which --strip-components gave members the
-// same path. The warnings named each one (doc/design.eml 10.14).
+// collisionError ends a run in which members had the same path: after
+// --strip-components, or on Windows without case. The warnings named each
+// one (doc/design.eml 10.14).
 type collisionError struct{ collided int }
 
 func (e *collisionError) Error() string {
-	return fmt.Sprintf("%d member(s) left out: a later member has the same path after --strip-components", e.collided)
+	return fmt.Sprintf("%d member(s) left out: a later member has the same path", e.collided)
 }

@@ -36,7 +36,8 @@ type Stats struct {
 	Unchanged int // found up to date by -u
 	Replaced  int // live members that this run tombstoned
 	// Collided counts the members left out because a later member has the
-	// same path after --strip-components (doc/design.eml 10.14).
+	// same path: after --strip-components (doc/design.eml 10.14), or on
+	// Windows without case (dropCollisions).
 	Collided int
 }
 

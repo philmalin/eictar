@@ -803,7 +803,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 26, 29 to 32, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 26, 29 to 33, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
 </td>
 </tr>
 </tbody>
@@ -1126,7 +1126,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -2098,6 +2098,24 @@ owner, mode or xattrs, so the effect is small.</div>
 in a dot or a space, or a reserved name. Compare paths without case for
 collisions. The fix of finding 13 closes the case of the destination on all
 systems.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. On Windows, <tt class="code">checkPath</tt> in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go</tt> refuses a member path with
+<tt class="code">\</tt> or <tt class="code">:</tt>, a name that ends in a dot or a space, or a device name,
+with exit 3. The rule is <tt class="code">fsutil.WindowsNameProblem</tt>, in
+<tt class="code">src/&#8203;internal/&#8203;fsutil/&#8203;path.&#8203;go</tt>. The device names are those that
+Microsoft documents, with any extension. Extraction,
+the dry run and <tt class="code">--diff</tt> apply the check, and <tt class="code">--strip-components</tt> does
+not strip such a path. On Windows, <tt class="code">dropCollisions</tt> in
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;strip.&#8203;go</tt> compares the paths in upper case.
+Of two members whose paths differ only in case, the later one is
+extracted, and the earlier one is left out with a warning and exit 1, as
+after <tt class="code">--strip-components</tt>. <tt class="code">TestWindowsNameProblem</tt>,
+<tt class="code">TestWindowsRefusesNamesThatItReadsAsOtherPaths</tt>,
+<tt class="code">TestWindowsNamesAreNotStripped</tt> and <tt class="code">TestWindowsCaseIsACollision</tt> cover
+it. The checks are
+lexical, so these tests run on each system. A short name of NTFS, such as
+<tt class="code">PROGRA~1</tt>, is still an alias of a long name. It is documented in design
+<a href = "design.html#how-paths-are-checked">§7.5</a>.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-34"> Finding 34. chown after the xattrs removes file capabilities (information)</h2>
 <div class="par"><b>Where:</b> <tt class="code">writeFile</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go</tt>: the
@@ -2341,7 +2359,7 @@ same. The code does not change.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Holds again after the fix of finding 13 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> On Windows, a member <tt class="code">x\..</tt> (finding 33) named the destination. The check that no directory below the destination is the destination itself now refuses it (Code). </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> On Windows, a member <tt class="code">x\..</tt> (finding 33) named the destination. The check that no directory below the destination is the destination itself now refuses it (Code). Since the fix of finding 33, the check of the path refuses it first (Tested). </div>
 </td>
 </tr>
 <tr>

@@ -1473,6 +1473,22 @@ canonical. A path that is not canonical stays as it is, and the check
 refuses it. Thus a strip cannot change {C:../../etc/x} into {C:etc/x}, which
 passes.
 
+{b:On Windows, some names are other paths.} Windows reads {C:\\} as a
+separator, and {C::} as the start of a drive or a data stream. It removes a
+dot or a space at the end of a name, and it reads names such as {C:NUL} and
+{C:aux.c} as devices. Thus the member {C:x\\..} is the destination, and
+{C:f.} is {C:f}. On Unix, each of these names is an ordinary name. On
+Windows, the check ({C:fsutil.WindowsNameProblem}) refuses such a path with
+exit 3, and {C:--strip-components} does not strip it
+({C:Security_Audit_Pass_2.eml}, finding 33).
+
+Windows also does not tell upper from lower case. Thus {C:F} and {C:f} are
+one file there, and the later member is extracted, as in a collision after
+{C:--strip-components} ({ref t=#strip-components-strip-components:§10.14}).
+One alias stays: an NTFS volume can give each long name a short name, such
+as {C:PROGRA~1}. A member with such a name can write over a file that an
+earlier member of the archive wrote, but only inside the destination.
+
 {section 2 bid=symbolic-links: Symbolic links}
 
 Three rules apply to links:
@@ -3497,7 +3513,7 @@ value never causes this error.
 {stable col=2 header sb b== i=3% w=94%:
 | Code | Meaning |
 | 0 | success |
-| 1 | the operation completed, but one or more members failed under {C:--keep-going}. Also, {C:--diff} or {C:--diff-extract} found a difference between the archive and the disk ({ref t=#compare-disk-diff:§9.8}, {ref t=#compare-extraction-diff-extract:§9.10}). Also, {C:--strip-components} gave two members the same path, and one was left out ({ref t=#strip-components-strip-components:§10.14}). |
+| 1 | the operation completed, but one or more members failed under {C:--keep-going}. Also, {C:--diff} or {C:--diff-extract} found a difference between the archive and the disk ({ref t=#compare-disk-diff:§9.8}, {ref t=#compare-extraction-diff-extract:§9.10}). Also, two members had the same path, and one was left out: after {C:--strip-components}, or on Windows, where upper and lower case are the same ({ref t=#strip-components-strip-components:§10.14}). |
 | 2 | usage error: an unknown option, no operation, two operations, no {C:-f}, a bad compression spec. Also a pattern that matches no member, for {C:-t}, {C:-x}, {C:--verify}, {C:--diff} and {C:--delete}, an {C:-R} that matches no path or member, a regular expression that does not compile, a path that is already in the archive under {C:--on-conflict=error}, and a scratch directory of {C:--diff-extract} in the compared tree. Nothing is changed or extracted. |
 | 3 | the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names ({C:Security_Audit_Pass_2.eml}, finding 43). Also a plaintext archive when {C:-e}, a passphrase source or {C:encrypt = true} says that it is encrypted ({ref t=#encryption:§10.3}), and an archive path through a link that the program does not follow ({ref t=#changes-checks:§9}). |
 | 4 | any other failure, usually an I/O error on the archive or the filesystem. Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 ({C:Security_Audit_Pass_2.eml}, finding 31). |
@@ -3823,6 +3839,13 @@ question, except for a passphrase, so that a script never waits. A dry run
 gives the same warnings, so {C:-n} shows the collisions before a real run.
 Two directories with one path are not a collision. The contents of both go
 into the one directory, which gets the metadata of the later member.
+
+On Windows, the same rule applies with no strip, to two paths that differ
+only in case ({ref t=#how-paths-are-checked:§7.5}). The warning then says
+{C:has the same path on Windows, where upper and lower case are the same}.
+With no strip, two members with exactly one path are both written, on all
+systems. Only a crafted index has them, and the checks of
+{ref t=#symbolic-links:§7.6} apply to each write.
 
 {b:Hard links follow their targets.} A hard link names its target by its
 member id, not by its path. Thus a link goes to the target at the target's
@@ -4939,7 +4962,10 @@ Unix in these ways, and the program does as follows:
     {b:Names.} Windows file names are UTF-16. A name that is not valid UTF-8
     cannot be created, and the tests of such names skip. A name cannot hold a
     control character. Windows refuses such a name from an archive made on
-    Unix, so that member does not extract there.
+    Unix, so that member does not extract there. Windows reads some names
+    as other paths, such as {C:x\\..} and {C:f.}, and does not tell upper
+    from lower case. Extraction refuses such a name, and gives a collision
+    for two paths that differ only in case ({ref t=#how-paths-are-checked:§7.5}).
   }
 }
 

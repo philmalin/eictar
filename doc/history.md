@@ -797,3 +797,13 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   encrypted archive with chunks of 256 MiB, `--verify --memory-limit 512M`
   used 1.34 GB with xz and 782 MB with zstd, and now uses 823 MB and
   291 MB.
+- On Windows, extraction, the dry run and `--diff` refuse a member path
+  that Windows reads as another path, with exit 3 (design.eml §7.5,
+  finding 33). This is a path with `\` or `:`, a name that ends in a dot
+  or a space, or a device name such as `NUL` or `aux.c`. Before, the
+  directory `x\..` was the destination, and `f` and `f.` were one file.
+  On Windows, two members whose paths differ only in case are a
+  collision. The later member is extracted, and the earlier one is left
+  out with a warning and exit 1, as after `--strip-components`.
+  `TestWindowsRefusesNamesThatItReadsAsOtherPaths` and
+  `TestWindowsCaseIsACollision` cover it.

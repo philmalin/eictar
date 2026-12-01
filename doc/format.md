@@ -456,6 +456,14 @@ write through a symbolic link that an earlier member made. It does not apply
 a member `.` to its destination. The archive does not own that directory,
 and the member changes its mode, its owner and its times.
 
+On Unix, a name can hold `\` and `:`, and can end in a dot or a space.
+Windows reads these names, and some others, as other paths: `\` is a
+separator there, `:` starts a drive or a data stream, a dot or a space at
+the end of a name is removed, and names such as `NUL` and `aux.c` are
+devices. Thus on Windows, `x\..` names the destination, and `f.` names `f`.
+An extractor on Windows refuses such a path. Windows also does not tell
+upper from lower case, so there `F` and `f` name one file.
+
 ### 9.2 Hardlinks
 
 A `hardlink` member has no content. It names a `reg` member, whose content

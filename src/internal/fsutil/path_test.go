@@ -152,3 +152,28 @@ func TestStorePathOfTwoSeparators(t *testing.T) {
 		t.Errorf(`StorePath("//") = %q, %v, %v; want %q, true, nil`, got, stripped, err, RootPath)
 	}
 }
+
+// TestWindowsNameProblem: Windows reads each of these stored paths as
+// another path: a separator, a drive or a stream, a name without its last
+// dot or space, or a device (doc/Security_Audit_Pass_2.eml, finding 33).
+// The check is lexical, so it runs on every system.
+func TestWindowsNameProblem(t *testing.T) {
+	for _, p := range []string{
+		`x\..`, `a\b`, `d/x\..`, `C:`, `f:stream`, `d/f::$DATA`,
+		`f.`, `f `, `d./f`, `d/f...`,
+		"NUL", "nul", "Nul.txt", "CON", "PRN", "AUX", "d/aux.c", "NUL .txt",
+		"COM0", "COM1", "com9.log", "LPT1", "LPT¹", "COM²", "CONIN$", "conout$",
+	} {
+		if WindowsNameProblem(p) == "" {
+			t.Errorf("WindowsNameProblem(%q) = \"\", want a reason", p)
+		}
+	}
+	for _, p := range []string{
+		RootPath, "a", "a/b.c", ".hidden", "d/.f", "f.txt", " f", "a b",
+		"NULL", "CONSOLE", "COM", "COM10", "LPT", "LPTA", "auxiliary.c", "nul_", "x.nul",
+	} {
+		if why := WindowsNameProblem(p); why != "" {
+			t.Errorf("WindowsNameProblem(%q) = %q, want \"\"", p, why)
+		}
+	}
+}

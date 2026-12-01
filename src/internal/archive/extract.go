@@ -161,7 +161,8 @@ func Extract(cfg ExtractConfig) (Stats, error) {
 // member of the archive by id. Tombstones are in the map: a live hardlink
 // can point to one (§9.2). The members have their paths after
 // --strip-components; the map keeps the stored paths. collided counts the
-// members that the strip left out because of a collision.
+// members left out because a later member is written to the same file
+// (dropCollisions).
 func (cfg ExtractConfig) selection(r *Reader) (members []format.Member, byID map[uint64]*format.Member, collided int, err error) {
 	members, err = selectMembers(r.Members(), cfg.Patterns, cfg.Regex)
 	if err != nil {
@@ -172,6 +173,8 @@ func (cfg ExtractConfig) selection(r *Reader) (members []format.Member, byID map
 	sort.SliceStable(members, func(i, j int) bool { return members[i].Path < members[j].Path })
 	if cfg.StripComponents > 0 {
 		members, collided = stripMembers(members, cfg.StripComponents, cfg.Reporter, "not extracted")
+	} else {
+		members, collided = dropCollisions(members, nil, false, cfg.Reporter, "not extracted")
 	}
 
 	everything := r.AllMembers()
@@ -384,10 +387,17 @@ func (x *extraction) extractNode(m *format.Member) (bool, error) {
 }
 
 // checkPath is the lexical check that runs before os.Root does its own, so
-// that a hostile path is reported as what it is.
+// that a hostile path is reported as what it is. On Windows, it also
+// refuses a path that Windows reads as another path, such as x\.., which is
+// the destination (doc/Security_Audit_Pass_2.eml, finding 33).
 func checkPath(m *format.Member) error {
 	if !fsutil.IsStoredPath(m.Path) {
 		return fmt.Errorf("%w: member %q is not in canonical stored form", fsutil.ErrUnsafePath, m.Path)
+	}
+	if windowsNames {
+		if why := fsutil.WindowsNameProblem(m.Path); why != "" {
+			return fmt.Errorf("%w: member %q: %s", fsutil.ErrUnsafePath, m.Path, why)
+		}
 	}
 	return nil
 }
