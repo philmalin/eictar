@@ -24,7 +24,7 @@ at the version in the table.
 | [`golang.org/x/crypto`](https://pkg.go.dev/golang.org/x/crypto@v0.59.0) | v0.59.0 | Argon2id, XChaCha20-Poly1305 and HKDF | BSD-3-Clause |
 | [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys@v0.50.0) | v0.50.0 | System calls: extended attributes, file locks, holes, device nodes | BSD-3-Clause |
 | [`golang.org/x/term`](https://pkg.go.dev/golang.org/x/term@v0.48.0) | v0.48.0 | Reading a passphrase from the terminal | BSD-3-Clause |
-| [`lukechampine.com/blake3`](https://pkg.go.dev/lukechampine.com/blake3@v1.4.1) | v1.4.1 | BLAKE3, the content and index digests | MIT |
+| [`lukechampine.com/blake3`](https://pkg.go.dev/lukechampine.com/blake3@v1.5.3) | v1.5.3 | BLAKE3, the content and index digests | MIT |
 | Go standard library and runtime | the Go release of the build (1.27) | everything else | BSD-3-Clause |
 
 ## License texts
@@ -394,7 +394,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### lukechampine.com/blake3 v1.4.1
+### lukechampine.com/blake3 v1.5.3
 
 ```text
 The MIT License (MIT)
