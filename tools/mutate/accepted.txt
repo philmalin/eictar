@@ -249,9 +249,6 @@ src/internal/archive/reader.go: Reader.load: if false: r.keys == nil → false
 
 # --- archive: the reader, other ---
 
-src/internal/archive/reader.go: Reader.load: operator: < → <=
-	Equivalent. A file of exactly a header and a trailer has no index, and
-	the checks of the trailer refuse it. Both errors are damage, with exit 3.
 src/internal/archive/reader.go: Reader.load: operator: > → >=
 	Too costly: an index of exactly 1 GiB, which the reader allocates.
 	TestIndexOverTheLimit gives one byte more.

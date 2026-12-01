@@ -87,6 +87,28 @@ func TestTrailerIsCheckedAgainstTheFile(t *testing.T) {
 	}
 }
 
+// TestTheSmallestFileHasItsTrailerRead: a file of exactly a header and a
+// trailer is large enough to read. The reader reads its trailer, and the
+// checks of the trailer refuse it. A file of one byte less is too small.
+func TestTheSmallestFileHasItsTrailerRead(t *testing.T) {
+	raw := readAll(t, mkArchive(t, mutTree(t), false, "t"))
+	smallest := slices.Concat(raw[:format.HeaderSize], raw[len(raw)-format.TrailerSize:])
+	path := filepath.Join(t.TempDir(), "smallest.ectar")
+	if err := os.WriteFile(path, smallest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Open(path, nil)
+	if err == nil || errors.Is(err, format.ErrTruncated) || !errors.Is(err, format.ErrCorruptIndex) {
+		t.Errorf("Open of a header and a trailer = %v, want %v from the checks of the trailer", err, format.ErrCorruptIndex)
+	}
+	if err := os.WriteFile(path, smallest[1:], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(path, nil); !errors.Is(err, format.ErrTruncated) {
+		t.Errorf("Open of one byte less = %v, want %v", err, format.ErrTruncated)
+	}
+}
+
 // TestIndexOverTheLimit: a sparse file can claim an index of more than
 // MaxIndexSize. The reader refuses it before it allocates the memory.
 func TestIndexOverTheLimit(t *testing.T) {
