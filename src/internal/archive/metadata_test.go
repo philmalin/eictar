@@ -586,3 +586,52 @@ func TestOwnershipRestoredAsRoot(t *testing.T) {
 }
 
 var _ = io.Discard
+
+// TestFileCapabilityOutlivesTheOwner: Linux removes security.capability
+// when the owner of a file changes, also to the same owner. Extraction set
+// the xattrs and then the owner, so -p --preserve-owner as root restored
+// the capability and then lost it, with no error
+// (doc/Security_Audit_Pass_2.eml, finding 34). Root in a user namespace
+// (unshare -r) runs it too.
+func TestFileCapabilityOutlivesTheOwner(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("file capabilities are a Linux feature")
+	}
+	if !meta.IsRoot() {
+		t.Skip("setting security.capability needs root")
+	}
+	// A capability of version 2 (VFS_CAP_REVISION_2), effective, that
+	// permits CAP_NET_RAW (13), as ping can have.
+	capability := []byte{1, 0, 0, 2, 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	probe, err := os.Create(filepath.Join(t.TempDir(), "probe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = meta.SetXattr(probe, "security.capability", capability)
+	probe.Close()
+	if err != nil {
+		t.Skipf("this filesystem does not take a file capability: %v", err)
+	}
+
+	owner := format.OwnerID(0)
+	archivePath, err := craftArchive(t, "none", []byte("content"), func(m *format.Member) {
+		m.Mode = 0o755
+		m.Xattrs = map[string][]byte{"security.capability": capability}
+		m.UID, m.GID = owner, owner
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	if _, err := Extract(ExtractConfig{Archive: archivePath, Destination: dest,
+		Restore: RestoreOptions{Permissions: true, Owner: true}}); err != nil {
+		t.Fatalf("Extract: %v", err)
+	}
+	got, err := meta.ReadXattrs(filepath.Join(dest, "member.bin"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got["security.capability"], capability) {
+		t.Errorf("security.capability = %x, want %x", got["security.capability"], capability)
+	}
+}

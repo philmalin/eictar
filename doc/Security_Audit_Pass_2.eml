@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 26, 29 to 33, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
+| Status | findings 13 to 26, 29 to 34, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
 }
 
 {contents l=2}
@@ -65,7 +65,7 @@ names one finding in both documents.
 | 31 | Low | A failed write of the output of {C:-t}, {C:--info}, {C:--verify} or {C:-n} gives exit 0 | Tested | Fixed after v1.1.4 |
 | 32 | Low | The check of a passphrase file does not look at its write bits or its owner on Unix | Tested | Fixed after v1.1.4 |
 | 33 | Low | Windows: a member {C:x\\..} names the destination, and other names are aliases | Code | Fixed after v1.1.4 |
-| 34 | Information | {C:chown} after the xattrs removes file capabilities | Code | Open |
+| 34 | Information | {C:chown} after the xattrs removes file capabilities | Code | Fixed after v1.1.4 |
 | 35 | Information | The creation time in the header is not authenticated | Tested | Documented after v1.1.4 |
 | 36 | Information | A rollback needs no old copy: a truncation is enough | Tested | Documented after v1.1.4 |
 | 37 | Information | After an append, update or delete, the data key is not set to zero | Code | Fixed after v1.1.4 |
@@ -946,6 +946,15 @@ The failure is safe: a capability is lost, never added.
 {b:Fix.} The owner first, then the xattrs, then the mode. Test it in the CI
 job that runs as root.
 
+{b:Status.} Fixed after v1.1.4. {C:extractFile} and {C:finishDir}, in
+{C bc=/._:src/internal/archive/extract.go}, set the owner, then the xattrs,
+then the mode. {C:TestFileCapabilityOutlivesTheOwner} extracts a file with
+a capability, with {C:-p --preserve-owner}, and finds the capability. It
+failed before the fix, as root in a user namespace ({C:unshare -r}). The CI
+job as root runs it. The chown is to the owner that the file already has,
+because Linux removes the capability also then. Design
+{ref t=design.html#metadata-extraction:§7.7} gives the order.
+
 {section 2 nc bid=finding-35: Finding 35. The creation time in the header is not authenticated (information)}
 
 {b:Where:} {C bc=/._:src/internal/format/header.go}; the keyed index digest
@@ -1183,7 +1192,7 @@ same. The code does not change.
 
 {stable col=3 header sb b== i=3% w=94%:
 | # | Status in v1.1.4 | Notes |
-| 1 | Holds | See finding 34 for the order of {C:chown} and the xattrs. |
+| 1 | Holds | Since the fix of finding 34, {C:chown} comes before the xattrs, so a capability that {C:-p} restores stays. |
 | 2 | Holds again after the fix of finding 13 | On Windows, a member {C:x\\..} (finding 33) named the destination. The check that no directory below the destination is the destination itself now refuses it (Code). Since the fix of finding 33, the check of the path refuses it first (Tested). |
 | 3 | Holds | With {C:-h}, finding 39 makes the open wait, but no wrong file is read. |
 | 4 | Holds again after the fix of findings 15 to 17 | Findings 15 and 16 went round the rule, and finding 17 was the same pattern for a file. Finding 41 on Windows is open. |

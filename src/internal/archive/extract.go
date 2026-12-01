@@ -720,9 +720,12 @@ func (w *fileWorker) writeFile(dir destDir, m *format.Member, base, target strin
 		}
 	}
 
+	// The owner comes first. Linux removes security.capability when the
+	// owner changes, and chmod after it restores setuid and setgid, which a
+	// chown clears too (doc/Security_Audit_Pass_2.eml, finding 34).
 	steps := []func() error{
-		func() error { return x.applyXattrs(m, f.file(), target) },
 		func() error { return x.applyOwner(m, func(uid, gid int) error { return f.Chown(uid, gid) }) },
+		func() error { return x.applyXattrs(m, f.file(), target) },
 		func() error { return f.Chmod(x.mode(m)) },
 	}
 	for _, step := range steps {
@@ -799,15 +802,16 @@ func (x *extraction) finishDirs(dirs []*format.Member) error {
 	return nil
 }
 
-// finishDir applies one directory's xattrs, owner, mode and times.
+// finishDir applies one directory's owner, xattrs, mode and times, in the
+// order of a file (extractFile).
 func (x *extraction) finishDir(m *format.Member) error {
 	d, err := x.root.Open(m.Path)
 	if err != nil {
 		return fmt.Errorf("opening %s: %w", m.Path, err)
 	}
-	err = x.applyXattrs(m, d.file(), m.Path)
+	err = x.applyOwner(m, func(uid, gid int) error { return d.Chown(uid, gid) })
 	if err == nil {
-		err = x.applyOwner(m, func(uid, gid int) error { return d.Chown(uid, gid) })
+		err = x.applyXattrs(m, d.file(), m.Path)
 	}
 	if err == nil {
 		err = d.Chmod(x.mode(m))

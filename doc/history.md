@@ -807,3 +807,9 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   out with a warning and exit 1, as after `--strip-components`.
   `TestWindowsRefusesNamesThatItReadsAsOtherPaths` and
   `TestWindowsCaseIsACollision` cover it.
+- Extraction sets the owner, then the xattrs, then the mode
+  (design.eml §7.7, finding 34). Linux removes `security.capability` when
+  the owner of a file changes, so `-p --preserve-owner` as root restored a file
+  capability, such as the one of `ping`, and then lost it with no error.
+  `--diff-extract` as root reported a difference for each such file.
+  `TestFileCapabilityOutlivesTheOwner` covers it.

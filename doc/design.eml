@@ -1572,9 +1572,13 @@ destination itself. The writer never stores one. The reader skips one
 with a notice. Without this rule, a crafted archive can make a destination
 of 0755 into 0777.
 
-{b:The owner goes on before the mode.} {C:chown} clears the setuid bit, so a
-mode set first loses it. On a regular file, the owner, the xattrs and the mode
-go on the temporary file before the rename ({ref t=#writing-member:§7.4}). Thus the file never
+{b:The owner goes on first, then the xattrs, then the mode.} {C:chown} clears
+the setuid bit, so a mode set first loses it. On Linux, {C:chown} also
+removes {C:security.capability}, also when the owner does not change, so a
+capability set first is lost ({C:Security_Audit_Pass_2.eml}, finding 34).
+The CI job as root runs {C:TestFileCapabilityOutlivesTheOwner}, which also
+runs as root in a user namespace ({C:unshare -r}). On a regular file, the owner, the xattrs and the
+mode go on the temporary file before the rename ({ref t=#writing-member:§7.4}). Thus the file never
 exists under its real name with the wrong metadata.
 
 {b:The owner is found by name first.} An archive records the owner by number

@@ -2366,6 +2366,13 @@ the earlier one is left out with a warning and exit 1, as after
 <code>--strip-components</code>.
 <code>TestWindowsRefusesNamesThatItReadsAsOtherPaths</code> and
 <code>TestWindowsCaseIsACollision</code> cover it.</li>
+<li>Extraction sets the owner, then the xattrs, then the mode
+(design.eml §7.7, finding 34). Linux removes
+<code>security.capability</code> when the owner of a file changes, so
+<code>-p --preserve-owner</code> as root restored a file capability,
+such as the one of <code>ping</code>, and then lost it with no error.
+<code>--diff-extract</code> as root reported a difference for each such
+file. <code>TestFileCapabilityOutlivesTheOwner</code> covers it.</li>
 </ul>
 </body>
 </html>
