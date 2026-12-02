@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/philmalin/eictar/src/internal/interrupt"
 	"github.com/philmalin/eictar/src/internal/meta"
 )
 
@@ -172,25 +173,29 @@ func replaceRule(fileUID, dirUID, euid uint32, dirMode fs.FileMode, dirOK bool) 
 // The new archive gets its final mode only at the end (Writer.setFinalMode):
 // a user who opens the file while it is readable can read it after any
 // later change of the mode (doc/Security_Audit_Pass_2.eml, finding 30).
-func createTemp(target string) (archiveFile, os.FileInfo, string, error) {
+//
+// If a signal ends the program, the file is removed (package interrupt).
+// untrack stops that, when the file is renamed or removed in the normal way.
+func createTemp(target string) (f archiveFile, self os.FileInfo, tmpPath string, untrack func(), err error) {
 	dir, base := filepath.Split(target)
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return nil, nil, "", fmt.Errorf("generating a temporary name: %w", err)
+		return nil, nil, "", nil, fmt.Errorf("generating a temporary name: %w", err)
 	}
-	tmpPath := filepath.Join(dir, fmt.Sprintf(".%s.create-%x", base, b))
+	tmpPath = filepath.Join(dir, fmt.Sprintf(".%s.create-%x", base, b))
 
-	f, err := fsys.CreateNew(tmpPath, 0o600)
-	if err != nil {
-		return nil, nil, "", fmt.Errorf("creating %s: %w", target, err)
+	if f, err = fsys.CreateNew(tmpPath, 0o600); err != nil {
+		return nil, nil, "", nil, fmt.Errorf("creating %s: %w", target, err)
 	}
-	self, err := f.Stat()
-	if err != nil {
+	file, path := f, tmpPath
+	untrack = interrupt.Add(func() { file.Close(); fsys.Remove(path) })
+	if self, err = f.Stat(); err != nil {
+		untrack()
 		f.Close()
 		fsys.Remove(tmpPath)
-		return nil, nil, "", fmt.Errorf("stat %s: %w", target, err)
+		return nil, nil, "", nil, fmt.Errorf("stat %s: %w", target, err)
 	}
-	return f, self, tmpPath, nil
+	return f, self, tmpPath, untrack, nil
 }
 
 // final is the mode of the new archive, for the umask of the process: perm

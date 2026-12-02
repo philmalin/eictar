@@ -803,7 +803,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 26, 29 to 34, 37 to 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 26, 29 to 34, 37 to 40 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
 </td>
 </tr>
 </tbody>
@@ -1210,7 +1210,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -2266,6 +2266,20 @@ echo of the terminal, and turns it on again in a deferred call. Ctrl-C ends
 the process before that call, so the terminal stays with no echo.</div>
 <div class="par"><b>Fix.</b> Catch <tt class="code">SIGINT</tt>, <tt class="code">SIGTERM</tt> and <tt class="code">SIGHUP</tt>: restore the terminal,
 remove the temporary file, and exit with 130 or 143.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. The new package <tt class="code">interrupt</tt> catches the
+three signals, unless the program started with one ignored, as under
+<tt class="code">nohup</tt>. A create, each rewrite and the prompt register a function that
+undoes their work: it removes the temporary file, or sets the terminal back.
+The handler runs these functions, and then ends the process with the same
+signal, so a shell shows 130, 143 or 129. A rename that commits a new
+archive cannot pass between them. An append, an update or a delete still
+ends as after a crash, and <tt class="code">--repair</tt> applies. Design
+<a href = "design.html#signals">§9.12</a> has the rule. The tests that failed before
+the fix are <tt class="code">TestSignalRemovesTheFileOfACreate</tt>,
+<tt class="code">TestSignalRemovesTheFileOfARewrite</tt> and
+<tt class="code">TestSignalAtThePromptRestoresTheEcho</tt>.
+<tt class="code">TestSignalEndsTheProgramAfterTheCleanup</tt> sends each signal to a child
+process.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-41"> Finding 41. Windows: -f follows junctions, and a rewrite drops the ACL (information)</h2>
 <div class="par"><b>Where:</b> <tt class="code">MayFollow</tt> in <tt class="code">src/&#8203;internal/&#8203;meta/&#8203;meta_&#8203;windows.&#8203;go</tt>, and

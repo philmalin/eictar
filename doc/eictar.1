@@ -1049,6 +1049,18 @@ listing to a full disk.
 .TP
 .B 70
 An option that this build does not support yet.
+.TP
+.B 129, 130, 143
+A signal ended the program:
+.BR SIGHUP ,
+.B SIGINT
+(Ctrl\-C) or
+.BR SIGTERM .
+The program first removed its temporary file and set the terminal back,
+so the old archive is as it was. An append, an update or a delete that a
+signal ends can need
+.BR \-\-repair ,
+as after a crash.
 .SH ENVIRONMENT
 .TP
 .B EICTAR_CONFIG

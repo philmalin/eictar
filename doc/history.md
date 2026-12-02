@@ -819,3 +819,13 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   name could act on a terminal, or show as another name. A program that
   decodes the JSON gets the same names. `TestJSONEscapesTerminalControls`
   covers it.
+- The program catches `SIGINT`, `SIGTERM` and `SIGHUP` (design.eml §9.12,
+  finding 40). On one, it removes the temporary file of a create or a
+  rewrite, and sets the terminal back after a passphrase prompt. Then it
+  ends with the same signal, so a shell shows 130, 143 or 129. Before,
+  Ctrl-C left `.NAME.create-*` beside the archive, with a part of the
+  archive in it, and a prompt left the echo off. A signal that the program
+  started with ignored, as under `nohup`, stays ignored.
+  `TestSignalEndsTheProgramAfterTheCleanup`,
+  `TestSignalRemovesTheFileOfACreate` and
+  `TestSignalAtThePromptRestoresTheEcho` cover it.

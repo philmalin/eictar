@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/philmalin/eictar/src/internal/interrupt"
 )
 
 // openPTY gives the two ends of a pseudo-terminal: the test writes what a
@@ -167,5 +169,44 @@ func TestPromptAfterAHangup(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the read of the line did not stop")
+	}
+}
+
+// TestSignalAtThePromptRestoresTheEcho: a signal during the prompt ends the
+// program before the deferred call that turns the echo on again. The
+// handler turns it on (package interrupt). Before, the terminal stayed with
+// no echo (doc/Security_Audit_Pass_2.eml, finding 40).
+func TestSignalAtThePromptRestoresTheEcho(t *testing.T) {
+	master, slave := openPTY(t)
+	fd := int(slave.Fd())
+	echo := func() bool {
+		tios, err := unix.IoctlGetTermios(fd, ioctlReadTermios)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tios.Lflag&unix.ECHO != 0
+	}
+	if !echo() {
+		t.Skip("the pseudo-terminal starts with no echo")
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := readPassword(fd)
+		done <- err
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for echo() {
+		if time.Now().After(deadline) {
+			t.Fatal("the prompt did not turn the echo off")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	interrupt.Cleanup()
+	if !echo() {
+		t.Error("after the signal, the echo is off")
+	}
+	master.WriteString("pw\n")
+	if err := <-done; err != nil {
+		t.Errorf("readPassword: %v", err)
 	}
 }

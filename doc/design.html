@@ -1077,6 +1077,11 @@ milestone in history.md that owns the feature.</div>
 <td class="contents-2"><a href="#encryption-existing-archive-encrypt"> Encryption of an existing archive (<tt class="code">--encrypt-archive</tt>)</a></td>
 </tr>
 <tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">9.12</div></td>
+<td class="contents-2"><a href="#signals"> Signals</a></td>
+</tr>
+<tr>
 <td class="contents-1" width="3%"><div style="display:inline;white-space:nowrap;">10</div></td>
 <td class="contents-1" colspan="2"><a href="#command-line-interface"> Command line interface</a></td>
 </tr>
@@ -5065,6 +5070,57 @@ after the run checks the new archive with the new keys.</div>
   </li>
 </ul>
 <div style="page-break-inside:avoid;">
+<h2 id="signals">9.12&#x00A0;&#x00A0; Signals</h2>
+<div class="par">Ctrl-C sends <tt class="code">SIGINT</tt>, <tt class="code">kill</tt> sends <tt class="code">SIGTERM</tt>, and a terminal that
+closes sends <tt class="code">SIGHUP</tt>. Without a handler, each of these ends the process at
+once, and no deferred call runs. A create then left its temporary file
+<tt class="code">.NAME.create-*</tt> beside the archive. The file holds a part of the new
+archive, in the clear unless <tt class="code">-e</tt>, and a later backup of the directory
+stores it too. A compact left <tt class="code">.NAME.rewrite-*</tt>. At a passphrase prompt,
+the echo of the terminal stayed off (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding
+40).</div>
+</div>
+<div class="par"><b>The program catches the three signals.</b> The package <tt class="code">interrupt</tt> keeps a
+list of functions that undo work in progress. Each piece of such work adds
+its function when it starts, and removes it when it ends in the normal way:</div>
+<ul>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> A create, and each operation that writes a new archive and renames it over the old one: compact, <tt class="code">--recompress</tt>, <tt class="code">--change-passphrase</tt> and <tt class="code">--encrypt-archive</tt>. The function closes the temporary file and removes it.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;"> A passphrase prompt. The function sets the terminal back as it was.</div>
+  </li>
+</ul>
+<div class="par">On a signal, the handler runs the functions, the last one first, and then
+ends the process with the same signal. Thus a shell shows the usual code:
+130 for <tt class="code">SIGINT</tt>, 143 for <tt class="code">SIGTERM</tt> and 129 for <tt class="code">SIGHUP</tt>
+(<a href = "#exit-codes">§10.7</a>). A shell script that runs eictar in a loop also
+stops at Ctrl-C, as it does for other programs.</div>
+<div class="par"><b>The old archive stays as it was.</b> The rename that commits a new archive is
+one call. The handler holds a lock while its functions run, and the code that
+removes a function after the rename waits for that lock. Thus the handler
+removes the temporary file before the rename, or finds no file after it. In
+both cases, one complete archive is at the path.</div>
+<div class="par"><b>A signal that is ignored stays ignored.</b> A program that <tt class="code">nohup</tt> starts
+has <tt class="code">SIGHUP</tt> ignored, and a job in the background of a script has
+<tt class="code">SIGINT</tt> ignored. The program does not catch these, so such a job keeps
+running, as before.</div>
+<div class="par"><b>What a signal still leaves.</b> An append, an update and a delete write in
+the archive itself, after the old trailer (<a href = "#write-sequence">§9.1</a>). A
+signal ends them as a crash does: the archive can then end with new data, and
+<tt class="code">--repair</tt> gives back the last complete generation (<a href = "#repair">§9.5</a>).
+The handler does not cut the file back, because the workers can still write
+to it until the process ends. An extraction leaves a <tt class="code">.eictar-part-*</tt> file
+by design (<a href = "#writing-member">§7.4</a>). <tt class="code">SIGKILL</tt> and a power loss
+cannot be caught.</div>
+<div class="par">Tests:</div>
+<ul>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> In <tt class="code">interrupt</tt>: <tt class="code">TestSignalEndsTheProgramAfterTheCleanup</tt> sends each signal to a child process, and checks that the function ran and that the signal ended the child. <tt class="code">TestIgnoredSignalStaysIgnored</tt> starts the child with <tt class="code">SIGHUP</tt> ignored.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> In <tt class="code">archive</tt>: <tt class="code">TestSignalRemovesTheFileOfACreate</tt> and <tt class="code">TestSignalRemovesTheFileOfARewrite</tt> run the functions in the middle of the work. <tt class="code">TestDoneWorkLeavesNoCleanup</tt> checks that no function stays after the work.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;"> In <tt class="code">cli</tt>: <tt class="code">TestSignalAtThePromptRestoresTheEcho</tt>, on a pseudo-terminal.</div>
+  </li>
+</ul>
+<div style="page-break-inside:avoid;">
 <h1 id="part-iii"> Part III — Interface</h1>
 <h1 id="command-line-interface">10&#x00A0;&#x00A0; Command line interface</h1>
 </div>
@@ -6155,6 +6211,12 @@ value never causes this error.</div>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> an option that is not built yet (<tt class="code">EX_SOFTWARE</tt>). The message names the milestone. No option of this build gives it. </div>
 </td>
 </tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 129, 130, 143 </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> a signal ended the program: <tt class="code">SIGHUP</tt>, <tt class="code">SIGINT</tt> (Ctrl-C) or <tt class="code">SIGTERM</tt>. The program first removed its temporary file and set the terminal back, and then ended with the signal (<a href = "#signals">§9.12</a>). A shell shows 128 and the number of the signal. </div>
+</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -6889,7 +6951,7 @@ bare <tt class="code">go</tt> command:</div>
 <div class="noLineNum">spec/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;TLA+&#x00A0;models&#x00A0;of&#x00A0;the&#x00A0;protocols,&#x00A0;for&#x00A0;make&#x00A0;tla&#x00A0;(testing.md&#x00A0;§5)</div>
 <div class="noLineNum">tools/gate/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;gate.sh:&#x00A0;the&#x00A0;release&#x00A0;gate,&#x00A0;for&#x00A0;make&#x00A0;gate&#x00A0;(testing.md&#x00A0;§5)</div>
 <div class="noLineNum">tools/docrefs/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;check&#x00A0;of&#x00A0;the&#x00A0;references&#x00A0;to&#x00A0;sections&#x00A0;of&#x00A0;the&#x00A0;documents&#x00A0;(testing.md&#x00A0;§3)</div>
-<div class="noLineNum">src/cmd/eictar/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;main.go:&#x00A0;calls&#x00A0;cli.Run&#x00A0;and&#x00A0;exits&#x00A0;with&#x00A0;its&#x00A0;code</div>
+<div class="noLineNum">src/cmd/eictar/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;main.go:&#x00A0;catches&#x00A0;the&#x00A0;signals&#x00A0;(§9.12),&#x00A0;calls&#x00A0;cli.Run&#x00A0;and&#x00A0;exits&#x00A0;with&#x00A0;its&#x00A0;code</div>
 <div class="noLineNum">src/internal/format/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;header,&#x00A0;trailer,&#x00A0;crypto&#x00A0;header,&#x00A0;CBOR&#x00A0;index&#x00A0;types,&#x00A0;limits</div>
 <div class="noLineNum">src/internal/archive/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;Reader,&#x00A0;Writer,&#x00A0;the&#x00A0;walk,&#x00A0;capture,&#x00A0;create,&#x00A0;list&#x00A0;and&#x00A0;extract.</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;mutate.go:&#x00A0;append,&#x00A0;update,&#x00A0;delete,&#x00A0;compact,&#x00A0;verify,&#x00A0;info,&#x00A0;repair.</div>
@@ -6901,6 +6963,7 @@ bare <tt class="code">go</tt> command:</div>
 <div class="noLineNum">src/internal/pipeline/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;Budget,&#x00A0;Spool,&#x00A0;Builder:&#x00A0;the&#x00A0;chunk&#x00A0;pool&#x00A0;and&#x00A0;its&#x00A0;memory&#x00A0;budget</div>
 <div class="noLineNum">src/internal/cli/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;option&#x00A0;parsing,&#x00A0;the&#x00A0;configuration&#x00A0;layer&#x00A0;(§11),&#x00A0;operation&#x00A0;dispatch,</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;passphrase&#x00A0;input,&#x00A0;output,&#x00A0;the&#x00A0;progress&#x00A0;meter</div>
+<div class="noLineNum">src/internal/interrupt/&#x00A0;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;clean-up&#x00A0;of&#x00A0;work&#x00A0;in&#x00A0;progress&#x00A0;when&#x00A0;a&#x00A0;signal&#x00A0;ends&#x00A0;the&#x00A0;program&#x00A0;(§9.12)</div>
 <div class="noLineNum">src/internal/fsutil/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;StorePath&#x00A0;and&#x00A0;IsStoredPath&#x00A0;(§7),&#x00A0;Match&#x00A0;for&#x00A0;patterns,&#x00A0;Regexps&#x00A0;for&#x00A0;-R</div>
 <div class="noLineNum">src/internal/meta/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;xattrs,&#x00A0;holes,&#x00A0;device&#x00A0;numbers,&#x00A0;names,&#x00A0;*at&#x00A0;calls&#x00A0;for&#x00A0;pipes,&#x00A0;devices,&#x00A0;link&#x00A0;times.</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;Linux,&#x00A0;macOS,&#x00A0;FreeBSD,&#x00A0;NetBSD,&#x00A0;OpenBSD&#x00A0;and&#x00A0;Windows,&#x00A0;one&#x00A0;file&#x00A0;each&#x00A0;for&#x00A0;what</div>

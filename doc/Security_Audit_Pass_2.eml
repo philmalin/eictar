@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 26, 29 to 34, 37 to 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
+| Status | findings 13 to 26, 29 to 34, 37 to 40 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
 }
 
 {contents l=2}
@@ -71,7 +71,7 @@ names one finding in both documents.
 | 37 | Information | After an append, update or delete, the data key is not set to zero | Code | Fixed after v1.1.4 |
 | 38 | Information | {C:--json} writes C1 control characters and text-direction characters as they are | Tested | Fixed after v1.1.4 |
 | 39 | Information | With {C:-h}, a link changed to a FIFO after the walk makes the open wait for ever | Tested | Fixed after v1.1.4 |
-| 40 | Information | No signal handling: a temporary file stays, and the prompt leaves echo off | Tested | Open |
+| 40 | Information | No signal handling: a temporary file stays, and the prompt leaves echo off | Tested | Fixed after v1.1.4 |
 | 41 | Information | Windows: {C:-f} follows junctions, and a rewrite drops the ACL of the archive | Code | Open |
 | 42 | Information | Shared content allows a ratio of about 70,000 to 1 at extraction, with no bound | Tested | Documented after v1.1.4 |
 | 43 | Information | An unknown codec name gives exit 4, not 3 | Code | Fixed after v1.1.4 |
@@ -1098,6 +1098,21 @@ the process before that call, so the terminal stays with no echo.
 
 {b:Fix.} Catch {C:SIGINT}, {C:SIGTERM} and {C:SIGHUP}: restore the terminal,
 remove the temporary file, and exit with 130 or 143.
+
+{b:Status.} Fixed after v1.1.4. The new package {C:interrupt} catches the
+three signals, unless the program started with one ignored, as under
+{C:nohup}. A create, each rewrite and the prompt register a function that
+undoes their work: it removes the temporary file, or sets the terminal back.
+The handler runs these functions, and then ends the process with the same
+signal, so a shell shows 130, 143 or 129. A rename that commits a new
+archive cannot pass between them. An append, an update or a delete still
+ends as after a crash, and {C:--repair} applies. Design
+{ref t=design.html#signals:§9.12} has the rule. The tests that failed before
+the fix are {C:TestSignalRemovesTheFileOfACreate},
+{C:TestSignalRemovesTheFileOfARewrite} and
+{C:TestSignalAtThePromptRestoresTheEcho}.
+{C:TestSignalEndsTheProgramAfterTheCleanup} sends each signal to a child
+process.
 
 {section 2 nc bid=finding-41: Finding 41. Windows: -f follows junctions, and a rewrite drops the ACL (information)}
 

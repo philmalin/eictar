@@ -88,6 +88,9 @@ type Writer struct {
 	// tmpPath is where a new archive is written until Close renames it to
 	// path. It is empty for an append, which writes in place.
 	tmpPath string
+	// untrack removes the function that removes tmpPath if a signal ends
+	// the program (package interrupt). It is nil for an append.
+	untrack func()
 	// guard is the file a create replaces, held open to keep its lock until
 	// the rename (doc/design.eml 9.6). It is nil when nothing was there.
 	guard archiveFile
@@ -160,7 +163,7 @@ func Create(path string, opt Options) (*Writer, error) {
 		enc.Close()
 		return nil, err
 	}
-	f, self, tmpPath, err := createTemp(target)
+	f, self, tmpPath, untrack, err := createTemp(target)
 	if err != nil {
 		enc.Close()
 		if guard != nil {
@@ -174,6 +177,7 @@ func Create(path string, opt Options) (*Writer, error) {
 		self:        self,
 		path:        target,
 		tmpPath:     tmpPath,
+		untrack:     untrack,
 		guard:       guard,
 		mode:        mode,
 		umask:       fs.FileMode(meta.Umask()),
@@ -487,7 +491,8 @@ func (w *Writer) Close() error {
 		return nil
 	}
 	w.closed = true
-	defer w.zeroKeys() // the last: the index and the trailer use the keys
+	defer w.zeroKeys()     // the last: the index and the trailer use the keys
+	defer w.stopTracking() // after the rename or the removal of tmpPath
 	defer w.enc.Close()
 	defer w.releaseGuard() // after the rename, which the deferred calls follow
 
@@ -657,7 +662,17 @@ func (w *Writer) abort() {
 		w.enc.Close()
 	}
 	w.discard()
+	w.stopTracking()
 	w.zeroKeys()
+}
+
+// stopTracking removes the function that removes tmpPath if a signal ends
+// the program: the rename or the removal is done.
+func (w *Writer) stopTracking() {
+	if w.untrack != nil {
+		w.untrack()
+		w.untrack = nil
+	}
 }
 
 // zeroKeys sets the keys to zero, when they are the writer's own.

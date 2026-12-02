@@ -2379,6 +2379,17 @@ character that changes the direction of the text as <code>\uHHHH</code>
 escaped, so a crafted name could act on a terminal, or show as another
 name. A program that decodes the JSON gets the same names.
 <code>TestJSONEscapesTerminalControls</code> covers it.</li>
+<li>The program catches <code>SIGINT</code>, <code>SIGTERM</code> and
+<code>SIGHUP</code> (design.eml §9.12, finding 40). On one, it removes
+the temporary file of a create or a rewrite, and sets the terminal back
+after a passphrase prompt. Then it ends with the same signal, so a shell
+shows 130, 143 or 129. Before, Ctrl-C left <code>.NAME.create-*</code>
+beside the archive, with a part of the archive in it, and a prompt left
+the echo off. A signal that the program started with ignored, as under
+<code>nohup</code>, stays ignored.
+<code>TestSignalEndsTheProgramAfterTheCleanup</code>,
+<code>TestSignalRemovesTheFileOfACreate</code> and
+<code>TestSignalAtThePromptRestoresTheEcho</code> cover it.</li>
 </ul>
 </body>
 </html>

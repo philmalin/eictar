@@ -16,6 +16,7 @@ import (
 	"github.com/philmalin/eictar/src/internal/crypt"
 	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/fsutil"
+	"github.com/philmalin/eictar/src/internal/interrupt"
 	"github.com/philmalin/eictar/src/internal/meta"
 	"github.com/philmalin/eictar/src/internal/pipeline"
 )
@@ -395,6 +396,9 @@ func CompactArchive(cfg CompactConfig) (CompactResult, error) {
 		return res, fmt.Errorf("creating the compacted archive: %w", err)
 	}
 	tmpPath := tmp.Name()
+	// If a signal ends the program, the new file is removed, as after an
+	// error (package interrupt).
+	defer interrupt.Add(func() { tmp.Close(); fsys.Remove(tmpPath) })()
 	committed := false
 	defer func() {
 		if !committed {

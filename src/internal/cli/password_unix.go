@@ -7,6 +7,8 @@ import (
 	"io"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/philmalin/eictar/src/internal/interrupt"
 )
 
 // The calls that read and set the termios of a terminal. A test replaces
@@ -34,6 +36,9 @@ func readPassword(fd int) ([]byte, error) {
 	if err := setTermios(fd, &s); err != nil {
 		return nil, err
 	}
+	// A signal ends the program before the deferred call: the handler
+	// restores the terminal too (package interrupt).
+	defer interrupt.Add(func() { setTermios(fd, old) })()
 	defer setTermios(fd, old)
 	return readPasswordLine(func(b []byte) (int, error) {
 		for {

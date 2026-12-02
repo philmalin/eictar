@@ -3119,6 +3119,60 @@ after the run checks the new archive with the new keys.
   }
 }
 
+{section 2 bid=signals: Signals}
+
+Ctrl-C sends {C:SIGINT}, {C:kill} sends {C:SIGTERM}, and a terminal that
+closes sends {C:SIGHUP}. Without a handler, each of these ends the process at
+once, and no deferred call runs. A create then left its temporary file
+{C:.NAME.create-*} beside the archive. The file holds a part of the new
+archive, in the clear unless {C:-e}, and a later backup of the directory
+stores it too. A compact left {C:.NAME.rewrite-*}. At a passphrase prompt,
+the echo of the terminal stayed off ({C:Security_Audit_Pass_2.eml}, finding
+40).
+
+{b:The program catches the three signals.} The package {C:interrupt} keeps a
+list of functions that undo work in progress. Each piece of such work adds
+its function when it starts, and removes it when it ends in the normal way:
+
+{list t=*:
+  {item: A create, and each operation that writes a new archive and renames it over the old one: compact, {C:--recompress}, {C:--change-passphrase} and {C:--encrypt-archive}. The function closes the temporary file and removes it.}
+  {item: A passphrase prompt. The function sets the terminal back as it was.}
+}
+
+On a signal, the handler runs the functions, the last one first, and then
+ends the process with the same signal. Thus a shell shows the usual code:
+130 for {C:SIGINT}, 143 for {C:SIGTERM} and 129 for {C:SIGHUP}
+({ref t=#exit-codes:§10.7}). A shell script that runs eictar in a loop also
+stops at Ctrl-C, as it does for other programs.
+
+{b:The old archive stays as it was.} The rename that commits a new archive is
+one call. The handler holds a lock while its functions run, and the code that
+removes a function after the rename waits for that lock. Thus the handler
+removes the temporary file before the rename, or finds no file after it. In
+both cases, one complete archive is at the path.
+
+{b:A signal that is ignored stays ignored.} A program that {C:nohup} starts
+has {C:SIGHUP} ignored, and a job in the background of a script has
+{C:SIGINT} ignored. The program does not catch these, so such a job keeps
+running, as before.
+
+{b:What a signal still leaves.} An append, an update and a delete write in
+the archive itself, after the old trailer ({ref t=#write-sequence:§9.1}). A
+signal ends them as a crash does: the archive can then end with new data, and
+{C:--repair} gives back the last complete generation ({ref t=#repair:§9.5}).
+The handler does not cut the file back, because the workers can still write
+to it until the process ends. An extraction leaves a {C:.eictar-part-*} file
+by design ({ref t=#writing-member:§7.4}). {C:SIGKILL} and a power loss
+cannot be caught.
+
+Tests:
+
+{list t=*:
+  {item: In {C:interrupt}: {C:TestSignalEndsTheProgramAfterTheCleanup} sends each signal to a child process, and checks that the function ran and that the signal ended the child. {C:TestIgnoredSignalStaysIgnored} starts the child with {C:SIGHUP} ignored.}
+  {item: In {C:archive}: {C:TestSignalRemovesTheFileOfACreate} and {C:TestSignalRemovesTheFileOfARewrite} run the functions in the middle of the work. {C:TestDoneWorkLeavesNoCleanup} checks that no function stays after the work.}
+  {item: In {C:cli}: {C:TestSignalAtThePromptRestoresTheEcho}, on a pseudo-terminal.}
+}
+
 {section 1 nc bid=part-iii: Part III — Interface}
 
 {section 1 bid=command-line-interface: Command line interface}
@@ -3522,6 +3576,7 @@ value never causes this error.
 | 3 | the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names ({C:Security_Audit_Pass_2.eml}, finding 43). Also a plaintext archive when {C:-e}, a passphrase source or {C:encrypt = true} says that it is encrypted ({ref t=#encryption:§10.3}), and an archive path through a link that the program does not follow ({ref t=#changes-checks:§9}). |
 | 4 | any other failure, usually an I/O error on the archive or the filesystem. Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 ({C:Security_Audit_Pass_2.eml}, finding 31). |
 | 70 | an option that is not built yet ({C:EX_SOFTWARE}). The message names the milestone. No option of this build gives it. |
+| 129, 130, 143 | a signal ended the program: {C:SIGHUP}, {C:SIGINT} (Ctrl-C) or {C:SIGTERM}. The program first removed its temporary file and set the terminal back, and then ended with the signal ({ref t=#signals:§9.12}). A shell shows 128 and the number of the signal. |
 }
 
 Code 3 is separate from code 4 so that a script can tell "this archive is
@@ -4141,7 +4196,7 @@ tools/ectread/             the second reader, from doc/format.md alone, and the 
 spec/                      the TLA+ models of the protocols, for make tla (testing.md §5)
 tools/gate/                gate.sh: the release gate, for make gate (testing.md §5)
 tools/docrefs/             the check of the references to sections of the documents (testing.md §3)
-src/cmd/eictar/            main.go: calls cli.Run and exits with its code
+src/cmd/eictar/            main.go: catches the signals (§9.12), calls cli.Run and exits with its code
 src/internal/format/       header, trailer, crypto header, CBOR index types, limits
 src/internal/archive/      Reader, Writer, the walk, capture, create, list and extract.
                            mutate.go: append, update, delete, compact, verify, info, repair.
@@ -4153,6 +4208,7 @@ src/internal/crypt/        Argon2id, the wrapped data key, the HKDF key schedule
 src/internal/pipeline/     Budget, Spool, Builder: the chunk pool and its memory budget
 src/internal/cli/          option parsing, the configuration layer (§11), operation dispatch,
                            passphrase input, output, the progress meter
+src/internal/interrupt/    the clean-up of work in progress when a signal ends the program (§9.12)
 src/internal/fsutil/       StorePath and IsStoredPath (§7), Match for patterns, Regexps for -R
 src/internal/meta/         xattrs, holes, device numbers, names, *at calls for pipes, devices, link times.
                            Linux, macOS, FreeBSD, NetBSD, OpenBSD and Windows, one file each for what
