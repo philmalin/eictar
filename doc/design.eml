@@ -2027,9 +2027,19 @@ the path, a user must be able to write the parent of that directory. In a
 sticky directory that everyone can write, that user cannot rename the
 directory of another user, and under {C:fs.protected_symlinks} the kernel
 does not follow the link of that user for root. In other directories, the rule follows the link of any user,
-so the swap gives nothing that a link there before the pass does not. On
-Windows, the rule allows each link, and {C:filepath.EvalSymlinks} resolves the
-path.
+so the swap gives nothing that a link there before the pass does not.
+
+{b:On Windows, the rule applies to junctions too.} A junction acts as a link
+to a directory, and a user needs no privilege to make one, also in a
+directory that all users can write, such as {C:C:\\ProgramData}. Windows has
+no sticky directory, so the rule applies in each directory. The pass checks
+each reparse point of the path. A symbolic link or a junction is followed
+only when its owner is the caller, the owner of the directory that holds it,
+SYSTEM, the Administrators group or TrustedInstaller. A link whose owner
+cannot be read is not followed. A reparse point that names no other file,
+such as a file of a cloud store, is not a link. Then
+{C:filepath.EvalSymlinks} resolves the symbolic links of the path
+({C:Security_Audit_Pass_2.eml}, finding 41).
 
 {section 2 bid=write-sequence: The write sequence}
 
@@ -4954,14 +4964,17 @@ Unix in these ways, and the program does as follows:
   {item:
     {b:Modes and owners.} Windows has the read-only attribute in place of
     mode bits, and ACLs in place of owners. {C:os.Chmod} sets the read-only
-    attribute from the write bit of the owner. A file reads back as 0666 or
+    attribute from the write bit of the owner. A file reads back as 0666
+    or 0444. Thus compact and create do not keep a mode such as 0640. A new
+    directory gets the ACL of its parent, not 0700.
 
-    {list t=1:
-      {item:
-        Thus compact and create do not keep a mode such as 0640. A new
-        directory gets the ACL of its parent, not 0700.
-      }
-    }
+    In place of the mode, compact, the change of passphrase and
+    {C:--encrypt-archive} give the new archive the DACL of the old one. A
+    create that replaces a file of the caller does too, as it keeps the
+    mode of such a file on Unix. A DACL that inherits from the directory
+    still inherits, and a protected one stays protected. Before, the new
+    file got the DACL that the directory gives to new files, and an
+    explicit DACL was lost ({C:Security_Audit_Pass_2.eml}, finding 41).
   }
   {item:
     {b:Access to a configuration file and a passphrase file.} In place of the

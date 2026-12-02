@@ -7,16 +7,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/philmalin/eictar/src/internal/meta"
 )
 
 // resolveArchive gives the path of the file that -f names, with each link
-// resolved. Windows has no rule as fs.protected_symlinks: mayFollowLink
-// allows each link there, so neither the race of finding 15 nor the link
-// inside a link target of finding 16 (doc/Security_Audit_Pass_2.eml) gives
-// an attacker a path. The parts of the path as the user typed it get the
-// rule all the same, as a test replaces it; then filepath.EvalSymlinks
-// resolves the path, which also knows junctions and the other reparse
-// points. A path that does not exist is given as it is.
+// resolved. Each link and each junction in the path as the user typed it
+// must pass mayFollowLink: on Windows, its owner must be the caller, the
+// owner of its directory, or the system (meta.MayFollow,
+// doc/Security_Audit_Pass_2.eml finding 41). Then filepath.EvalSymlinks
+// resolves the symbolic links. A path that does not exist is given as it
+// is.
 func resolveArchive(path string) (string, error) {
 	if err := checkLinks(path); err != nil {
 		return "", err
@@ -31,7 +32,9 @@ func resolveArchive(path string) (string, error) {
 	return "", fmt.Errorf("resolving %s: %w", path, err)
 }
 
-// checkLinks applies mayFollowLink to each part of path that is a link.
+// checkLinks applies mayFollowLink to each part of path that is a reparse
+// point: a symbolic link, a junction, or another kind, which
+// meta.MayFollow allows when it names no other file.
 func checkLinks(path string) error {
 	clean := filepath.Clean(path)
 	// The walk starts at the root of the path: the volume and a separator
@@ -49,7 +52,7 @@ func checkLinks(path string) error {
 		if err != nil {
 			return nil // what does not exist is not a link; the caller reports it
 		}
-		if fi.Mode()&os.ModeSymlink != 0 && !mayFollowLink(prefix, fi) {
+		if meta.IsReparsePoint(fi) && !mayFollowLink(prefix, fi) {
 			return fmt.Errorf("%s: %w; the program does not follow it", prefix, ErrUnsafeLink)
 		}
 	}

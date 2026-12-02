@@ -829,3 +829,12 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   `TestSignalEndsTheProgramAfterTheCleanup`,
   `TestSignalRemovesTheFileOfACreate` and
   `TestSignalAtThePromptRestoresTheEcho` cover it.
+- On Windows, a symbolic link or a junction in the path of `-f` is followed
+  only when its owner is the caller, the owner of its directory, SYSTEM,
+  the Administrators group or TrustedInstaller (design.eml §9, finding 41).
+  Before, each one was followed, and a user needs no privilege to make a
+  junction. Compact, `--change-passphrase`, `--encrypt-archive` and a create
+  over the caller's own archive now keep the DACL of the archive. Before,
+  the new file got the DACL that the directory gives to new files.
+  `TestMayFollowOwner`, `TestJunctionOfAnotherUserIsRefused` and
+  `TestRewriteAndCreateKeepTheACL` cover it.

@@ -803,7 +803,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 26, 29 to 34, 37 to 40 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 26, 29 to 34, 37 to 41 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. No finding is open. </div>
 </td>
 </tr>
 </tbody>
@@ -1222,7 +1222,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Open </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -2305,6 +2305,21 @@ also on Windows. That stops a swap after the resolution, but not a junction
 that was there before it.</div>
 <div class="par"><b>Fix.</b> Copy the DACL of the old file before the rename. Refuse a reparse
 point in <tt class="code">-f</tt> that the caller does not own, or document the case.</div>
+<div class="par"><b>Status.</b> Fixed after v1.1.4. On Windows, <tt class="code">checkLinks</tt> now checks each
+reparse point of the path, junctions too, and <tt class="code">meta.MayFollow</tt> reads its
+tag and its owner from a handle. A symbolic link or a junction is followed
+only when its owner is the caller, the owner of its directory, SYSTEM, the
+Administrators group or TrustedInstaller. A reparse point that names no
+other file is not a link. A rewrite gives the new file the DACL of the old
+archive, and a create that replaces a file of the caller does too
+(<tt class="code">meta.KeepAccess</tt>). An inherited DACL still inherits, and a protected one
+stays protected. Design <a href = "design.html#changes-checks">§9</a> and
+<a href = "design.html#other-platforms">§15.1</a> have the rules.
+<tt class="code">TestMayFollowOwner</tt> tests the rule on each system. On Windows, CI runs
+<tt class="code">TestJunctionOfAnotherUserIsRefused</tt>, which needs <tt class="code">SeRestorePrivilege</tt>
+to give the junction another owner and skips without it,
+<tt class="code">TestOwnJunctionIsFollowed</tt> and <tt class="code">TestRewriteAndCreateKeepTheACL</tt>. The
+review could not run them before the fix, because it has no Windows system.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-42"> Finding 42. Shared content allows a ratio of 70,000 to 1 at extraction (information)</h2>
 <div class="par"><b>Where:</b> shared content, <a href = "design.html#identical-content-m11">§4.3</a>.
@@ -2404,7 +2419,7 @@ same. The code does not change.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Holds again after the fix of findings 15 to 17 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Findings 15 and 16 went round the rule, and finding 17 was the same pattern for a file. Finding 41 on Windows is open. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Findings 15 and 16 went round the rule, and finding 17 was the same pattern for a file. Since the fix of finding 41, the rule applies to junctions on Windows too. </div>
 </td>
 </tr>
 <tr>

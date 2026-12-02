@@ -109,6 +109,3 @@ const NoBlock = 0
 // OpenNoFollow opens a file for reading. Windows has no O_NOFOLLOW;
 // the caller still compares the file with the walked entry.
 func OpenNoFollow(path string) (*os.File, error) { return os.Open(path) }
-
-// MayFollow allows every link: Windows has no sticky directories.
-func MayFollow(string, fs.FileInfo) bool { return true }

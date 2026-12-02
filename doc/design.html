@@ -4004,9 +4004,18 @@ the path, a user must be able to write the parent of that directory. In a
 sticky directory that everyone can write, that user cannot rename the
 directory of another user, and under <tt class="code">fs.protected_symlinks</tt> the kernel
 does not follow the link of that user for root. In other directories, the rule follows the link of any user,
-so the swap gives nothing that a link there before the pass does not. On
-Windows, the rule allows each link, and <tt class="code">filepath.EvalSymlinks</tt> resolves the
-path.</div>
+so the swap gives nothing that a link there before the pass does not.</div>
+<div class="par"><b>On Windows, the rule applies to junctions too.</b> A junction acts as a link
+to a directory, and a user needs no privilege to make one, also in a
+directory that all users can write, such as <tt class="code">C:\ProgramData</tt>. Windows has
+no sticky directory, so the rule applies in each directory. The pass checks
+each reparse point of the path. A symbolic link or a junction is followed
+only when its owner is the caller, the owner of the directory that holds it,
+SYSTEM, the Administrators group or TrustedInstaller. A link whose owner
+cannot be read is not followed. A reparse point that names no other file,
+such as a file of a cloud store, is not a link. Then
+<tt class="code">filepath.EvalSymlinks</tt> resolves the symbolic links of the path
+(<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 41).</div>
 <div style="page-break-inside:avoid;">
 <h2 id="write-sequence">9.1&#x00A0;&#x00A0; The write sequence</h2>
 <div class="par">Append, update and delete all use this sequence:</div>
@@ -7834,14 +7843,17 @@ Unix in these ways, and the program does as follows:</div>
   <li style="padding-left:0.5em;"><div class="par">
     <b>Modes and owners.</b> Windows has the read-only attribute in place of
     mode bits, and ACLs in place of owners. <tt class="code">os.Chmod</tt> sets the read-only
-    attribute from the write bit of the owner. A file reads back as 0666 or</div>
-<ol>
-  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;margin-bottom:0.10em;">
-        Thus compact and create do not keep a mode such as 0640. A new
-        directory gets the ACL of its parent, not 0700.
-      </div>
-  </li>
-</ol>
+    attribute from the write bit of the owner. A file reads back as 0666
+    or 0444. Thus compact and create do not keep a mode such as 0640. A new
+    directory gets the ACL of its parent, not 0700.</div>
+<div class="par">    In place of the mode, compact, the change of passphrase and
+    <tt class="code">--encrypt-archive</tt> give the new archive the DACL of the old one. A
+    create that replaces a file of the caller does too, as it keeps the
+    mode of such a file on Unix. A DACL that inherits from the directory
+    still inherits, and a protected one stays protected. Before, the new
+    file got the DACL that the directory gives to new files, and an
+    explicit DACL was lost (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 41).
+  </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
     <b>Access to a configuration file and a passphrase file.</b> In place of the

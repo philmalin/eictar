@@ -560,6 +560,14 @@ func (w *Writer) setFinalMode() error {
 	if err := w.f.Chmod(perm); err != nil {
 		return fmt.Errorf("setting the mode of %s: %w", w.path, err)
 	}
+	// On Windows, the access control list of the caller's own file that
+	// the new one replaces, as its mode on Unix (doc/Security_Audit_Pass_2.eml,
+	// finding 41).
+	if w.guard != nil {
+		if err := meta.KeepAccess(w.guard, w.tmpPath, true); err != nil {
+			return fmt.Errorf("keeping the access control list of %s: %w", w.path, err)
+		}
+	}
 	return nil
 }
 

@@ -1251,6 +1251,15 @@ with exit 3. Paths that differ only in case name one file there. The later
 member in path order is extracted, and the program gives a warning that
 names both, with exit 1.
 .PP
+On Windows, a symbolic link or a junction in the path of
+.B \-f
+is followed only when you, the owner of its directory, SYSTEM, the
+Administrators group or TrustedInstaller owns it. Another user can make a
+junction with no privilege. A compact, a change of passphrase, an
+.B \-\-encrypt\-archive
+and a create over your own archive keep the access control list of the
+archive.
+.PP
 Extended attribute names are stored as the source platform gives them:
 .B user.comment
 on Linux,

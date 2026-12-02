@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 26, 29 to 34, 37 to 40 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
+| Status | findings 13 to 26, 29 to 34, 37 to 41 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. No finding is open. |
 }
 
 {contents l=2}
@@ -72,7 +72,7 @@ names one finding in both documents.
 | 38 | Information | {C:--json} writes C1 control characters and text-direction characters as they are | Tested | Fixed after v1.1.4 |
 | 39 | Information | With {C:-h}, a link changed to a FIFO after the walk makes the open wait for ever | Tested | Fixed after v1.1.4 |
 | 40 | Information | No signal handling: a temporary file stays, and the prompt leaves echo off | Tested | Fixed after v1.1.4 |
-| 41 | Information | Windows: {C:-f} follows junctions, and a rewrite drops the ACL of the archive | Code | Open |
+| 41 | Information | Windows: {C:-f} follows junctions, and a rewrite drops the ACL of the archive | Code | Fixed after v1.1.4 |
 | 42 | Information | Shared content allows a ratio of about 70,000 to 1 at extraction, with no bound | Tested | Documented after v1.1.4 |
 | 43 | Information | An unknown codec name gives exit 4, not 3 | Code | Fixed after v1.1.4 |
 | 44 | Information | A member id can be used again after a compact, against format.md §8.3 | Code | Documented after v1.1.4 |
@@ -1143,6 +1143,22 @@ that was there before it.
 {b:Fix.} Copy the DACL of the old file before the rename. Refuse a reparse
 point in {C:-f} that the caller does not own, or document the case.
 
+{b:Status.} Fixed after v1.1.4. On Windows, {C:checkLinks} now checks each
+reparse point of the path, junctions too, and {C:meta.MayFollow} reads its
+tag and its owner from a handle. A symbolic link or a junction is followed
+only when its owner is the caller, the owner of its directory, SYSTEM, the
+Administrators group or TrustedInstaller. A reparse point that names no
+other file is not a link. A rewrite gives the new file the DACL of the old
+archive, and a create that replaces a file of the caller does too
+({C:meta.KeepAccess}). An inherited DACL still inherits, and a protected one
+stays protected. Design {ref t=design.html#changes-checks:§9} and
+{ref t=design.html#other-platforms:§15.1} have the rules.
+{C:TestMayFollowOwner} tests the rule on each system. On Windows, CI runs
+{C:TestJunctionOfAnotherUserIsRefused}, which needs {C:SeRestorePrivilege}
+to give the junction another owner and skips without it,
+{C:TestOwnJunctionIsFollowed} and {C:TestRewriteAndCreateKeepTheACL}. The
+review could not run them before the fix, because it has no Windows system.
+
 {section 2 nc bid=finding-42: Finding 42. Shared content allows a ratio of 70,000 to 1 at extraction (information)}
 
 {b:Where:} shared content, {ref t=design.html#identical-content-m11:§4.3}.
@@ -1218,7 +1234,7 @@ same. The code does not change.
 | 1 | Holds | Since the fix of finding 34, {C:chown} comes before the xattrs, so a capability that {C:-p} restores stays. |
 | 2 | Holds again after the fix of finding 13 | On Windows, a member {C:x\\..} (finding 33) named the destination. The check that no directory below the destination is the destination itself now refuses it (Code). Since the fix of finding 33, the check of the path refuses it first (Tested). |
 | 3 | Holds | With {C:-h}, finding 39 makes the open wait, but no wrong file is read. |
-| 4 | Holds again after the fix of findings 15 to 17 | Findings 15 and 16 went round the rule, and finding 17 was the same pattern for a file. Finding 41 on Windows is open. |
+| 4 | Holds again after the fix of findings 15 to 17 | Findings 15 and 16 went round the rule, and finding 17 was the same pattern for a file. Since the fix of finding 41, the rule applies to junctions on Windows too. |
 | 5 | Holds | |
 | 6 | Holds again after the fix of finding 19 | Finding 19 went round it in Go memory. The memory of the decoded index is now bounded too. |
 | 7 | Documented | Finding 28 is the same inference for names. |

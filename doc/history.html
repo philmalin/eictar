@@ -2390,6 +2390,17 @@ the echo off. A signal that the program started with ignored, as under
 <code>TestSignalEndsTheProgramAfterTheCleanup</code>,
 <code>TestSignalRemovesTheFileOfACreate</code> and
 <code>TestSignalAtThePromptRestoresTheEcho</code> cover it.</li>
+<li>On Windows, a symbolic link or a junction in the path of
+<code>-f</code> is followed only when its owner is the caller, the owner
+of its directory, SYSTEM, the Administrators group or TrustedInstaller
+(design.eml §9, finding 41). Before, each one was followed, and a user
+needs no privilege to make a junction. Compact,
+<code>--change-passphrase</code>, <code>--encrypt-archive</code> and a
+create over the caller’s own archive now keep the DACL of the archive.
+Before, the new file got the DACL that the directory gives to new files.
+<code>TestMayFollowOwner</code>,
+<code>TestJunctionOfAnotherUserIsRefused</code> and
+<code>TestRewriteAndCreateKeepTheACL</code> cover it.</li>
 </ul>
 </body>
 </html>

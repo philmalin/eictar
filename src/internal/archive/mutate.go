@@ -489,6 +489,13 @@ func CompactArchive(cfg CompactConfig) (CompactResult, error) {
 		return res, err
 	}
 
+	// On Windows, the access control list of the archive. Without it, the
+	// new file gets the list that the directory gives to new files
+	// (doc/Security_Audit_Pass_2.eml, finding 41).
+	if err := meta.KeepAccess(r.f, tmpPath, false); err != nil {
+		return res, fmt.Errorf("keeping the access control list of %s: %w", cfg.Archive, err)
+	}
+
 	// The same permissions, and the same owner where this process may set
 	// it. A user who is not root can keep the group alone, when the user is
 	// a member of it. Without the old group, the new file gets no group
