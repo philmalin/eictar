@@ -352,3 +352,37 @@ func TestExtractPartial(t *testing.T) {
 		t.Errorf("exit %d, %s; want %d", code, stderr, ExitPartial)
 	}
 }
+
+// TestJSONEscapesTerminalControls: --json writes each C1 control character
+// and each character that changes the direction of the text as \uXXXX, in
+// each string, so that a terminal does not act on them. The JSON gives the
+// same strings back. Before, the encoder wrote them as they are
+// (doc/Security_Audit_Pass_2.eml, finding 38).
+func TestJSONEscapesTerminalControls(t *testing.T) {
+	names := []string{"c1 \u009b31m", "evil\u202etxt.exe", "isolate\u2066x\u2069", "mark\u200e\u061c", "na\u00efve caf\u00e9/\u65e5\u672c"}
+	l := &archive.Listing{}
+	for _, n := range names {
+		l.Members = append(l.Members, format.Member{Path: n, Type: format.TypeSymlink, LinkTarget: n, Uname: n})
+	}
+	var out bytes.Buffer
+	if err := writeJSONList(&out, l); err != nil {
+		t.Fatal(err)
+	}
+	if i := bytes.IndexFunc(out.Bytes(), func(r rune) bool { return isC1(r) || isBidi(r) }); i >= 0 {
+		t.Errorf("the output holds %q as it is: %s", []rune(string(out.Bytes()[i:]))[0], out.Bytes())
+	}
+	for _, want := range []string{"c1 \\u009b31m", "evil\\u202etxt.exe", "isolate\\u2066x\\u2069", "mark\\u200e\\u061c", "na\u00efve caf\u00e9/\u65e5\u672c"} {
+		if n := strings.Count(out.String(), want); n != 3 {
+			t.Errorf("%s is in the output %d times, want 3 (path, target, owner)", want, n)
+		}
+	}
+	var recs []map[string]any
+	if err := json.Unmarshal(out.Bytes(), &recs); err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range names {
+		if recs[i]["path"] != n || recs[i]["target"] != n || recs[i]["uname"] != n {
+			t.Errorf("record %d = %v, want %q", i, recs[i], n)
+		}
+	}
+}

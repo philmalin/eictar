@@ -6457,7 +6457,11 @@ still line up.</div>
 <div class="par"><b>To a pipe or a file, a name is exact,</b> as with <tt class="code">ls</tt>. A script that reads
 the names gets the bytes of the archive. A name that holds a newline is
 then two lines, so a script that must handle any name reads <tt class="code">--json</tt>.
-<tt class="code">--json</tt> escapes each name in both cases, as JSON does.</div>
+<tt class="code">--json</tt> escapes each name in both cases. The JSON encoder escapes the
+control characters U+0000 to U+001F, and the program also writes the C1
+control characters and the characters that change the direction of the
+text, in the table above, as <tt class="code">\uHHHH</tt>. A program that reads the JSON gets
+the same name (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 38).</div>
 <div class="par"><b>A message on stderr is always escaped,</b> on a terminal or not. A message is
 for a person, who can read a log on a terminal later. A message never holds
 a control character of its own.</div>

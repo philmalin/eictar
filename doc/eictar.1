@@ -680,6 +680,10 @@ the same as
 With
 .BR \-t :
 a JSON listing with every field, for programs.
+Control characters, and characters that change the direction of the text,
+are written as
+.BR \(rsuHHHH ,
+so that the listing is safe on a terminal too.
 .TP
 .B \-\-progress
 Show a progress line on standard error, when it is a terminal.

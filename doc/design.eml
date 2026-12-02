@@ -3799,7 +3799,11 @@ still line up.
 {b:To a pipe or a file, a name is exact,} as with {C:ls}. A script that reads
 the names gets the bytes of the archive. A name that holds a newline is
 then two lines, so a script that must handle any name reads {C:--json}.
-{C:--json} escapes each name in both cases, as JSON does.
+{C:--json} escapes each name in both cases. The JSON encoder escapes the
+control characters U+0000 to U+001F, and the program also writes the C1
+control characters and the characters that change the direction of the
+text, in the table above, as {C:\\uHHHH}. A program that reads the JSON gets
+the same name ({C:Security_Audit_Pass_2.eml}, finding 38).
 
 {b:A message on stderr is always escaped,} on a terminal or not. A message is
 for a person, who can read a log on a terminal later. A message never holds

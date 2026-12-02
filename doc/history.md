@@ -813,3 +813,9 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   capability, such as the one of `ping`, and then lost it with no error.
   `--diff-extract` as root reported a difference for each such file.
   `TestFileCapabilityOutlivesTheOwner` covers it.
+- `--json` writes each C1 control character and each character that
+  changes the direction of the text as `\uHHHH` (design.eml §10.13,
+  finding 38). Before, only U+0000 to U+001F were escaped, so a crafted
+  name could act on a terminal, or show as another name. A program that
+  decodes the JSON gets the same names. `TestJSONEscapesTerminalControls`
+  covers it.

@@ -2373,6 +2373,12 @@ the earlier one is left out with a warning and exit 1, as after
 such as the one of <code>ping</code>, and then lost it with no error.
 <code>--diff-extract</code> as root reported a difference for each such
 file. <code>TestFileCapabilityOutlivesTheOwner</code> covers it.</li>
+<li><code>--json</code> writes each C1 control character and each
+character that changes the direction of the text as <code>\uHHHH</code>
+(design.eml §10.13, finding 38). Before, only U+0000 to U+001F were
+escaped, so a crafted name could act on a terminal, or show as another
+name. A program that decodes the JSON gets the same names.
+<code>TestJSONEscapesTerminalControls</code> covers it.</li>
 </ul>
 </body>
 </html>

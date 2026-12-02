@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -729,9 +730,38 @@ func writeJSONList(w io.Writer, l *archive.Listing) error {
 		out = append(out, rec)
 	}
 
-	enc := json.NewEncoder(w)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
-	return enc.Encode(out)
+	if err := enc.Encode(out); err != nil {
+		return err
+	}
+	_, err := w.Write(escapeJSON(buf.Bytes()))
+	return err
+}
+
+// escapeJSON writes each C1 control character and each character that
+// changes the direction of the text in js as \uXXXX. The encoder of Go
+// escapes the C0 control characters only, and a terminal can act on the
+// others (doc/design.eml 10.13, doc/Security_Audit_Pass_2.eml finding 38).
+// Outside its strings, JSON holds ASCII only, so each such character is in
+// a string, where \uXXXX is the same character. The encoder writes valid
+// UTF-8 only.
+func escapeJSON(js []byte) []byte {
+	if !bytes.ContainsFunc(js, func(r rune) bool { return isC1(r) || isBidi(r) }) {
+		return js
+	}
+	out := make([]byte, 0, len(js)+32)
+	for i := 0; i < len(js); {
+		r, size := utf8.DecodeRune(js[i:])
+		if isC1(r) || isBidi(r) {
+			out = fmt.Appendf(out, `\u%04x`, r)
+		} else {
+			out = append(out, js[i:i+size]...)
+		}
+		i += size
+	}
+	return out
 }
 
 // partialError reports that the operation finished with some members failing,

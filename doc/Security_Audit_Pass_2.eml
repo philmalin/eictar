@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 26, 29 to 34, 37, 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
+| Status | findings 13 to 26, 29 to 34, 37 to 39 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. The others are open. |
 }
 
 {contents l=2}
@@ -69,7 +69,7 @@ names one finding in both documents.
 | 35 | Information | The creation time in the header is not authenticated | Tested | Documented after v1.1.4 |
 | 36 | Information | A rollback needs no old copy: a truncation is enough | Tested | Documented after v1.1.4 |
 | 37 | Information | After an append, update or delete, the data key is not set to zero | Code | Fixed after v1.1.4 |
-| 38 | Information | {C:--json} writes C1 control characters and text-direction characters as they are | Tested | Open |
+| 38 | Information | {C:--json} writes C1 control characters and text-direction characters as they are | Tested | Fixed after v1.1.4 |
 | 39 | Information | With {C:-h}, a link changed to a FIFO after the walk makes the open wait for ever | Tested | Fixed after v1.1.4 |
 | 40 | Information | No signal handling: a temporary file stays, and the prompt leaves echo off | Tested | Open |
 | 41 | Information | Windows: {C:-f} follows junctions, and a rewrite drops the ACL of the archive | Code | Open |
@@ -1045,6 +1045,14 @@ name.
 {b:Fix.} Write these characters as {C:\\uXXXX} after the encode, which is
 valid JSON, or correct the design.
 
+{b:Status.} Fixed after v1.1.4. After the encode, {C:writeJSONList} writes
+each C1 control character and each character that changes the direction of
+the text as {C:\\uXXXX}: the same characters that the escapes on a terminal
+show as {C:\\uHHHH}. This applies to each string, so the link targets, the
+owners and the codec parameters too. A program that decodes the JSON gets
+the same strings. {C:TestJSONEscapesTerminalControls} failed before the fix.
+Design {ref t=design.html#names-terminal:§10.13} has the rule.
+
 {section 2 nc bid=finding-39: Finding 39. With -h, a link changed to a FIFO after the walk makes the open wait (information)}
 
 {b:Where:} {C:osSrcPaths.Open} in {C bc=/._:src/internal/archive/src.go}, which
@@ -1203,7 +1211,7 @@ same. The code does not change.
 | 9 | Documented | Findings 26, 36 and 37 add to the known limits. |
 | 10 | Holds | |
 | 11 | Holds | |
-| 12 | Holds, with one gap | Finding 25 ({C:--info}) is fixed. Finding 38 ({C:--json}) is open. |
+| 12 | Holds again after the fix of findings 25 and 38 | Finding 25 ({C:--info}) and finding 38 ({C:--json}) wrote names that a terminal can act on. |
 }
 
 {section 1 bid=what-review-found-sound: What the review found sound}
