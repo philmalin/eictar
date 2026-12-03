@@ -242,7 +242,7 @@ GATE_REF        ?= HEAD
 GATE_STEPS      ?= check tla vuln mutate fuzz stress
 GATE_FUZZTIME   ?= 1h
 GATE_STRESSTIME ?= 8h
-GATE_MUTATE     ?= format crypt pipeline codec fsutil meta archive cli
+GATE_MUTATE     ?= format crypt pipeline codec fsutil meta interrupt archive cli
 
 gate:
 	GO="$(GO)" GATE_REF="$(GATE_REF)" GATE_STEPS="$(GATE_STEPS)" \

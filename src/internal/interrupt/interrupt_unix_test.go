@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -89,6 +90,27 @@ func TestSignalEndsTheProgramAfterTheCleanup(t *testing.T) {
 		if b, err := os.ReadFile(marker); err != nil || string(b) != "cleaned" {
 			t.Errorf("%v: the cleanup did not run: %q, %v", s, b, err)
 		}
+	}
+}
+
+// TestToCatchLeavesIgnoredSignals: a signal that is ignored is not caught,
+// and each other one is. The child of TestIgnoredSignalStaysIgnored tests
+// the same, but no coverage comes from a process that a signal ends.
+func TestToCatchLeavesIgnoredSignals(t *testing.T) {
+	all := []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}
+	for _, s := range all {
+		if signal.Ignored(s) {
+			t.Skipf("the test started with %v ignored", s)
+		}
+	}
+	if got := toCatch(); !slices.Equal(got, all) {
+		t.Errorf("toCatch() = %v, want %v", got, all)
+	}
+	signal.Ignore(syscall.SIGHUP)
+	got := toCatch()
+	signal.Reset(syscall.SIGHUP)
+	if want := all[:2]; !slices.Equal(got, want) {
+		t.Errorf("with SIGHUP ignored, toCatch() = %v, want %v", got, want)
 	}
 }
 

@@ -838,3 +838,13 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   the new file got the DACL that the directory gives to new files.
   `TestMayFollowOwner`, `TestJunctionOfAnotherUserIsRefused` and
   `TestRewriteAndCreateKeepTheACL` cover it.
+- The package `interrupt` is in the mutation step of the gate. Its first
+  run found a change to the numbers that `Add` gives that no test detected:
+  with two functions, numbers that count down from 0 wrap, and still give
+  the right order. `TestCleanupRunsTheLastFirst` now keeps three. Four
+  other changes were in code that only a child process ran, and a process
+  that a signal ends gives no coverage. `toCatch` now chooses the signals,
+  and `TestToCatchLeavesIgnoredSignals` tests it in the test process. The
+  signals are each a `syscall.Signal` from the start, so the check of
+  their type in `dieOf` and the second return of `exitCode`, which no
+  signal could reach, are gone.

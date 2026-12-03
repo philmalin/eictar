@@ -74,30 +74,38 @@ func runAll() {
 
 // signals are the signals that Catch handles: Ctrl-C, kill, and the hang-up
 // of the terminal.
-var signals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
+var signals = []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP}
 
 // die ends the program with s. Only a test changes it.
 var die = dieOf
 
-// Catch makes each signal of signals run the registered functions and then
-// end the program with that signal. A signal that the program started with
-// ignored stays ignored: a job that nohup started keeps running when the
-// terminal hangs up, and a job in the background of a script is not ended
-// by Ctrl-C. The function that it returns stops the handling.
-func Catch() (stop func()) {
+// toCatch gives the signals of signals that are not ignored. A signal that
+// the program started with ignored stays ignored: a job that nohup started
+// keeps running when the terminal hangs up, and a job in the background of
+// a script is not ended by Ctrl-C.
+func toCatch() []os.Signal {
 	var caught []os.Signal
 	for _, s := range signals {
 		if !signal.Ignored(s) {
 			caught = append(caught, s)
 		}
 	}
+	return caught
+}
+
+// Catch makes each signal of toCatch run the registered functions and then
+// end the program with that signal. The function that it returns stops the
+// handling.
+func Catch() (stop func()) {
 	c := make(chan os.Signal, 1)
-	signal.Notify(c, caught...)
+	signal.Notify(c, toCatch()...)
 	done := make(chan struct{})
 	go func() {
 		select {
 		case s := <-c:
-			handle(s)
+			// Notify gives only the signals of toCatch, which are each a
+			// syscall.Signal.
+			handle(s.(syscall.Signal))
 		case <-done:
 		}
 	}()
@@ -111,7 +119,7 @@ func Catch() (stop func()) {
 // stays locked until the end, so no new work registers, and no work that is
 // done removes its function, while the functions run. A rename that commits
 // a new archive is one call: the function then finds no temporary file.
-func handle(s os.Signal) {
+func handle(s syscall.Signal) {
 	mu.Lock()
 	defer mu.Unlock() // only a test returns from die
 	runAll()
@@ -121,9 +129,6 @@ func handle(s os.Signal) {
 // exitCode is the exit status that a shell shows for s: 128 and the
 // number of the signal, so 130 for SIGINT, 143 for SIGTERM and 129 for
 // SIGHUP.
-func exitCode(s os.Signal) int {
-	if n, ok := s.(syscall.Signal); ok {
-		return 128 + int(n)
-	}
-	return 128 + int(syscall.SIGINT)
+func exitCode(s syscall.Signal) int {
+	return 128 + int(s)
 }

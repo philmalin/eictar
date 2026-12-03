@@ -2401,6 +2401,18 @@ Before, the new file got the DACL that the directory gives to new files.
 <code>TestMayFollowOwner</code>,
 <code>TestJunctionOfAnotherUserIsRefused</code> and
 <code>TestRewriteAndCreateKeepTheACL</code> cover it.</li>
+<li>The package <code>interrupt</code> is in the mutation step of the
+gate. Its first run found a change to the numbers that <code>Add</code>
+gives that no test detected: with two functions, numbers that count down
+from 0 wrap, and still give the right order.
+<code>TestCleanupRunsTheLastFirst</code> now keeps three. Four other
+changes were in code that only a child process ran, and a process that a
+signal ends gives no coverage. <code>toCatch</code> now chooses the
+signals, and <code>TestToCatchLeavesIgnoredSignals</code> tests it in
+the test process. The signals are each a <code>syscall.Signal</code>
+from the start, so the check of their type in <code>dieOf</code> and the
+second return of <code>exitCode</code>, which no signal could reach, are
+gone.</li>
 </ul>
 </body>
 </html>
