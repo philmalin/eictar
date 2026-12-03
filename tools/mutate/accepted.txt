@@ -907,16 +907,12 @@ src/internal/codec/s2.go: s2Encoder.Encode: operator: < → <= #2
 src/internal/codec/s2.go: s2Decoder.Decode: if false: err != nil → false
 	Equivalent. When DecodedLen fails, the length is 0, and the check of
 	the length, or the decode, refuses the block.
-src/internal/codec/s2.go: s2Decoder.Decode: operator: < → <=
-	Equivalent. See s2Encoder.Encode #2.
 src/internal/codec/s2.go: s2Decoder.Decode: if false: err != nil → false #2
 	Equivalent. A failed decode returns no output, and the check of the
 	length after it refuses the block.
 src/internal/codec/s2.go: s2Decoder.Decode: if false: len(out) != plainSize → false
 	Equivalent. s2.Decode gives the length that DecodedLen gave, which the
 	check before it compared with the index.
-src/internal/codec/stream.go: decodeStream: operator: < → <=
-	Equivalent. See s2Encoder.Encode #2.
 src/internal/codec/xz.go: xzFactory.NewEncoder: if false: err != nil → false #3
 	Equivalent. The configuration has a dictionary of the table and the
 	hash-table matcher, which Verify accepts.
@@ -943,10 +939,6 @@ src/internal/codec/zstd.go: zstdDecoder.Decode: if false: cap(dst)-start < plain
 	Equivalent. DecodeAll appends to dst, and grows it when it must. The
 	check only makes the room at once.
 src/internal/codec/zstd.go: zstdDecoder.Decode: operator: - → +
-	Equivalent. See the entry above.
-src/internal/codec/zstd.go: zstdDecoder.Decode: operator: < → <=
-	Equivalent. See the entry above.
-src/internal/codec/zstd.go: zstdDecoder.Decode: operator: < → >=
 	Equivalent. See the entry above.
 src/internal/codec/zstd.go: zstdWindow: operator: < → <= #2
 	Equivalent. The window reaches 512 MiB only for a chunk above 256 MiB,

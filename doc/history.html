@@ -2413,6 +2413,16 @@ the test process. The signals are each a <code>syscall.Signal</code>
 from the start, so the check of their type in <code>dieOf</code> and the
 second return of <code>exitCode</code>, which no signal could reach, are
 gone.</li>
+<li>The mutation step of the gate on 59878b1 found four entries of
+<code>tools/mutate/accepted.txt</code> that the tests now find. Each one
+changed the check of the room in the destination of a decoder, in
+<code>s2.go</code>, <code>stream.go</code> and <code>zstd.go</code>. The
+list called them equivalent, because the output is the same. Since
+finding 24, <code>TestDecodeMemory</code> gives the decoder a
+destination with exactly the room, and requires that the decoder
+allocates no more than <code>DecodeMemory</code>. These mutants then
+make a second buffer of the whole chunk, and the test finds it. The
+entries are removed.</li>
 </ul>
 </body>
 </html>

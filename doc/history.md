@@ -848,3 +848,12 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   signals are each a `syscall.Signal` from the start, so the check of
   their type in `dieOf` and the second return of `exitCode`, which no
   signal could reach, are gone.
+- The mutation step of the gate on 59878b1 found four entries of
+  `tools/mutate/accepted.txt` that the tests now find. Each one changed the
+  check of the room in the destination of a decoder, in `s2.go`,
+  `stream.go` and `zstd.go`. The list called them equivalent, because the
+  output is the same. Since finding 24, `TestDecodeMemory` gives the
+  decoder a destination with exactly the room, and requires that the
+  decoder allocates no more than `DecodeMemory`. These mutants then make a
+  second buffer of the whole chunk, and the test finds it. The entries are
+  removed.
