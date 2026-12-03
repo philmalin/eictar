@@ -297,6 +297,14 @@ src/internal/archive/writer.go: Writer.AppendMember: operator: > → >=
 	Equivalent. The pipeline emits a member with an empty payload with no
 	spool, so its payload is nil, and the check stops at payload != nil.
 	TestEmptyFilesAreNotShared keeps the result.
+src/internal/archive/writer.go: Writer.setFinalMode: if false: w.guard != nil → false
+	Another platform: Windows. Elsewhere meta.KeepAccess does nothing, so
+	whether it is called changes nothing.
+src/internal/archive/writer.go: Writer.setFinalMode: operator: != → == #5
+	Another platform: Windows. See the entry above.
+src/internal/archive/writer.go: Writer.setFinalMode: if false: err != nil → false #3
+	Another platform: Windows, the only system where meta.KeepAccess can
+	fail. Elsewhere it does nothing and returns nil.
 
 # --- archive: extraction ---
 
@@ -479,6 +487,9 @@ src/internal/archive/mutate.go: RepairArchiveWith: operator: + → - #5
 	Equivalent. The magic EICTRAIL has no start that is also its end, so
 	two of them cannot overlap, and the part that the search keeps is not
 	needed.
+src/internal/archive/mutate.go: CompactArchive: if false: err != nil → false #13
+	Another platform: Windows, the only system where meta.KeepAccess can
+	fail. Elsewhere it does nothing and returns nil.
 
 # --- archive: the walk and the capture (walk.go, capture.go) ---
 

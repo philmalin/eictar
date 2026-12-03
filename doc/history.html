@@ -2423,6 +2423,13 @@ destination with exactly the room, and requires that the decoder
 allocates no more than <code>DecodeMemory</code>. These mutants then
 make a second buffer of the whole chunk, and the test finds it. The
 entries are removed.</li>
+<li>The mutation step of the gate on d2d7f0e found that no test on Linux
+ran <code>meta.IsReparsePoint</code>. Only the Windows code of
+<code>archive</code> calls it, so its version for the other systems is
+removed. On Linux, <code>meta.KeepAccess</code> does nothing and returns
+nil. Four changes at its calls in <code>CompactArchive</code> and
+<code>Writer.setFinalMode</code> can then change nothing, and are in
+<code>tools/mutate/accepted.txt</code> as of another platform.</li>
 </ul>
 </body>
 </html>

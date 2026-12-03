@@ -857,3 +857,9 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   decoder allocates no more than `DecodeMemory`. These mutants then make a
   second buffer of the whole chunk, and the test finds it. The entries are
   removed.
+- The mutation step of the gate on d2d7f0e found that no test on Linux
+  ran `meta.IsReparsePoint`. Only the Windows code of `archive` calls it,
+  so its version for the other systems is removed. On Linux,
+  `meta.KeepAccess` does nothing and returns nil. Four changes at its
+  calls in `CompactArchive` and `Writer.setFinalMode` can then change
+  nothing, and are in `tools/mutate/accepted.txt` as of another platform.
