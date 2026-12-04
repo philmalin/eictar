@@ -2430,6 +2430,36 @@ removed. On Linux, <code>meta.KeepAccess</code> does nothing and returns
 nil. Four changes at its calls in <code>CompactArchive</code> and
 <code>Writer.setFinalMode</code> can then change nothing, and are in
 <code>tools/mutate/accepted.txt</code> as of another platform.</li>
+<li>The mutation step of the gate on 0a566f1 reported nine entries of
+<code>tools/mutate/accepted.txt</code> as found by the tests, and seven
+survivors in <code>archive</code>.
+<ul>
+<li>The nine entries are right. Each of their mutants passes the tests
+when it runs alone. Under the load of eight runs at once,
+<code>TestBlobsThatOverlapAreRefused</code> failed in 3 runs of 24, and
+so it found mutants that it does not test. Its case “a member one byte
+into another” moved the second member of the index into the first. The
+workers write the blobs in the order that they finish, so the first
+member of the index can have the last blob of the body. The moved blob
+then ended after the body, and the reader refused it for that first. The
+case now takes the first two blobs in the file. Under the same load, the
+old test failed 27 runs of 320, and the new one none.</li>
+<li><code>TestExtractFaultsAtTheParentOfALink</code>: a fault when the
+extraction makes the directory of a link that is not a member of the
+archive, as in an archive of <code>s/sym</code>. An extraction that
+ignored it was not found: in the archive of
+<code>TestExtractFaultsAreNeverSilent</code>, each directory was made
+before.</li>
+<li><code>TestExtractionWorkersAreBoundedByMemory</code> requires 0
+bytes for an empty member. <code>TestLimitHeapCountsWhatIsInUse</code>
+requires a soft limit of the memory in use and what all the workers
+need. <code>checkSoftLimit</code> only required a limit of at least
+<code>--memory-limit</code>.</li>
+<li><code>TestRepairBudgetIsTheDocumentedOne</code> requires 4 times the
+file size plus 1 GiB, as eictar.1 says.
+<code>TestIndexBudgetAllowsExactlyTheBudget</code> requires that an
+index of exactly the budget that is left is read.</li>
+</ul></li>
 </ul>
 </body>
 </html>

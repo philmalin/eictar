@@ -323,60 +323,89 @@ func TestExtractFaultsAreNeverSilent(t *testing.T) {
 		{"with --keep-going", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			run := func(ff *faultFS) (string, Stats, error) {
-				t.Helper()
-				dest := t.TempDir()
-				if tc.over {
-					if _, err := Extract(ExtractConfig{Archive: archive, Destination: dest}); err != nil {
-						t.Fatal(err)
-					}
-				}
-				var open openSet
-				stats, err := withDest(ff, &open, func() (Stats, error) {
-					return Extract(ExtractConfig{Archive: archive, Destination: dest, Workers: 2,
-						KeepGoing: tc.keepGoing, Restore: RestoreOptions{Permissions: true, Owner: meta.IsRoot()}})
-				})
-				for _, what := range open.m {
-					t.Errorf("fault %s: %s stays open", cmp.Or(ff.failed, "none"), what)
-				}
-				return dest, stats, err
-			}
-
-			count := &faultFS{}
-			dest, _, err := run(count)
-			if err != nil {
-				t.Fatalf("with no fault: %v", err)
-			}
-			testutil.CompareTrees(t, tree.Root, dest, testutil.CompareOptions{Mode: true, MTime: true, Hardlinks: true})
-			t.Logf("%d operations", count.n)
-
-			for k := 1; k <= count.n; k++ {
-				ff := &faultFS{failAt: k}
-				dest, stats, err := run(ff)
-				what := ff.failed
-				if what == "" {
-					what = "none"
-				}
-				switch {
-				case err != nil && IsDamage(err):
-					t.Errorf("fault %s: reported as damage: %v", what, err)
-				case errors.Is(err, fsutil.ErrUnsafePath):
-					// No path of the archive goes through a link.
-					t.Errorf("fault %s: reported as an unsafe path: %v", what, err)
-				case err == nil && stats.Failed <= 0 && ff.failed != "" && !ff.harmless:
-					t.Errorf("fault %s: the extraction reported success (%d failed)", what, stats.Failed)
-				case err != nil && !errors.Is(err, syscall.EIO) && !errors.Is(err, syscall.ENOSPC):
-					// The error is the fault, not what came of it later: a
-					// link that was not made, and then not found.
-					t.Errorf("fault %s: the error is not the fault: %v", what, err)
-				}
-				if !strings.HasPrefix(ff.failed, "remove ") {
-					for _, p := range partFiles(t, dest) {
-						t.Errorf("fault %s: %s stays behind", what, p)
-					}
-				}
-			}
+			checkExtractFaults(t, tree.Root, archive, tc.over, tc.keepGoing,
+				testutil.CompareOptions{Mode: true, MTime: true, Hardlinks: true})
 		})
+	}
+}
+
+// TestExtractFaultsAtTheParentOfALink: the rules of
+// TestExtractFaultsAreNeverSilent, for links whose directory is not a member
+// of the archive, as in an archive of the paths s/sym and u/link.txt. The
+// extraction then makes the directory when it makes the link. In the archive
+// of TestExtractFaultsAreNeverSilent, each directory was made before, so a
+// fault never hit this step, and an extraction that ignored it was not found.
+func TestExtractFaultsAtTheParentOfALink(t *testing.T) {
+	tree := testutil.NewTree(t)
+	tree.Text("t/a.txt", 0o644, "alpha")
+	tree.Hardlink("u/link.txt", "t/a.txt")
+	tree.Symlink("s/sym", "a.txt")
+	archive := mkArchive(t, tree, false, "t/a.txt", "u/link.txt", "s/sym")
+	// The directories are made by the extraction, so their modes and times
+	// are not those of the tree.
+	checkExtractFaults(t, tree.Root, archive, false, false, testutil.CompareOptions{Hardlinks: true})
+}
+
+// checkExtractFaults extracts archive once with no fault, and compares the
+// result with the tree at wantRoot. Then it extracts it once for each
+// operation on the destination, with that operation failing, and applies
+// the rules of TestExtractFaultsAreNeverSilent. With over, the archive is
+// at the destination already. With keepGoing, the extraction has
+// --keep-going.
+func checkExtractFaults(t *testing.T, wantRoot, archive string, over, keepGoing bool, opt testutil.CompareOptions) {
+	t.Helper()
+	run := func(ff *faultFS) (string, Stats, error) {
+		t.Helper()
+		dest := t.TempDir()
+		if over {
+			if _, err := Extract(ExtractConfig{Archive: archive, Destination: dest}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var open openSet
+		stats, err := withDest(ff, &open, func() (Stats, error) {
+			return Extract(ExtractConfig{Archive: archive, Destination: dest, Workers: 2,
+				KeepGoing: keepGoing, Restore: RestoreOptions{Permissions: true, Owner: meta.IsRoot()}})
+		})
+		for _, what := range open.m {
+			t.Errorf("fault %s: %s stays open", cmp.Or(ff.failed, "none"), what)
+		}
+		return dest, stats, err
+	}
+
+	count := &faultFS{}
+	dest, _, err := run(count)
+	if err != nil {
+		t.Fatalf("with no fault: %v", err)
+	}
+	testutil.CompareTrees(t, wantRoot, dest, opt)
+	t.Logf("%d operations", count.n)
+
+	for k := 1; k <= count.n; k++ {
+		ff := &faultFS{failAt: k}
+		dest, stats, err := run(ff)
+		what := ff.failed
+		if what == "" {
+			what = "none"
+		}
+		switch {
+		case err != nil && IsDamage(err):
+			t.Errorf("fault %s: reported as damage: %v", what, err)
+		case errors.Is(err, fsutil.ErrUnsafePath):
+			// No path of the archive goes through a link.
+			t.Errorf("fault %s: reported as an unsafe path: %v", what, err)
+		case err == nil && stats.Failed <= 0 && ff.failed != "" && !ff.harmless:
+			t.Errorf("fault %s: the extraction reported success (%d failed)", what, stats.Failed)
+		case err != nil && !errors.Is(err, syscall.EIO) && !errors.Is(err, syscall.ENOSPC):
+			// The error is the fault, not what came of it later: a
+			// link that was not made, and then not found.
+			t.Errorf("fault %s: the error is not the fault: %v", what, err)
+		}
+		if !strings.HasPrefix(ff.failed, "remove ") {
+			for _, p := range partFiles(t, dest) {
+				t.Errorf("fault %s: %s stays behind", what, p)
+			}
+		}
 	}
 }
 

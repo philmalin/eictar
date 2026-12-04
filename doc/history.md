@@ -863,3 +863,28 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   `meta.KeepAccess` does nothing and returns nil. Four changes at its
   calls in `CompactArchive` and `Writer.setFinalMode` can then change
   nothing, and are in `tools/mutate/accepted.txt` as of another platform.
+- The mutation step of the gate on 0a566f1 reported nine entries of
+  `tools/mutate/accepted.txt` as found by the tests, and seven survivors
+  in `archive`.
+  - The nine entries are right. Each of their mutants passes the tests
+    when it runs alone. Under the load of eight runs at once,
+    `TestBlobsThatOverlapAreRefused` failed in 3 runs of 24,
+    and so it found mutants that it does not test. Its case "a member one
+    byte into another" moved the second member of the index into the first.
+    The workers write the blobs in the order that they finish, so the first
+    member of the index can have the last blob of the body. The moved blob
+    then ended after the body, and the reader refused it for that first.
+    The case now takes the first two blobs in the file. Under the same load,
+    the old test failed 27 runs of 320, and the new one none.
+  - `TestExtractFaultsAtTheParentOfALink`: a fault when the extraction
+    makes the directory of a link that is not a member of the archive, as
+    in an archive of `s/sym`. An extraction that ignored it was not found:
+    in the archive of `TestExtractFaultsAreNeverSilent`, each directory
+    was made before.
+  - `TestExtractionWorkersAreBoundedByMemory` requires 0 bytes for an empty
+    member. `TestLimitHeapCountsWhatIsInUse` requires a soft limit of the
+    memory in use and what all the workers need. `checkSoftLimit` only
+    required a limit of at least `--memory-limit`.
+  - `TestRepairBudgetIsTheDocumentedOne` requires 4 times the file size
+    plus 1 GiB, as eictar.1 says. `TestIndexBudgetAllowsExactlyTheBudget`
+    requires that an index of exactly the budget that is left is read.

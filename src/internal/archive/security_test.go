@@ -1,6 +1,7 @@
 package archive
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"os"
@@ -549,7 +550,13 @@ func TestBlobsThatOverlapAreRefused(t *testing.T) {
 			b.Offset, b.Length, b.Chunks, b.ChunkSize = a.Offset, a.Length, slices.Clone(a.Chunks), a.ChunkSize
 		}},
 		{"a member one byte into another", false, func(t *testing.T, ix *format.Index) {
+			// The first two blobs in the file, not in the index: the
+			// workers write the blobs in the order that they finish. The
+			// second blob then still ends in the body. With the first two
+			// members of the index, the moved blob could end after the
+			// body, and the reader refused it for that first.
 			m := blobMembers(ix)
+			slices.SortFunc(m, func(i, j int) int { return cmp.Compare(ix.Members[i].Offset, ix.Members[j].Offset) })
 			ix.Members[m[1]].Offset = ix.Members[m[0]].Offset + 1
 		}},
 		{"a member on a dictionary", true, func(t *testing.T, ix *format.Index) {

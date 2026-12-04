@@ -603,6 +603,47 @@ func smallRepairBudget(t *testing.T) {
 	repairBudgetBase = 0
 }
 
+// TestRepairBudgetIsTheDocumentedOne: a repair reads at most 4 times the
+// file size plus 1 GiB of index, as eictar.1 says under --repair. The other
+// tests make the 1 GiB small (smallRepairBudget), so they do not check it.
+func TestRepairBudgetIsTheDocumentedOne(t *testing.T) {
+	for _, size := range []int64{0, 96, 1 << 30} {
+		if got, want := repairBudget(size), 4*size+1<<30; got != want {
+			t.Errorf("repairBudget(%d) = %d, want %d", size, got, want)
+		}
+	}
+}
+
+// TestIndexBudgetAllowsExactlyTheBudget: a load whose index is exactly the
+// budget that is left reads it, and uses all of the budget. One byte less
+// stops it before it reads.
+func TestIndexBudgetAllowsExactlyTheBudget(t *testing.T) {
+	path := mkArchive(t, mutTree(t), false, "t")
+	r, err := Open(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := int64(r.Trailer().IndexLength)
+	r.Close()
+
+	budget := n
+	r, err = OpenWith(path, OpenOptions{indexBudget: &budget})
+	if err != nil {
+		t.Fatalf("with a budget of the %d bytes of the index: %v", n, err)
+	}
+	r.Close()
+	if budget != 0 {
+		t.Errorf("the budget left is %d, want 0", budget)
+	}
+	budget = n - 1
+	if _, err := OpenWith(path, OpenOptions{indexBudget: &budget}); !errors.Is(err, errIndexBudget) {
+		t.Errorf("with a budget of %d bytes, one less than the index: %v, want %v", n-1, err, errIndexBudget)
+	}
+	if budget != n-1 {
+		t.Errorf("a load that stopped used %d bytes of the budget", n-1-budget)
+	}
+}
+
 // TestRepairStopsOnCraftedTrailers: a file with a trailer every 96 bytes, each
 // one with a correct CRC and an index from the body start to itself, made
 // the repair hash about size*size/192 bytes. The repair now stops when the

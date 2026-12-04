@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/metrics"
 	"slices"
 	"strings"
 	"sync"
@@ -1690,6 +1691,12 @@ func TestExtractionWorkersAreBoundedByMemory(t *testing.T) {
 	if got := r.workerMemory([]*format.Member{sharer}, ownerOf); got != perZstd {
 		t.Errorf("workerMemory of a member that shares content = %d, want that of its owner, %d", got, perZstd)
 	}
+	// An empty member decodes nothing, so no decoder of it counts.
+	// codec.DecodeMemory gives 1 MiB or more also for a chunk of no bytes.
+	empty := xz(0)
+	if got := r.workerMemory([]*format.Member{&empty}, ownerOf); got != 0 {
+		t.Errorf("workerMemory of an empty member = %d, want 0", got)
+	}
 }
 
 // TestDefaultExtractBudget: a quarter of the RAM, or 512 MiB where the RAM
@@ -2416,6 +2423,45 @@ func TestDecodesSetASoftMemoryLimit(t *testing.T) {
 	}
 	if err := verify(64 << 20); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// limitHeapSink keeps the buffer of TestLimitHeapCountsWhatIsInUse from the
+// optimizer.
+var limitHeapSink []byte
+
+// TestLimitHeapCountsWhatIsInUse: the soft limit is the memory in use, and
+// then the --memory-limit or what all the workers need, whichever is more.
+// The memory in use does not count the pages that the runtime gave back to
+// the system. checkSoftLimit only requires a limit of at least the
+// --memory-limit, so it does not find a wrong sum.
+func TestLimitHeapCountsWhatIsInUse(t *testing.T) {
+	t.Setenv("GOMEMLIMIT", "")
+	var calls []int64
+	saved := setMemoryLimit
+	defer func() { setMemoryLimit = saved }()
+	setMemoryLimit = func(n int64) int64 {
+		calls = append(calls, n)
+		return 12345
+	}
+	// 64 MiB of garbage, so that the runtime has pages to give back.
+	limitHeapSink = make([]byte, 64<<20)
+	limitHeapSink[0] = 1
+	limitHeapSink = nil
+
+	// The workers need far more than the limit, and than this process holds.
+	const limit, workers, perWorker = 64 << 20, 4, 1 << 40
+	restore := limitHeap(limit, workers, perWorker)
+	s := []metrics.Sample{{Name: "/memory/classes/total:bytes"}}
+	metrics.Read(s)
+	total := int64(s[0].Value.Uint64())
+	restore()
+	if len(calls) != 2 || calls[1] != 12345 {
+		t.Fatalf("soft limits %v, want two, the second 12345", calls)
+	}
+	if inUse := calls[0] - workers*perWorker; inUse <= 0 || inUse >= total {
+		t.Errorf("soft limit %d: %d bytes in use beyond what the workers need, want more than 0 and less than the %d bytes that the runtime holds",
+			calls[0], inUse, total)
 	}
 }
 
