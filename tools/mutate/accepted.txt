@@ -207,16 +207,10 @@ src/internal/pipeline/spool.go: Spool.Close: operator: > → >=
 # Every index that a Reader holds passed Validate, in DecodeIndex, so these
 # checks cannot fail. They stay for a caller that builds an index by hand.
 
-src/internal/archive/reader.go: Reader.CodecName: if false: m.Codec < 0 || m.Codec >= len(r.index.Codecs) → false
-	Equivalent. Validate refuses a codec that is not -1 and not a catalog
-	position (doc/format.md 8.4).
-src/internal/archive/reader.go: Reader.CodecName: operator: || → &&
-	Equivalent. See the entry above.
-src/internal/archive/reader.go: Reader.CodecName: operator: >= → >
-	Equivalent. See the entry above.
 src/internal/archive/reader.go: Reader.writeMember: if false: err != nil → false
-	Equivalent. This is the error of CodecName, which cannot fail (see
-	above).
+	Equivalent. This is the error of CodecName. Validate refuses a codec
+	that is not -1 and not a catalog position (doc/format.md 8.4), so
+	CodecName cannot fail here.
 src/internal/archive/reader.go: Reader.writeMember: operator: < → <=
 	Equivalent. The codec is a catalog position (see above), so it is never
 	equal to the length of the catalog.
@@ -323,12 +317,6 @@ src/internal/archive/extract.go: extraction.finishDir: if false: err == nil → 
 	the CI job as root, restores one.
 src/internal/archive/extract.go: extraction.finishDir: operator: == → !=
 	Needs root. See the entry above.
-src/internal/archive/extract.go: extraction.parent: if false: dir != "." → false
-	Equivalent. MkdirAll of "." makes nothing.
-src/internal/archive/extract.go: extraction.writeSymlink: if false: dir != "." → false
-	Equivalent. MkdirAll of "." makes nothing.
-src/internal/archive/extract.go: extraction.extractHardlink: if false: dir != "." → false
-	Equivalent. MkdirAll of "." makes nothing.
 src/internal/archive/extract.go: extraction.extractFiles: operator: < → <=
 	Equivalent. Workers: 1 then means GOMAXPROCS workers. Only the number of
 	workers changes, and the result does not depend on it.
@@ -765,7 +753,7 @@ src/internal/archive/dict.go: Writer.switchEncoder: if false: err != nil → fal
 	NewEncoderWith accepts them.
 src/internal/archive/dict.go: Reader.dictFor: operator: >= → >
 	Equivalent. Validate refuses a codec that is not -1 and not in the
-	catalog (see Reader.CodecName).
+	catalog (doc/format.md 8.4).
 
 # --- archive: the dry runs and the table of owners (plan.go, dedup.go) ---
 

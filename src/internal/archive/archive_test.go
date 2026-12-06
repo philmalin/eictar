@@ -1656,6 +1656,7 @@ func TestExtractionWorkersAreBoundedByMemory(t *testing.T) {
 		{"room for four", []format.Member{zstd(64 << 20), zstd(4 << 20)}, 64, 4 * perZstd, 4},
 		{"xz holds a third chunk", []format.Member{xz(64 << 20), zstd(4 << 20)}, 64, 4 * perZstd, 2},
 		{"a codec that the index does not have", []format.Member{{Codec: 7, ChunkSize: 64 << 20}}, 64, 4 * perZstd, 4},
+		{"a codec one past the catalog", []format.Member{{Codec: 2, ChunkSize: 64 << 20}}, 64, 4 * perZstd, 4},
 		{"never below one", []format.Member{zstd(64 << 20)}, 64, 1, 1},
 		{"small chunks unaffected", []format.Member{zstd(64 << 10)}, 8, 1 << 30, 8},
 	} {

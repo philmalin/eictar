@@ -863,11 +863,12 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   `meta.KeepAccess` does nothing and returns nil. Four changes at its
   calls in `CompactArchive` and `Writer.setFinalMode` can then change
   nothing, and are in `tools/mutate/accepted.txt` as of another platform.
-- The mutation step of the gate on 0a566f1 reported nine entries of
+- The mutation step of the gate on 0a566f1 reported 31 entries of
   `tools/mutate/accepted.txt` as found by the tests, and seven survivors
   in `archive`.
-  - The nine entries are right. Each of their mutants passes the tests
-    when it runs alone. Under the load of eight runs at once,
+  - Of the entries that were run alone, each mutant passed the tests. Two
+    entries were not run alone, and the tests did find them (see the gate
+    on ef03937). Under the load of eight runs at once,
     `TestBlobsThatOverlapAreRefused` failed in 3 runs of 24,
     and so it found mutants that it does not test. Its case "a member one
     byte into another" moved the second member of the index into the first.
@@ -888,3 +889,25 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   - `TestRepairBudgetIsTheDocumentedOne` requires 4 times the file size
     plus 1 GiB, as eictar.1 says. `TestIndexBudgetAllowsExactlyTheBudget`
     requires that an index of exactly the budget that is left is read.
+- The mutation step of the gate on ef03937 reported four entries of
+  `tools/mutate/accepted.txt` as found by the tests, and one survivor in
+  `archive`. Each mutant was run alone, and the tests find each one.
+  - The check of the codec in `Reader.CodecName` is not equivalent.
+    `Reader.workerMemory` calls `CodecName` for a member that it has not
+    checked, and `TestExtractionWorkersAreBoundedByMemory` has a member
+    with a codec that the index does not have. Since finding 24, a change
+    to the check makes the test fail with an index out of range. A new case
+    with the codec one past the catalog also finds the change of `>=` to
+    `>`. The three entries are removed.
+  - The entries for the check of `dir != "."` in `writeSymlink` and
+    `extractHardlink` said that `MkdirAll` of "." makes nothing. The
+    mutant does not call `MkdirAll` at all, so a link in a directory that
+    is not a member has no directory. `TestExtractFaultsAtTheParentOfALink`
+    finds it. The entries, and the same one for `extraction.parent`, are
+    removed.
+  - The survivor ignored an error of `MkdirAll` in `extraction.parent`.
+    `writeSymlink` makes the directory before it calls `parent`, so for a
+    link the directory is in the cache of the destination, and `MkdirAll`
+    does nothing that can fail. `TestExtractFaultsAtTheParentOfALink` now
+    also has a pipe in a directory that is not a member, `p/pipe`, and a
+    fault there finds the mutant.

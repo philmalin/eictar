@@ -2430,12 +2430,13 @@ removed. On Linux, <code>meta.KeepAccess</code> does nothing and returns
 nil. Four changes at its calls in <code>CompactArchive</code> and
 <code>Writer.setFinalMode</code> can then change nothing, and are in
 <code>tools/mutate/accepted.txt</code> as of another platform.</li>
-<li>The mutation step of the gate on 0a566f1 reported nine entries of
+<li>The mutation step of the gate on 0a566f1 reported 31 entries of
 <code>tools/mutate/accepted.txt</code> as found by the tests, and seven
 survivors in <code>archive</code>.
 <ul>
-<li>The nine entries are right. Each of their mutants passes the tests
-when it runs alone. Under the load of eight runs at once,
+<li>Of the entries that were run alone, each mutant passed the tests.
+Two entries were not run alone, and the tests did find them (see the
+gate on ef03937). Under the load of eight runs at once,
 <code>TestBlobsThatOverlapAreRefused</code> failed in 3 runs of 24, and
 so it found mutants that it does not test. Its case “a member one byte
 into another” moved the second member of the index into the first. The
@@ -2459,6 +2460,36 @@ need. <code>checkSoftLimit</code> only required a limit of at least
 file size plus 1 GiB, as eictar.1 says.
 <code>TestIndexBudgetAllowsExactlyTheBudget</code> requires that an
 index of exactly the budget that is left is read.</li>
+</ul></li>
+<li>The mutation step of the gate on ef03937 reported four entries of
+<code>tools/mutate/accepted.txt</code> as found by the tests, and one
+survivor in <code>archive</code>. Each mutant was run alone, and the
+tests find each one.
+<ul>
+<li>The check of the codec in <code>Reader.CodecName</code> is not
+equivalent. <code>Reader.workerMemory</code> calls
+<code>CodecName</code> for a member that it has not checked, and
+<code>TestExtractionWorkersAreBoundedByMemory</code> has a member with a
+codec that the index does not have. Since finding 24, a change to the
+check makes the test fail with an index out of range. A new case with
+the codec one past the catalog also finds the change of
+<code>&gt;=</code> to <code>&gt;</code>. The three entries are
+removed.</li>
+<li>The entries for the check of <code>dir != &quot;.&quot;</code> in
+<code>writeSymlink</code> and <code>extractHardlink</code> said that
+<code>MkdirAll</code> of “.” makes nothing. The mutant does not call
+<code>MkdirAll</code> at all, so a link in a directory that is not a
+member has no directory.
+<code>TestExtractFaultsAtTheParentOfALink</code> finds it. The entries,
+and the same one for <code>extraction.parent</code>, are removed.</li>
+<li>The survivor ignored an error of <code>MkdirAll</code> in
+<code>extraction.parent</code>. <code>writeSymlink</code> makes the
+directory before it calls <code>parent</code>, so for a link the
+directory is in the cache of the destination, and <code>MkdirAll</code>
+does nothing that can fail.
+<code>TestExtractFaultsAtTheParentOfALink</code> now also has a pipe in
+a directory that is not a member, <code>p/pipe</code>, and a fault there
+finds the mutant.</li>
 </ul></li>
 </ul>
 </body>

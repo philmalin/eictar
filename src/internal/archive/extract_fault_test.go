@@ -330,17 +330,23 @@ func TestExtractFaultsAreNeverSilent(t *testing.T) {
 }
 
 // TestExtractFaultsAtTheParentOfALink: the rules of
-// TestExtractFaultsAreNeverSilent, for links whose directory is not a member
-// of the archive, as in an archive of the paths s/sym and u/link.txt. The
-// extraction then makes the directory when it makes the link. In the archive
-// of TestExtractFaultsAreNeverSilent, each directory was made before, so a
-// fault never hit this step, and an extraction that ignored it was not found.
+// TestExtractFaultsAreNeverSilent, for links and a pipe whose directory is
+// not a member of the archive, as in an archive of the paths s/sym,
+// u/link.txt and p/pipe. The extraction then makes the directory when it
+// makes the node. In the archive of TestExtractFaultsAreNeverSilent, each
+// directory was made before, so a fault never hit this step, and an
+// extraction that ignored it was not found.
 func TestExtractFaultsAtTheParentOfALink(t *testing.T) {
 	tree := testutil.NewTree(t)
 	tree.Text("t/a.txt", 0o644, "alpha")
 	tree.Hardlink("u/link.txt", "t/a.txt")
 	tree.Symlink("s/sym", "a.txt")
-	archive := mkArchive(t, tree, false, "t/a.txt", "u/link.txt", "s/sym")
+	paths := []string{"t/a.txt", "u/link.txt", "s/sym"}
+	if pipesExtracted(t) {
+		tree.Fifo("p/pipe", 0o644)
+		paths = append(paths, "p/pipe")
+	}
+	archive := mkArchive(t, tree, false, paths...)
 	// The directories are made by the extraction, so their modes and times
 	// are not those of the tree.
 	checkExtractFaults(t, tree.Root, archive, false, false, testutil.CompareOptions{Hardlinks: true})
