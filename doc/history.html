@@ -2491,6 +2491,13 @@ does nothing that can fail.
 a directory that is not a member, <code>p/pipe</code>, and a fault there
 finds the mutant.</li>
 </ul></li>
+<li>On Unix, the passphrase prompt now adds the function that turns the
+echo on again before it turns the echo off (finding 40). Before, it
+added the function after, and a signal between the two left the echo
+off. <code>TestSignalAtThePromptRestoresTheEcho</code> found it in CI:
+the test signals as soon as the echo is off.
+<code>TestSignalJustAfterTheEchoGoesOff</code> signals at that point
+each time.</li>
 </ul>
 </body>
 </html>

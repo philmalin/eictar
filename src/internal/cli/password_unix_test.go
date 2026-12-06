@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/philmalin/eictar/src/internal/interrupt"
 )
 
 // TestReadPasswordLineEndsAtEOF: a terminal that has hung up gives 0 bytes
@@ -104,5 +106,47 @@ func TestReadPasswordSetsTheTerminal(t *testing.T) {
 	setTermios = func(_ int, s *unix.Termios) error { set = append(set, *s); return failed }
 	if _, err := readPassword(input(t, "pw\n")); !errors.Is(err, failed) || len(set) != 1 {
 		t.Errorf("the echo could not be turned off: %v, set %d times", err, len(set))
+	}
+}
+
+// TestSignalJustAfterTheEchoGoesOff: a signal that comes as soon as the
+// echo is off finds the function that turns it on again. Before, the
+// function was added after the echo went off, and a signal between the two
+// left the echo off.
+func TestSignalJustAfterTheEchoGoesOff(t *testing.T) {
+	savedGet, savedSet := getTermios, setTermios
+	t.Cleanup(func() { getTermios, setTermios = savedGet, savedSet })
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	w.WriteString("pw\n")
+	w.Close()
+
+	start := unix.Termios{Lflag: unix.ECHO}
+	var set []unix.Termios
+	signalled := false
+	var restored []unix.Termios
+	getTermios = func(int) (*unix.Termios, error) { s := start; return &s, nil }
+	setTermios = func(_ int, s *unix.Termios) error {
+		set = append(set, *s)
+		if s.Lflag&unix.ECHO == 0 && !signalled {
+			signalled = true
+			n := len(set)
+			interrupt.Cleanup()
+			restored = set[n:]
+		}
+		return nil
+	}
+	if _, err := readPassword(int(r.Fd())); err != nil {
+		t.Fatal(err)
+	}
+	if !signalled {
+		t.Fatal("the echo never went off")
+	}
+	if len(restored) != 1 || restored[0] != start {
+		t.Errorf("the signal set the terminal to %+v, want only %+v", restored, start)
 	}
 }

@@ -911,3 +911,9 @@ stream, or longer than its plaintext, but no version of eictar writes one.
     does nothing that can fail. `TestExtractFaultsAtTheParentOfALink` now
     also has a pipe in a directory that is not a member, `p/pipe`, and a
     fault there finds the mutant.
+- On Unix, the passphrase prompt now adds the function that turns the echo
+  on again before it turns the echo off (finding 40). Before, it added the
+  function after, and a signal between the two left the echo off.
+  `TestSignalAtThePromptRestoresTheEcho` found it in CI: the test signals
+  as soon as the echo is off. `TestSignalJustAfterTheEchoGoesOff` signals
+  at that point each time.

@@ -32,13 +32,14 @@ func readPassword(fd int) ([]byte, error) {
 	s.Lflag &^= unix.ECHO
 	s.Lflag |= unix.ICANON | unix.ISIG
 	s.Iflag |= unix.ICRNL
+	// A signal ends the program before the deferred call: the handler
+	// restores the terminal too (package interrupt). The handler is added
+	// before the echo goes off, so that no signal comes between the two.
+	defer interrupt.Add(func() { setTermios(fd, old) })()
 	// With the echo on, the passphrase shows on the screen: stop.
 	if err := setTermios(fd, &s); err != nil {
 		return nil, err
 	}
-	// A signal ends the program before the deferred call: the handler
-	// restores the terminal too (package interrupt).
-	defer interrupt.Add(func() { setTermios(fd, old) })()
 	defer setTermios(fd, old)
 	return readPasswordLine(func(b []byte) (int, error) {
 		for {
