@@ -917,3 +917,17 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   `TestSignalAtThePromptRestoresTheEcho` found it in CI: the test signals
   as soon as the echo is off. `TestSignalJustAfterTheEchoGoesOff` signals
   at that point each time.
+- The mutation step of the gate on b5d8275 ran `cli` for the first time
+  since audit pass 2, and found three survivors in the escape of `--json`
+  (finding 38).
+  - `TestEscapeJSONShortAndClean` escapes a character in a string shorter
+    than the 32 bytes that `escapeJSON` adds for the escapes. A change of
+    `+ 32` to `- 32` then makes a negative capacity. The test of finding
+    38 had long strings only.
+  - The same test requires that JSON with no character to escape comes
+    back as it is, with no copy. With no first check, the output was the
+    same, and no test found it.
+  - The error of the JSON encoder in `writeJSONList` cannot occur: each
+    field has a type that JSON encodes, and Validate gives the codec
+    parameters only integers and text strings. The change is in
+    `tools/mutate/accepted.txt` as equivalent.

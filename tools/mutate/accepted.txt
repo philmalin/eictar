@@ -1000,6 +1000,12 @@ src/internal/cli/ops.go: longColumns: operator: >= → >
 src/internal/cli/ops.go: modeString: operator: < → <=
 	Equivalent. At i = 9 the bit is 1 << (8 - 9) as a uint, which is 0, so
 	the extra pass changes nothing.
+src/internal/cli/ops.go: writeJSONList: if false: err != nil → false
+	Equivalent. Each field of jsonMember is a string, an integer, a bool, a
+	pointer to one of them, a list of integers or strings, or the codec.
+	Validate gives the codec parameters only integers and text strings
+	(doc/format.md 6). JSON encodes all of these, and a bytes.Buffer does
+	not fail a write.
 src/internal/cli/options.go: noOperation: operator: || → &&
 	Equivalent. noOperation runs only when resolveOperation failed: with no
 	operation, or with two or more. With none, each form is false. With

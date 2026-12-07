@@ -2498,6 +2498,23 @@ off. <code>TestSignalAtThePromptRestoresTheEcho</code> found it in CI:
 the test signals as soon as the echo is off.
 <code>TestSignalJustAfterTheEchoGoesOff</code> signals at that point
 each time.</li>
+<li>The mutation step of the gate on b5d8275 ran <code>cli</code> for
+the first time since audit pass 2, and found three survivors in the
+escape of <code>--json</code> (finding 38).
+<ul>
+<li><code>TestEscapeJSONShortAndClean</code> escapes a character in a
+string shorter than the 32 bytes that <code>escapeJSON</code> adds for
+the escapes. A change of <code>+ 32</code> to <code>- 32</code> then
+makes a negative capacity. The test of finding 38 had long strings
+only.</li>
+<li>The same test requires that JSON with no character to escape comes
+back as it is, with no copy. With no first check, the output was the
+same, and no test found it.</li>
+<li>The error of the JSON encoder in <code>writeJSONList</code> cannot
+occur: each field has a type that JSON encodes, and Validate gives the
+codec parameters only integers and text strings. The change is in
+<code>tools/mutate/accepted.txt</code> as equivalent.</li>
+</ul></li>
 </ul>
 </body>
 </html>

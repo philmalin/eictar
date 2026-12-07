@@ -386,3 +386,16 @@ func TestJSONEscapesTerminalControls(t *testing.T) {
 		}
 	}
 }
+
+// TestEscapeJSONShortAndClean: escapeJSON escapes a character in a string
+// shorter than the room it adds for the escapes, and gives JSON with no
+// such character back as it is, with no copy.
+func TestEscapeJSONShortAndClean(t *testing.T) {
+	if got := string(escapeJSON([]byte("\"\u0085\""))); got != `"\u0085"` {
+		t.Errorf("escapeJSON of a short string = %q, want %q", got, `"\u0085"`)
+	}
+	clean := []byte(`["na` + "ï" + `ve"]`)
+	if got := escapeJSON(clean); &got[0] != &clean[0] || !bytes.Equal(got, clean) {
+		t.Errorf("escapeJSON copied JSON that needs no escape: %q", got)
+	}
+}
