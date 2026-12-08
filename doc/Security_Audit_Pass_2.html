@@ -357,6 +357,7 @@
       padding-top   : 0.075em;
       padding-bottom: 0.075em;
       margin-left   : 0.5em;
+      margin-right  : 0.5em;
       text-align    : left;
    }
    .code-container .lineNum {
@@ -366,6 +367,7 @@
       padding-top   : 0.075em;
       padding-bottom: 0.075em;
       margin-left   : 3.5em;
+      margin-right  : 0.5em;
       text-align    : left;
       border-left   : thin solid #718FBC;
    }
@@ -501,174 +503,190 @@
    }
    .emath {
       font-family    : MathJax_Main,Times New Roman,serif;
-      font-size      : 110%;
-      letter-spacing : 0.2pt;
+      font-size      : 115%;
+      --sr           : .75;  /* '--' denotes variable */
    }
    div.emath {
-      margin-left   : 3%;
-      margin-top    : 0.5em;
-      margin-bottom : 0.5em;
-      max-width     : 97%;
+      margin    : .5em 0 .5em 3%;
+      max-width : 97%;
    }
-   table.matrix {
-      padding            : 0;
-      border-spacing     : 0;
-      margin-block-start : 0.1em;
-      margin-block-end   : 0.1em;
-   }
-   td.matrix {
+   span.emath { margin: 0 .05em; }
+   span.emath table.matrix { font-size: 80%; }
+   .emath .gr { font-family: MathJax_Math, MathJax_Main, serif; font-style: italic; }
+   .emath i { font-family: MathJax_Math, MathJax_Main, serif; }
+   .emath .s3 { margin-left: .1667em; }   /* thin,   3 mu */
+   .emath .s4 { margin-left: .2222em; }   /* medium, 4 mu */
+   .emath .s5 { margin-left: .2778em; }   /* thick,  5 mu */
+   .emath table.matrix { display: inline-table; vertical-align: middle;
+                         border-collapse: collapse; margin: .1em 0; }
+   .emath td.matrix {
       vertical-align : middle;
       text-align     : center;
+      padding        : .15em .25em;
+      line-height    : 1.2;
    }
-   td.lbracket {
-      font-size    : 20%;
-      border       : solid 1px black;
-      border-right : none;
+   .emath td.matrix:first-child { padding-left: .1em; }
+   .emath td.matrix:last-child { padding-right: .1em; }
+   .emath .fence        { display: inline-flex; align-items: stretch; }
+   .emath .fence > .body,
+   .emath .fence > .dg  { align-self: baseline; }
+   .emath .fence > .dg  { line-height: normal; }
+   .emath .d0 { font-family: MathJax_Main; }
+   .emath .d1 { font-family: MathJax_Size1; }
+   .emath .d2 { font-family: MathJax_Size2; }
+   .emath .d3 { font-family: MathJax_Size3; }
+   .emath .d4 { font-family: MathJax_Size4; }
+   /* [ ] | : borders, any height */
+   .emath .bk   { flex: none; box-sizing: border-box; width: .28em;
+                  margin: .05em .08em; border: 0 solid; }
+   .emath .bk.L { border-width: max(1px,.05em) 0 max(1px,.05em) .07em; }
+   .emath .bk.R { border-width: max(1px,.05em) .07em max(1px,.05em) 0; }
+   .emath .bk.V { width: 0; border-left-width: max(1px,.06em); margin: .05em .12em; }
+   /* ( ) { } : pieces from MathJax_Size4 */
+   .emath .xd         { display: flex; flex-direction: column; flex: none;
+                        font-family: MathJax_Size4; line-height: 0; will-change: transform; }
+   .emath .xd > .pc   { display: block; flex: none; }
+   .emath .xd > .pc > span { position: relative; }
+   .emath .xd > .ext  { flex: 1 1 0; min-height: 0; overflow: hidden; margin: -.02em 0; }
+   .emath .xd > .ext > span { display: block; line-height: 0; height: .3em;
+                              transform: scaleY(40); transform-origin: 0 0; }
+   .emath .xd.P       { width: .875em; }
+   .emath .xd.P > .pc { height: 1.809em; }
+   .emath .xd.P > .t > span { top: .904em; }
+   .emath .xd.P > .b > span { top: .915em; }
+   .emath .xd.P > .ext > span { padding-top: .36em; }   /* ink top .61 - .25 */
+   .emath .xd.C       { width: .889em; }
+   .emath .xd.C > .t, .emath .xd.C > .b { height: .909em; }
+   .emath .xd.C > .m  { height: 1.82em; }
+   .emath .xd.C > .t > span { top: .649em; }
+   .emath .xd.C > .m > span { top: .91em; }
+   .emath .xd.C > .b > span { top: -.24em; }
+   .emath .xd.C > .ext > span { padding-top: .06em; }   /* ink top .31 - .25 */
+   .emath .fraction {
+      display        : inline-block;
+      text-align     : center;
+      vertical-align : -.064em;
+      margin         : 0 .1em;
    }
-   td.rbracket {
-      font-size   : 20%;
-      border      : solid 1px black;
-      border-left : none;
+   .emath .fraction > .ftop {
+      display       : block;
+      padding       : 0 .15em .12em;
+      border-bottom : max(1px, .06em) solid;
    }
-   td.lpipe {
-      font-size    : 20%;
-      border-left  : solid 1px black;
+   .emath .fraction > .fdl {
+      display     : block;
+      line-height : 0;
    }
-   td.rpipe {
-      font-size    : 20%;
-      border-right : solid 1px black;
+   .emath .fraction .fbottom {
+      display        : inline-block;
+      vertical-align : top;
+      line-height    : 1.2;
+      padding        : .12em .15em 0;
    }
-   table.sum {
-      vertical-align : middle;
-      display        : inline-table;
-      margin-bottom  : 0.0em;
-      text-indent    : 0em;
+   .emath .sup, .emath .sub { font-size: calc(var(--sr) * 100%); line-height: 0; }
+   .emath .sup { vertical-align: calc( .45em / var(--sr));  }   /* 0.45 em of the parent */
+   .emath .sub { vertical-align: calc(-.25em / var(--sr)); }   /* 0.25 em of the parent */
+   .emath .ss {
+      display        : inline-block;
+      font-size      : calc(var(--sr) * 100%);
+      line-height    : calc(.7125 / var(--sr));
+      vertical-align : calc(-.25em / var(--sr));
+      text-align     : left;
    }
-   .emath div.fraction {
-      display            : inline-grid;
-      grid-template-rows : 50% 50%;
-      vertical-align     : middle;
-      text-align         : center;
-      padding            : 0 0.10em;
+   .emath .ss > span { display: block; }
+   .emath .bigop {
+      font-family : MathJax_Size2, Times New Roman, serif;
    }
-   .emath span.ftop {
-      align-self : end;
-      padding    : 0 0.15em 0.1em;
-   }
-   .emath span.fbottom {
-      border-top : 1px solid #000;
-      align-self : start;
-      padding    : 0.1em 0.15em 0;
-   }
-   .emath .supsub {
-      display         : inline-flex;
-      flex-direction  : column;
-      justify-content : space-between;
-      vertical-align  : middle;
-      font-size       : 80%;
-   }
-   .emath .supsubitem {
-      margin-top : -0.2em;
-      margin-bottom : -0.2em;
-      text-align    : left;
-   }
+   .emath .ss.ssint { vertical-align: calc(-.9em / var(--sr)); }
+   .emath .ss.ssint > span:first-child { margin-left: calc(.39em / var(--sr)); }
+   .emath .ss.ssint > span:last-child  { margin-top: calc(1.275em / var(--sr)); }
+   .emath .ss.ssop  { vertical-align: calc(-.4875em / var(--sr)); }
+   .emath .ss.ssop  > span:last-child  { margin-top: calc(.4575em / var(--sr)); }
    .emath .sum {
-      display            : inline-grid;
-      grid-template-rows : 25% 50% 25%;
-      vertical-align     : middle;
-      align-items        : center;
-      text-align         : center;
+      display        : inline-block;
+      text-align     : center;
+      vertical-align : -.71em;
+      margin         : 0 .1em;
+      padding-top    : .1em;
    }
-   .emath .sum .stop {
-      font-size  : 80%;
-      align-self : end;
+   .emath .sum > .stop {
+      display     : block;
+      font-size   : calc(var(--sr) * 100%);
+      line-height : 1.1;
+      padding-bottom: .1em;
    }
-   .emath .sum .smiddle {
-      font-size     : 100%;
-      align-self    : center;
-      margin-bottom : 0.1em;
+   .emath .sum > .smiddle {
+      display     : block;
+      font-family : MathJax_Size2, Times New Roman, serif;
+      line-height : 1.3;
+   }
+   .emath .sum > .sbl {
+      display     : block;
+      line-height : 0;
    }
    .emath .sum .sbottom {
-      font-size  : 80%;
-      align-self : start;
+      display        : inline-block;
+      vertical-align : top;
+      font-size      : calc(var(--sr) * 100%);
+      line-height    : 1.1;
    }
+   .emath .sum > .stop .based > .sub,
+   .emath .sum > .stop .based > .ss { margin-bottom: 0; }
+   .emath .acc     { display: inline-block; position: relative; line-height: 1; }
+   .emath .acc.lc > *,
+   .emath .acc.uc > * { line-height: 0; }
+   .emath .acc.uc  { padding-top: .1em; }
+   .emath .acc.bx  { padding-top: .3em; }
+   .emath .acc > .a,
+   .emath .acc > .ln { position: absolute; left: 0; right: 0; }
+   /* glyph accents */
+   .emath .acc > .a       { line-height: 0; text-align: center; font-style: normal;
+                            bottom: .5em; }
+   .emath .acc.uc > .a    { bottom: .74em; }
+   .emath .acc.bx > .a    { bottom: auto; top: .47em; }
+   .emath .acc > .a.td    { letter-spacing: -.32em; padding-right: .32em; }
+   .emath .acc.it > .a    { left: .1em;  right: -.1em;  }
+   .emath .acc.it.uc > .a { left: .16em; right: -.16em; }
+   /* line accents */
+   .emath .acc > .ln      { bottom: .78em; margin: 0 .03em;
+                            border-top: max(1px, .04em) solid; }
+   .emath .acc.uc > .ln   { bottom: 1.02em; }
+   .emath .acc.bx > .ln   { bottom: calc(100% - .25em); }
+   .emath .acc.it > .ln    { left: .08em; right: -.04em; }
+   .emath .acc.it.uc > .ln { left: .14em; right: -.1em;  }
+   .emath .acc > .ln.d { height: .06em; border-bottom: max(1px, .04em) solid; }
+   .emath .acc > .ln.t { height: .16em; border-bottom: max(1px, .04em) solid;
+      background: linear-gradient(currentColor, currentColor) center / 100% max(1px, .04em) no-repeat; }
+   .emath .based {
+      display     : inline-flex;
+      align-items : flex-end;
+   }
+   .emath .based > .sup,
+   .emath .based > .sub,
+   .emath .based > .ss  { line-height: 1; }
+   .emath .based > .sup { align-self: flex-start; margin-top: calc(-.15em / var(--sr)); }
+   .emath .based > .sub { margin-bottom: calc(-.15em / var(--sr)); }
+   .emath .based > .ss {
+      display         : flex;
+      flex-direction  : column;
+      justify-content : space-between;
+      align-self      : stretch;
+      margin          : calc(-.15em / var(--sr)) 0;
+   }
+   /* Third level and deeper: no further reduction. */
+   .emath :is(.sup, .sub, .ss, .stop, .sbottom)
+          :is(.sup, .sub, .ss, .stop, .sbottom)
+          :is(.sup, .sub, .ss, .stop, .sbottom) { --sr: 1; }
    .emath .quotation {
       font-family : Bitter,Merriweather,Bookman Old Style,serif ;
       font-size   : 90%;
    }
-   .emath .root {
-      display: inline-block;
-      vertical-align: middle;
-      border-top: 1px solid;
-      border-left: 1px solid;
-      transform: skew(-15deg);
-      transform-origin: bottom left;
-      margin: 0 10px;
-      position: relative;
-   }
-   .emath .root:before {
-      content: "";
-      position: absolute;
-      bottom: 0;
-      height: 40%;
-      width: 5px;
-      left: -5px;
-      border-top: 1px solid;
-      border-right: 1px solid;
-      transform: skew(30deg);
-      transform-origin: bottom right;
-   }
-   .emath .radicand {
-      display: inline-block;
-      padding-left: 0.5em;
-      transform: skew(15deg);
-   }
-   .emath .overbar {
-      position: relative;
-   }
-   .emath .overbar::after {
-      content    : var(--overbar-content);
-      line-height: 100%;
-      position   : absolute;
-      width      : 100%;
-      height     : 100%;
-      left       : 0;
-      top        :50%;
-      transform  : translateX(var(--overbar-translateX)) translateY(var(--overbar-translateY));
-      text-align : center;
-   }
-   table.frac {
-      vertical-align : middle;
-      display        : inline-table;
-      margin-bottom  : 0.5em;
-      margin-left    : 0.3em;
-      margin-right   : 0.3em;
-      text-indent    : 0em;
-   }
-   span.sumchar {
-      font-size: 160%;
-   }
-   span.sumsup {
-      font-size: 80%;
-   }
-   span.sumsub {
-      font-size: 80%;
-   }
-   .supsub {
-      line-height: 1.8;
-   }
-   table.tsupsub {
-      border-collapse : collapse;
-      font-size       : 80%;
-      position        : relative;
-      vertical-align  : middle;
-      display         : inline-table;
-      text-indent     : 0em;
-   }
-   td.tsupsub {
-      padding     : 0;
-      position    : relative;
-      text-indent : 0em;
+   .emath .root        { display: inline-flex; align-items: stretch; margin: 0 .1em; }
+   .emath .root > .rad { align-self: baseline; padding: .12em .1em 0 .05em;
+                         border-top: max(1px, .06em) solid; }
+   .emath .root > .sign {
+      width: .6em; flex: none;
+      background: no-repeat 0 0 / 100% 100% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 100' preserveAspectRatio='none'%3E%3Cpath d='M0 57 L12 48 L28.5 87 L55 0 L60 0 L28 100 L24 100 L8 53 L1.5 58.5 Z'/%3E%3C/svg%3E");
    }
 }
 @media screen
@@ -803,7 +821,7 @@
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 26, 29 to 34, 37 to 41 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. No finding is open. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> findings 13 to 26, 29 to 34, 37 to 41 and 43 are fixed in v1.1.5. Findings 27, 28, 35, 36, 42 and 44 are documented in v1.1.5, with no change to the code. No finding is open. </div>
 </td>
 </tr>
 </tbody>
@@ -886,7 +904,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -898,7 +916,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -910,7 +928,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -922,7 +940,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -934,7 +952,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -946,7 +964,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -958,7 +976,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -970,7 +988,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -982,7 +1000,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -994,7 +1012,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1006,7 +1024,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1018,7 +1036,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1030,7 +1048,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1042,7 +1060,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1054,7 +1072,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1066,7 +1084,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1078,7 +1096,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1090,7 +1108,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1102,7 +1120,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1114,7 +1132,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1126,7 +1144,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1138,7 +1156,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1150,7 +1168,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1162,7 +1180,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1174,7 +1192,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1186,7 +1204,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1198,7 +1216,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1210,7 +1228,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1222,7 +1240,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1234,7 +1252,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Tested </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1246,7 +1264,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Fixed in v1.1.5 </div>
 </td>
 </tr>
 <tr>
@@ -1258,7 +1276,7 @@ names one finding in both documents.</div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Code </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented after v1.1.4 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Documented in v1.1.5 </div>
 </td>
 </tr>
 </tbody>
@@ -1384,7 +1402,7 @@ name (<tt class="code">Lstat</tt>, then compare with the open directory). Never 
 to the destination itself. Set the times through the open descriptor. When a
 directory member meets a link on disk, replace the link (as GNU tar does) or
 refuse the member. The fix of finding 14 also closes this one.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4, with the fix of finding 14. A link at the name
+<div class="par"><b>Status.</b> Fixed in v1.1.5, with the fix of finding 14. A link at the name
 of a directory member is refused with exit 3, and no directory below the
 destination can be the destination itself. <tt class="code">TestExtractDoesNotChangeTheDestinationThroughALink</tt>
 tests the three archives above, and <tt class="code">TestBeneathForgetsAReplacedDirectory</tt>
@@ -1422,7 +1440,7 @@ from the destination descriptor, and do the last operation with an <tt class="co
 call. Keep <tt class="code">os.Root</tt> as a second barrier. Until then, correct design
 <a href = "design.html#extraction-reads-disk">§14.3</a>, and warn against an
 extraction as root into a tree where other users own directories.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">beneath</tt>, in
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">beneath</tt>, in
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dest.&#8203;go</tt>, opens each directory of a path one
 name at a time through <tt class="code">os.Root</tt>, refuses a link, and checks that the
 directory that it opened is the one that it looked at. <tt class="code">os.Root</tt> stays as
@@ -1458,7 +1476,7 @@ to each link, read it and go on with its target, to at most 40 links. Do not
 call <tt class="code">EvalSymlinks</tt>. Then open the parent of the target, and do the open of
 the old file, the create of the temporary file and the rename relative to
 that directory descriptor.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">resolveArchive</tt>, in
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">resolveArchive</tt>, in
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;resolve_&#8203;other.&#8203;go</tt>, is the one pass: it reads
 each name with <tt class="code">Lstat</tt>, applies the rule to each link, and continues with
 the target of the link, to at most 40 links. On Unix, create and compact no
@@ -1492,7 +1510,7 @@ own link to the planted link replaced the victim file. The review confirmed
 the gap in the code.</div>
 <div class="par"><b>Fix.</b> The one-pass resolution of finding 15, which applies the rule to
 every link that it follows, also inside a link target.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4, with the fix of finding 15.
+<div class="par"><b>Status.</b> Fixed in v1.1.5, with the fix of finding 15.
 <tt class="code">TestCreateChecksALinkInsideALinkTarget</tt> and
 <tt class="code">TestCompactChecksALinkInsideALinkTarget</tt> test the two links of the attack.
 The create and the compact stop with exit 3, and the victim stays.</div>
@@ -1517,7 +1535,7 @@ the archive had mode 0666.</div>
 directory that everyone can write, refuse a file that neither the caller nor
 the owner of the directory owns (exit 3), as the kernel does. In other cases,
 use <tt class="code">0666</tt> less the umask.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. The caller's own file gives its mode, as
+<div class="par"><b>Status.</b> Fixed in v1.1.5. The caller's own file gives its mode, as
 before. In a sticky directory that everyone can write, a file that neither
 the caller nor the owner of the directory owns is refused with exit 3. Any
 other file of another user gives <tt class="code">0666</tt> less the umask, with no bit that the
@@ -1546,7 +1564,7 @@ message above. The review reproduced this on a separate build.</div>
 <div class="par"><b>Fix.</b> On <tt class="code">-c</tt> (and <tt class="code">-n -c</tt>), a passphrase source without <tt class="code">-e</tt> is a
 usage error (exit 2). Do not make it imply <tt class="code">-e</tt>: an explicit error is the
 same as for the other options.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. On <tt class="code">-c</tt>, and on <tt class="code">-n -c</tt>, a passphrase
+<div class="par"><b>Status.</b> Fixed in v1.1.5. On <tt class="code">-c</tt>, and on <tt class="code">-n -c</tt>, a passphrase
 source without <tt class="code">-e</tt> is a usage error with exit 2, and the message names the
 source. <tt class="code">-e</tt> from a configuration file counts. The source does not stand
 for <tt class="code">-e</tt>. Design <a href = "design.html#encryption">§10.3</a> says so.
@@ -1632,7 +1650,7 @@ the number of keys and of catalog entries. Bound the decoded memory, not only
 the bytes: count the items of the CBOR before the decode, and weight each
 array of structures by the Go size of its element. Add the bound to design
 <a href = "design.html#extraction-reads-disk">§14.3</a>.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. A codec parameter is an integer or a text
+<div class="par"><b>Status.</b> Fixed in v1.1.5. A codec parameter is an integer or a text
 string, the catalog has at most 65536 entries, and an entry at most 64
 parameters. Before the decode, <tt class="code">decodedCost</tt>, in
 <tt class="code">src/&#8203;internal/&#8203;format/&#8203;cost.&#8203;go</tt>, reads the CBOR with the layout of
@@ -1670,7 +1688,7 @@ separate build.</div>
 the magic left out, read as a trailer whose index ends at the trailer and
 whose generation follows the one before. Better, offer to write the magic
 again.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">endsWithTrailer</tt>, in
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">endsWithTrailer</tt>, in
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go</tt>, also takes the last 96 bytes for a
 trailer when their CRC matches with the correct magic in place, and the
 index ends where the trailer starts. The CRC covers the magic, so then the
@@ -1710,7 +1728,7 @@ about the blob size for each 4.5 bytes of index.</div>
 offset, and refuse an overlap as a corrupt index. Apply the same rule in the
 second reader, and state it in format.md §8. Treat a negative dead space
 as damage.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">validateNoOverlap</tt>, in
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">validateNoOverlap</tt>, in
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;reader.&#8203;go</tt>, sorts the blobs of the members
 and the dictionaries by offset, and refuses two that share a byte as a
 corrupt index, exit 3. The second reader, <tt class="code">tools/ectread</tt>, has the same
@@ -1743,7 +1761,7 @@ same append warns and stores the file in full.</div>
 <div class="par"><b>Fix.</b> In <tt class="code">Validate</tt>, refuse an id above a bound such as 2<sup>63</sup>. In
 <tt class="code">OpenAppend</tt>, refuse an id that wraps. In dedup, keep the set of the old
 ids, and do not compare ids.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">Index.Validate</tt>, in
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">Index.Validate</tt>, in
 <tt class="code">src/&#8203;internal/&#8203;format/&#8203;index.&#8203;go</tt>, refuses a member id of 0 or above
 2<sup>63</sup>-1 (<tt class="code">MaxMemberID</tt>), so the highest id plus one cannot wrap. The
 check of id 0 was also not there: format.md said "never 0", and only
@@ -1780,7 +1798,7 @@ doubling of the size made it 3 to 4 times slower.</div>
 <div class="par"><b>Fix.</b> Give the scan a budget of bytes to hash, for example 4 times the
 file size plus 1 GiB, and stop with exit 3 when it is used. Do the cheap
 checks first: the index must end at the trailer.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. The candidates of one repair share a budget
+<div class="par"><b>Status.</b> Fixed in v1.1.5. The candidates of one repair share a budget
 of <tt class="code">4 × file size + 1 GiB</tt> bytes of index, in <tt class="code">RepairArchiveWith</tt>
 (<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go</tt>). <tt class="code">Reader.load</tt> takes the
 length of each index from the budget before it reads the index. When the
@@ -1813,7 +1831,7 @@ the archive decides how far the real use goes past the limit.</div>
 <div class="par"><b>Fix.</b> Give each codec a <tt class="code">DecodeMemory(chunk)</tt>, as <tt class="code">EncodeMemory</tt> does
 for the writer, and count it. Keep the xz dictionary in the decoder. Call
 <tt class="code">debug.SetMemoryLimit</tt> when <tt class="code">--memory-limit</tt> is given.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4, with four changes:</div>
+<div class="par"><b>Status.</b> Fixed in v1.1.5, with four changes:</div>
 <ul>
   <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> <tt class="code">codec.DecodeMemory</tt> gives what a decoder holds while it decodes:
   the chunk size and 1 MiB for xz, and 2 MiB for the other codecs, from
@@ -1867,7 +1885,7 @@ clears the screen and sets the window title.</div>
 <div class="par"><b>Fix.</b> Pass each string from the archive through <tt class="code">namesFor(stdout)</tt> in
 <tt class="code">writeInfo</tt>, with a test like <tt class="code">TestNamesOnATerminal</tt>. Refuse a catalog name
 that is not a known codec, and a parameter that is not printable.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. On a terminal, <tt class="code">writeInfo</tt> passes each
+<div class="par"><b>Status.</b> Fixed in v1.1.5. On a terminal, <tt class="code">writeInfo</tt> passes each
 codec name and parameter, and the archive path, through the escape of the
 listing. To a pipe or a file, the output is exact, as for names.
 <tt class="code">TestInfoEscapesTheCatalogOnATerminal</tt> uses a catalog entry that a member
@@ -1898,7 +1916,7 @@ archive must be encrypted": prompt as now, and refuse a plaintext archive.
 A configuration key such as <tt class="code">require-encryption</tt> lets a user set it once.
 Document the case in <a href = "design.html#integrity-its-limits">§14.4</a> and in
 the man page.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">-e</tt> on an operation on an existing archive
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">-e</tt> on an operation on an existing archive
 now says that the archive must be encrypted: <tt class="code">expectsEncryption</tt>, in
 <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;options.&#8203;go</tt>, includes it, and a plaintext archive
 gives exit 3 before the operation reads or writes anything. The
@@ -1933,7 +1951,7 @@ it added. When a generation adds one file, its stored size is exact.</div>
 page and the README. A sealed member count is possible in a later format
 version, but the old trailers of an append stay in the clear until a
 compact.</div>
-<div class="par"><b>Status.</b> Documented after v1.1.4, with no change to the format. Design
+<div class="par"><b>Status.</b> Documented in v1.1.5, with no change to the format. Design
 <a href = "design.html#what-observer-sees">§14.1</a> no longer says that an observer
 sees only the size of the archive. A new item lists what each trailer shows,
 and says that <tt class="code">--compact</tt> removes the old trailers. The man page and the
@@ -1959,7 +1977,7 @@ the right guess made the sealed index 7 to 8 bytes shorter at the median of
 six runs.</div>
 <div class="par"><b>Fix.</b> Document it in <a href = "design.html#what-observer-sees">§14.1</a>. In code,
 pad the sealed index to a bucket size, or do not compress a sealed index.</div>
-<div class="par"><b>Status.</b> Documented after v1.1.4, with no change to the format. A new item
+<div class="par"><b>Status.</b> Documented in v1.1.5, with no change to the format. A new item
 in design <a href = "design.html#what-observer-sees">§14.1</a> describes the test of
 a name through the length of the sealed index, and the man page names it in
 SECURITY. The index is not padded.</div>
@@ -1984,7 +2002,7 @@ again, and the new file is <tt class="code">-rw-r----- user:users</tt>. Every me
 change.</div>
 <div class="par"><b>Fix.</b> Do as compact does: keep the old group when the system permits it,
 and clear the group bits and warn when it does not.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">inheritedMode</tt> takes the group of the
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">inheritedMode</tt> takes the group of the
 file that create replaces, and <tt class="code">Writer.setFinalMode</tt>, in
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go</tt>, gives it to the new archive.
 When the system does not permit that group, the new archive gets no group
@@ -2018,7 +2036,7 @@ clears removed.</div>
 10 of 2000 creates.</div>
 <div class="par"><b>Fix.</b> Make the temporary file with mode 0600, and set the final mode at
 the end, as compact does.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">createTemp</tt> makes the temporary file
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">createTemp</tt> makes the temporary file
 with mode 0600 less the umask. <tt class="code">Writer.setFinalMode</tt> gives the final mode
 after the trailer, just before the sync and the rename.
 <tt class="code">TestTheTemporaryFileOfCreateIsPrivate</tt> looks at the temporary file while
@@ -2041,7 +2059,7 @@ correct. <tt class="code">--json</tt> checks each write, and gives exit 4.</div>
 gets a short manifest and exit 0, and keeps it as correct.</div>
 <div class="par"><b>Fix.</b> Write the output through a <tt class="code">bufio.Writer</tt>, and give exit 4 when its
 <tt class="code">Flush</tt> fails.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">Run</tt> writes the standard output through
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">Run</tt> writes the standard output through
 an <tt class="code">outputWriter</tt>, which keeps the first error and writes nothing after
 it. When the operation ends with no other error, the run gives exit 4 and
 "writing the output". This covers each output, not only the five that the
@@ -2067,7 +2085,7 @@ before the run, and can then read the backups.</div>
 <div class="par"><b>Fix.</b> Also warn when the file is writable by group or others, or owned by
 a user other than the caller or root. Check the open file, so that the check
 and the read are of the same file.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. On Unix, a passphrase file that the group or
+<div class="par"><b>Status.</b> Fixed in v1.1.5. On Unix, a passphrase file that the group or
 other users can write, or that a user other than the caller or root owns,
 gives a warning, as one that they can read does. On Windows, an account that
 can write the file gives a warning too. The program now opens the file once,
@@ -2098,7 +2116,7 @@ owner, mode or xattrs, so the effect is small.</div>
 in a dot or a space, or a reserved name. Compare paths without case for
 collisions. The fix of finding 13 closes the case of the destination on all
 systems.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. On Windows, <tt class="code">checkPath</tt> in
+<div class="par"><b>Status.</b> Fixed in v1.1.5. On Windows, <tt class="code">checkPath</tt> in
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go</tt> refuses a member path with
 <tt class="code">\</tt> or <tt class="code">:</tt>, a name that ends in a dot or a space, or a device name,
 with exit 3. The rule is <tt class="code">fsutil.WindowsNameProblem</tt>, in
@@ -2132,7 +2150,7 @@ the change of owner then removes it. Design
 The failure is safe: a capability is lost, never added.</div>
 <div class="par"><b>Fix.</b> The owner first, then the xattrs, then the mode. Test it in the CI
 job that runs as root.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">extractFile</tt> and <tt class="code">finishDir</tt>, in
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">extractFile</tt> and <tt class="code">finishDir</tt>, in
 <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go</tt>, set the owner, then the xattrs,
 then the mode. <tt class="code">TestFileCapabilityOutlivesTheOwner</tt> extracts a file with
 a capability, with <tt class="code">-p --preserve-owner</tt>, and finds the capability. It
@@ -2156,7 +2174,7 @@ each key.</div>
 <div class="par"><b>Fix.</b> Name the creation time in <a href = "design.html#integrity-its-limits">§14.4</a>.
 In a later format version, bind the header into the input of the index
 digest.</div>
-<div class="par"><b>Status.</b> Documented after v1.1.4, with no change to the format. Design
+<div class="par"><b>Status.</b> Documented in v1.1.5, with no change to the format. Design
 <a href = "design.html#integrity-its-limits">§14.4</a> names the creation time as a
 field that the keyed digest does not cover, next to the trailer flags.</div>
 <div style="page-break-inside:avoid;">
@@ -2180,7 +2198,7 @@ that option, or after an interrupted write.</div>
 page that a truncation is a rollback, and that only <tt class="code">--compact</tt> removes the
 earlier generations. The defence stays the same: record the uuid and the
 generation in another place.</div>
-<div class="par"><b>Status.</b> Documented after v1.1.4. The item on a rollback in design
+<div class="par"><b>Status.</b> Documented in v1.1.5. The item on a rollback in design
 <a href = "design.html#integrity-its-limits">§14.4</a> now says that a truncation
 after an earlier trailer is enough, and that only <tt class="code">--compact</tt> removes the
 earlier generations. The man page says the same in SECURITY, with the
@@ -2199,7 +2217,7 @@ says that the reader sets the data key to zero when it closes. Create,
 compact and the change of passphrase do so.</div>
 <div class="par"><b>Fix.</b> Call <tt class="code">Keys.Zero</tt> in <tt class="code">Writer.Close</tt> and <tt class="code">Writer.abort</tt> for a
 writer that <tt class="code">OpenAppend</tt> made.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. A writer that <tt class="code">OpenAppend</tt> makes owns the
+<div class="par"><b>Status.</b> Fixed in v1.1.5. A writer that <tt class="code">OpenAppend</tt> makes owns the
 keys of the reader, and sets the data key to zero at the end of
 <tt class="code">Writer.Close</tt> and of <tt class="code">Writer.abort</tt>. The keys of a create stay those of
 its caller, which sets them to zero. <tt class="code">TestAppendSetsItsKeysToZero</tt> covers
@@ -2218,7 +2236,7 @@ name, for example with its extension reversed. Design
 name.</div>
 <div class="par"><b>Fix.</b> Write these characters as <tt class="code">\uXXXX</tt> after the encode, which is
 valid JSON, or correct the design.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. After the encode, <tt class="code">writeJSONList</tt> writes
+<div class="par"><b>Status.</b> Fixed in v1.1.5. After the encode, <tt class="code">writeJSONList</tt> writes
 each C1 control character and each character that changes the direction of
 the text as <tt class="code">\uXXXX</tt>: the same characters that the escapes on a terminal
 show as <tt class="code">\uHHHH</tt>. This applies to each string, so the link targets, the
@@ -2242,7 +2260,7 @@ stops with no message. <tt class="code">-h</tt> follows links by design
 only.</div>
 <div class="par"><b>Fix.</b> Open with <tt class="code">O_RDONLY</tt> and <tt class="code">O_NONBLOCK</tt>, as the other opens of the
 walk do.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">osSrcPaths.Open</tt> opens with
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">osSrcPaths.Open</tt> opens with
 <tt class="code">O_RDONLY|O_NONBLOCK</tt>, as the other opens of the walk do, and the check
 after the open refuses the FIFO as a file that changed after the walk.
 <tt class="code">TestFollowedLinkToAFIFODoesNotWait</tt> points the link at a FIFO after the
@@ -2266,7 +2284,7 @@ echo of the terminal, and turns it on again in a deferred call. Ctrl-C ends
 the process before that call, so the terminal stays with no echo.</div>
 <div class="par"><b>Fix.</b> Catch <tt class="code">SIGINT</tt>, <tt class="code">SIGTERM</tt> and <tt class="code">SIGHUP</tt>: restore the terminal,
 remove the temporary file, and exit with 130 or 143.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. The new package <tt class="code">interrupt</tt> catches the
+<div class="par"><b>Status.</b> Fixed in v1.1.5. The new package <tt class="code">interrupt</tt> catches the
 three signals, unless the program started with one ignored, as under
 <tt class="code">nohup</tt>. A create, each rewrite and the prompt register a function that
 undoes their work: it removes the temporary file, or sets the terminal back.
@@ -2305,7 +2323,7 @@ also on Windows. That stops a swap after the resolution, but not a junction
 that was there before it.</div>
 <div class="par"><b>Fix.</b> Copy the DACL of the old file before the rename. Refuse a reparse
 point in <tt class="code">-f</tt> that the caller does not own, or document the case.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. On Windows, <tt class="code">checkLinks</tt> now checks each
+<div class="par"><b>Status.</b> Fixed in v1.1.5. On Windows, <tt class="code">checkLinks</tt> now checks each
 reparse point of the path, junctions too, and <tt class="code">meta.MayFollow</tt> reads its
 tag and its owner from a handle. A symbolic link or a junction is followed
 only when its owner is the caller, the owner of its directory, SYSTEM, the
@@ -2337,7 +2355,7 @@ bounds the memory of the index, not the bytes that an extraction writes.</div>
 user sees the total in <tt class="code">-tv</tt> and <tt class="code">--info</tt> before an extraction. An option
 such as <tt class="code">--max-extract-bytes</tt>, or a check of free space against the
 selected total, lets a script bound it.</div>
-<div class="par"><b>Status.</b> Documented after v1.1.4, with no new option. A new item in design
+<div class="par"><b>Status.</b> Documented in v1.1.5, with no new option. A new item in design
 <a href = "design.html#extraction-reads-disk">§14.3</a> names the cost, and says
 that the limits there bound memory, not the bytes that an extraction
 writes. It and the man page tell the user to look at the total of
@@ -2356,7 +2374,7 @@ does not have is too new or damaged, so it must give exit 3
 mapping to an exit code, so it gives exit 4. A script can then take a
 damaged archive for a fault of the disk.</div>
 <div class="par"><b>Fix.</b> Map <tt class="code">codec.ErrUnknownCodec</tt> to exit 3, with a test.</div>
-<div class="par"><b>Status.</b> Fixed after v1.1.4. <tt class="code">exitCodeFor</tt> maps
+<div class="par"><b>Status.</b> Fixed in v1.1.5. <tt class="code">exitCodeFor</tt> maps
 <tt class="code">codec.ErrUnknownCodec</tt> to exit 3. A codec name from the user, in
 <tt class="code">-Z</tt>, <tt class="code">--recompress</tt> or the configuration, is a usage error before it
 gets there, and stays exit 2. <tt class="code">TestUnknownCodecInTheArchiveIsExit3</tt> names a
@@ -2375,7 +2393,7 @@ salt and a new key, so the reuse has no effect on the encryption. It breaks
 a rule that the format states.</div>
 <div class="par"><b>Fix.</b> Keep the highest id ever used, for example in the index, or correct
 format.md §8.3.</div>
-<div class="par"><b>Status.</b> Documented after v1.1.4. format.md §8.3 no longer says
+<div class="par"><b>Status.</b> Documented in v1.1.5. format.md §8.3 no longer says
 "never reused". It says how a writer gives an id, and that an id can be
 given again after a compact. The sketch of the index in design.eml says the
 same. The code does not change.</div>

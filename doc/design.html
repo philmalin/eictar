@@ -357,6 +357,7 @@
       padding-top   : 0.075em;
       padding-bottom: 0.075em;
       margin-left   : 0.5em;
+      margin-right  : 0.5em;
       text-align    : left;
    }
    .code-container .lineNum {
@@ -366,6 +367,7 @@
       padding-top   : 0.075em;
       padding-bottom: 0.075em;
       margin-left   : 3.5em;
+      margin-right  : 0.5em;
       text-align    : left;
       border-left   : thin solid #718FBC;
    }
@@ -501,174 +503,190 @@
    }
    .emath {
       font-family    : MathJax_Main,Times New Roman,serif;
-      font-size      : 110%;
-      letter-spacing : 0.2pt;
+      font-size      : 115%;
+      --sr           : .75;  /* '--' denotes variable */
    }
    div.emath {
-      margin-left   : 3%;
-      margin-top    : 0.5em;
-      margin-bottom : 0.5em;
-      max-width     : 97%;
+      margin    : .5em 0 .5em 3%;
+      max-width : 97%;
    }
-   table.matrix {
-      padding            : 0;
-      border-spacing     : 0;
-      margin-block-start : 0.1em;
-      margin-block-end   : 0.1em;
-   }
-   td.matrix {
+   span.emath { margin: 0 .05em; }
+   span.emath table.matrix { font-size: 80%; }
+   .emath .gr { font-family: MathJax_Math, MathJax_Main, serif; font-style: italic; }
+   .emath i { font-family: MathJax_Math, MathJax_Main, serif; }
+   .emath .s3 { margin-left: .1667em; }   /* thin,   3 mu */
+   .emath .s4 { margin-left: .2222em; }   /* medium, 4 mu */
+   .emath .s5 { margin-left: .2778em; }   /* thick,  5 mu */
+   .emath table.matrix { display: inline-table; vertical-align: middle;
+                         border-collapse: collapse; margin: .1em 0; }
+   .emath td.matrix {
       vertical-align : middle;
       text-align     : center;
+      padding        : .15em .25em;
+      line-height    : 1.2;
    }
-   td.lbracket {
-      font-size    : 20%;
-      border       : solid 1px black;
-      border-right : none;
+   .emath td.matrix:first-child { padding-left: .1em; }
+   .emath td.matrix:last-child { padding-right: .1em; }
+   .emath .fence        { display: inline-flex; align-items: stretch; }
+   .emath .fence > .body,
+   .emath .fence > .dg  { align-self: baseline; }
+   .emath .fence > .dg  { line-height: normal; }
+   .emath .d0 { font-family: MathJax_Main; }
+   .emath .d1 { font-family: MathJax_Size1; }
+   .emath .d2 { font-family: MathJax_Size2; }
+   .emath .d3 { font-family: MathJax_Size3; }
+   .emath .d4 { font-family: MathJax_Size4; }
+   /* [ ] | : borders, any height */
+   .emath .bk   { flex: none; box-sizing: border-box; width: .28em;
+                  margin: .05em .08em; border: 0 solid; }
+   .emath .bk.L { border-width: max(1px,.05em) 0 max(1px,.05em) .07em; }
+   .emath .bk.R { border-width: max(1px,.05em) .07em max(1px,.05em) 0; }
+   .emath .bk.V { width: 0; border-left-width: max(1px,.06em); margin: .05em .12em; }
+   /* ( ) { } : pieces from MathJax_Size4 */
+   .emath .xd         { display: flex; flex-direction: column; flex: none;
+                        font-family: MathJax_Size4; line-height: 0; will-change: transform; }
+   .emath .xd > .pc   { display: block; flex: none; }
+   .emath .xd > .pc > span { position: relative; }
+   .emath .xd > .ext  { flex: 1 1 0; min-height: 0; overflow: hidden; margin: -.02em 0; }
+   .emath .xd > .ext > span { display: block; line-height: 0; height: .3em;
+                              transform: scaleY(40); transform-origin: 0 0; }
+   .emath .xd.P       { width: .875em; }
+   .emath .xd.P > .pc { height: 1.809em; }
+   .emath .xd.P > .t > span { top: .904em; }
+   .emath .xd.P > .b > span { top: .915em; }
+   .emath .xd.P > .ext > span { padding-top: .36em; }   /* ink top .61 - .25 */
+   .emath .xd.C       { width: .889em; }
+   .emath .xd.C > .t, .emath .xd.C > .b { height: .909em; }
+   .emath .xd.C > .m  { height: 1.82em; }
+   .emath .xd.C > .t > span { top: .649em; }
+   .emath .xd.C > .m > span { top: .91em; }
+   .emath .xd.C > .b > span { top: -.24em; }
+   .emath .xd.C > .ext > span { padding-top: .06em; }   /* ink top .31 - .25 */
+   .emath .fraction {
+      display        : inline-block;
+      text-align     : center;
+      vertical-align : -.064em;
+      margin         : 0 .1em;
    }
-   td.rbracket {
-      font-size   : 20%;
-      border      : solid 1px black;
-      border-left : none;
+   .emath .fraction > .ftop {
+      display       : block;
+      padding       : 0 .15em .12em;
+      border-bottom : max(1px, .06em) solid;
    }
-   td.lpipe {
-      font-size    : 20%;
-      border-left  : solid 1px black;
+   .emath .fraction > .fdl {
+      display     : block;
+      line-height : 0;
    }
-   td.rpipe {
-      font-size    : 20%;
-      border-right : solid 1px black;
+   .emath .fraction .fbottom {
+      display        : inline-block;
+      vertical-align : top;
+      line-height    : 1.2;
+      padding        : .12em .15em 0;
    }
-   table.sum {
-      vertical-align : middle;
-      display        : inline-table;
-      margin-bottom  : 0.0em;
-      text-indent    : 0em;
+   .emath .sup, .emath .sub { font-size: calc(var(--sr) * 100%); line-height: 0; }
+   .emath .sup { vertical-align: calc( .45em / var(--sr));  }   /* 0.45 em of the parent */
+   .emath .sub { vertical-align: calc(-.25em / var(--sr)); }   /* 0.25 em of the parent */
+   .emath .ss {
+      display        : inline-block;
+      font-size      : calc(var(--sr) * 100%);
+      line-height    : calc(.7125 / var(--sr));
+      vertical-align : calc(-.25em / var(--sr));
+      text-align     : left;
    }
-   .emath div.fraction {
-      display            : inline-grid;
-      grid-template-rows : 50% 50%;
-      vertical-align     : middle;
-      text-align         : center;
-      padding            : 0 0.10em;
+   .emath .ss > span { display: block; }
+   .emath .bigop {
+      font-family : MathJax_Size2, Times New Roman, serif;
    }
-   .emath span.ftop {
-      align-self : end;
-      padding    : 0 0.15em 0.1em;
-   }
-   .emath span.fbottom {
-      border-top : 1px solid #000;
-      align-self : start;
-      padding    : 0.1em 0.15em 0;
-   }
-   .emath .supsub {
-      display         : inline-flex;
-      flex-direction  : column;
-      justify-content : space-between;
-      vertical-align  : middle;
-      font-size       : 80%;
-   }
-   .emath .supsubitem {
-      margin-top : -0.2em;
-      margin-bottom : -0.2em;
-      text-align    : left;
-   }
+   .emath .ss.ssint { vertical-align: calc(-.9em / var(--sr)); }
+   .emath .ss.ssint > span:first-child { margin-left: calc(.39em / var(--sr)); }
+   .emath .ss.ssint > span:last-child  { margin-top: calc(1.275em / var(--sr)); }
+   .emath .ss.ssop  { vertical-align: calc(-.4875em / var(--sr)); }
+   .emath .ss.ssop  > span:last-child  { margin-top: calc(.4575em / var(--sr)); }
    .emath .sum {
-      display            : inline-grid;
-      grid-template-rows : 25% 50% 25%;
-      vertical-align     : middle;
-      align-items        : center;
-      text-align         : center;
+      display        : inline-block;
+      text-align     : center;
+      vertical-align : -.71em;
+      margin         : 0 .1em;
+      padding-top    : .1em;
    }
-   .emath .sum .stop {
-      font-size  : 80%;
-      align-self : end;
+   .emath .sum > .stop {
+      display     : block;
+      font-size   : calc(var(--sr) * 100%);
+      line-height : 1.1;
+      padding-bottom: .1em;
    }
-   .emath .sum .smiddle {
-      font-size     : 100%;
-      align-self    : center;
-      margin-bottom : 0.1em;
+   .emath .sum > .smiddle {
+      display     : block;
+      font-family : MathJax_Size2, Times New Roman, serif;
+      line-height : 1.3;
+   }
+   .emath .sum > .sbl {
+      display     : block;
+      line-height : 0;
    }
    .emath .sum .sbottom {
-      font-size  : 80%;
-      align-self : start;
+      display        : inline-block;
+      vertical-align : top;
+      font-size      : calc(var(--sr) * 100%);
+      line-height    : 1.1;
    }
+   .emath .sum > .stop .based > .sub,
+   .emath .sum > .stop .based > .ss { margin-bottom: 0; }
+   .emath .acc     { display: inline-block; position: relative; line-height: 1; }
+   .emath .acc.lc > *,
+   .emath .acc.uc > * { line-height: 0; }
+   .emath .acc.uc  { padding-top: .1em; }
+   .emath .acc.bx  { padding-top: .3em; }
+   .emath .acc > .a,
+   .emath .acc > .ln { position: absolute; left: 0; right: 0; }
+   /* glyph accents */
+   .emath .acc > .a       { line-height: 0; text-align: center; font-style: normal;
+                            bottom: .5em; }
+   .emath .acc.uc > .a    { bottom: .74em; }
+   .emath .acc.bx > .a    { bottom: auto; top: .47em; }
+   .emath .acc > .a.td    { letter-spacing: -.32em; padding-right: .32em; }
+   .emath .acc.it > .a    { left: .1em;  right: -.1em;  }
+   .emath .acc.it.uc > .a { left: .16em; right: -.16em; }
+   /* line accents */
+   .emath .acc > .ln      { bottom: .78em; margin: 0 .03em;
+                            border-top: max(1px, .04em) solid; }
+   .emath .acc.uc > .ln   { bottom: 1.02em; }
+   .emath .acc.bx > .ln   { bottom: calc(100% - .25em); }
+   .emath .acc.it > .ln    { left: .08em; right: -.04em; }
+   .emath .acc.it.uc > .ln { left: .14em; right: -.1em;  }
+   .emath .acc > .ln.d { height: .06em; border-bottom: max(1px, .04em) solid; }
+   .emath .acc > .ln.t { height: .16em; border-bottom: max(1px, .04em) solid;
+      background: linear-gradient(currentColor, currentColor) center / 100% max(1px, .04em) no-repeat; }
+   .emath .based {
+      display     : inline-flex;
+      align-items : flex-end;
+   }
+   .emath .based > .sup,
+   .emath .based > .sub,
+   .emath .based > .ss  { line-height: 1; }
+   .emath .based > .sup { align-self: flex-start; margin-top: calc(-.15em / var(--sr)); }
+   .emath .based > .sub { margin-bottom: calc(-.15em / var(--sr)); }
+   .emath .based > .ss {
+      display         : flex;
+      flex-direction  : column;
+      justify-content : space-between;
+      align-self      : stretch;
+      margin          : calc(-.15em / var(--sr)) 0;
+   }
+   /* Third level and deeper: no further reduction. */
+   .emath :is(.sup, .sub, .ss, .stop, .sbottom)
+          :is(.sup, .sub, .ss, .stop, .sbottom)
+          :is(.sup, .sub, .ss, .stop, .sbottom) { --sr: 1; }
    .emath .quotation {
       font-family : Bitter,Merriweather,Bookman Old Style,serif ;
       font-size   : 90%;
    }
-   .emath .root {
-      display: inline-block;
-      vertical-align: middle;
-      border-top: 1px solid;
-      border-left: 1px solid;
-      transform: skew(-15deg);
-      transform-origin: bottom left;
-      margin: 0 10px;
-      position: relative;
-   }
-   .emath .root:before {
-      content: "";
-      position: absolute;
-      bottom: 0;
-      height: 40%;
-      width: 5px;
-      left: -5px;
-      border-top: 1px solid;
-      border-right: 1px solid;
-      transform: skew(30deg);
-      transform-origin: bottom right;
-   }
-   .emath .radicand {
-      display: inline-block;
-      padding-left: 0.5em;
-      transform: skew(15deg);
-   }
-   .emath .overbar {
-      position: relative;
-   }
-   .emath .overbar::after {
-      content    : var(--overbar-content);
-      line-height: 100%;
-      position   : absolute;
-      width      : 100%;
-      height     : 100%;
-      left       : 0;
-      top        :50%;
-      transform  : translateX(var(--overbar-translateX)) translateY(var(--overbar-translateY));
-      text-align : center;
-   }
-   table.frac {
-      vertical-align : middle;
-      display        : inline-table;
-      margin-bottom  : 0.5em;
-      margin-left    : 0.3em;
-      margin-right   : 0.3em;
-      text-indent    : 0em;
-   }
-   span.sumchar {
-      font-size: 160%;
-   }
-   span.sumsup {
-      font-size: 80%;
-   }
-   span.sumsub {
-      font-size: 80%;
-   }
-   .supsub {
-      line-height: 1.8;
-   }
-   table.tsupsub {
-      border-collapse : collapse;
-      font-size       : 80%;
-      position        : relative;
-      vertical-align  : middle;
-      display         : inline-table;
-      text-indent     : 0em;
-   }
-   td.tsupsub {
-      padding     : 0;
-      position    : relative;
-      text-indent : 0em;
+   .emath .root        { display: inline-flex; align-items: stretch; margin: 0 .1em; }
+   .emath .root > .rad { align-self: baseline; padding: .12em .1em 0 .05em;
+                         border-top: max(1px, .06em) solid; }
+   .emath .root > .sign {
+      width: .6em; flex: none;
+      background: no-repeat 0 0 / 100% 100% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 100' preserveAspectRatio='none'%3E%3Cpath d='M0 57 L12 48 L28.5 87 L55 0 L60 0 L28 100 L24 100 L8 53 L1.5 58.5 Z'/%3E%3C/svg%3E");
    }
 }
 @media screen
@@ -779,13 +797,13 @@
 <tbody><tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Status </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M1 to M11 are complete, and v1.1.4 is the current release. The CI workflow passes on Linux, macOS, FreeBSD, NetBSD, OpenBSD and Windows (<a href = "#other-platforms">§15.1</a>). The six steps of the assurance plan (testing.md §5) are complete. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M1 to M11 are complete, and v1.1.5 is the current release. The CI workflow passes on Linux, macOS, FreeBSD, NetBSD, OpenBSD and Windows (<a href = "#other-platforms">§15.1</a>). The six steps of the assurance plan (testing.md §5) are complete. </div>
 </td>
 </tr>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Date </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 2026-11-24 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 2026-12-09 </div>
 </td>
 </tr>
 <tr>
@@ -1897,8 +1915,7 @@ last chunk can be shorter. The writer compresses each chunk separately. If
 the archive is encrypted, it then seals each chunk separately (<a href = "#aead-layer">§6.3</a>):</div>
 </div>
 <div class="code-container" style="page-break-inside : avoid;">
-<div class="noLineNum" style="padding-top:0.5em;">plaintext&#x00A0;chunk&#x00A0;-&gt;&#x00A0;compress&#x00A0;-&gt;&#x00A0;[seal]&#x00A0;-&gt;&#x00A0;bytes&#x00A0;appended&#x00A0;to&#x00A0;the&#x00A0;member's&#x00A0;blob</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-top:0.5em;padding-bottom:0.5em;">plaintext&#x00A0;chunk&#x00A0;-&gt;&#x00A0;compress&#x00A0;-&gt;&#x00A0;[seal]&#x00A0;-&gt;&#x00A0;bytes&#x00A0;appended&#x00A0;to&#x00A0;the&#x00A0;member's&#x00A0;blob</div>
 </div>
 <div class="par">The chunks are independent. No compressor state and no cipher state goes
 across a chunk boundary. For one large member, this independence gives four
@@ -1935,8 +1952,7 @@ compressed chunk is always shorter than its plaintext. Thus this test has
 only one meaning, and the reader uses it:</div>
 </div>
 <div class="code-container" style="page-break-inside : avoid;">
-<div class="noLineNum" style="padding-top:0.5em;">on-disk&#x00A0;length&#x00A0;==&#x00A0;plaintext&#x00A0;length&#x00A0;&#x00A0;&#x00A0;-&gt;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;chunk&#x00A0;is&#x00A0;stored</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-top:0.5em;padding-bottom:0.5em;">on-disk&#x00A0;length&#x00A0;==&#x00A0;plaintext&#x00A0;length&#x00A0;&#x00A0;&#x00A0;-&gt;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;chunk&#x00A0;is&#x00A0;stored</div>
 </div>
 <div class="par">This rule costs nothing. It also keeps an archive of data that is already
 compressed from growing larger than the data.</div>
@@ -2738,8 +2754,7 @@ as one AEAD message (<a href = "#aead-layer">§6.3</a>).</div>
 <div class="noLineNum">&#x00A0;&#x00A0;"len":&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&lt;uint64&gt;,&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;blob&#x00A0;length&#x00A0;on&#x00A0;disk</div>
 <div class="noLineNum">&#x00A0;&#x00A0;"chunks":&#x00A0;&#x00A0;[&#x00A0;&lt;uint32&gt;,&#x00A0;...&#x00A0;],&#x00A0;&#x00A0;#&#x00A0;on-disk&#x00A0;length&#x00A0;of&#x00A0;each&#x00A0;chunk</div>
 <div class="noLineNum">&#x00A0;&#x00A0;"dead":&#x00A0;&#x00A0;&#x00A0;&#x00A0;true&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;present&#x00A0;only&#x00A0;on&#x00A0;tombstones</div>
-<div class="noLineNum">}</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">}</div>
 </div>
 <div class="par">The catalog stores each codec's parameters as the values in effect, not as
 the text that the user typed. Many members can share one catalog entry. A
@@ -2965,8 +2980,7 @@ before it decodes anything.</div>
 <div class="noLineNum">&#x00A0;&#x00A0;"aead":&#x00A0;&#x00A0;&#x00A0;&#x00A0;"xchacha20poly1305",</div>
 <div class="noLineNum">&#x00A0;&#x00A0;"key":&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&lt;72&#x00A0;bytes&gt;,&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;the&#x00A0;data&#x00A0;key,&#x00A0;wrapped:&#x00A0;see&#x00A0;below</div>
 <div class="noLineNum">&#x00A0;&#x00A0;"recipients":&#x00A0;[...]&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;reserved&#x00A0;for&#x00A0;public-key&#x00A0;mode;&#x00A0;absent&#x00A0;today</div>
-<div class="noLineNum">}</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">}</div>
 </div>
 <div class="par">A reader that finds <tt class="code">recipients</tt> refuses the archive. Such an archive is
 addressed to public keys that this build does not know.</div>
@@ -2984,8 +2998,7 @@ crypto header stores the data key sealed under the KEK:</div>
 <div class="noLineNum">authK&#x00A0;&#x00A0;&#x00A0;&#x00A0;=&#x00A0;HKDF(dataK,&#x00A0;info&#x00A0;=&#x00A0;"eictar/v1/index-auth"&#x00A0;||&#x00A0;archive_uuid)</div>
 <div class="noLineNum">contentK&#x00A0;=&#x00A0;HKDF(dataK,&#x00A0;info&#x00A0;=&#x00A0;"eictar/v1/content"&#x00A0;&#x00A0;&#x00A0;&#x00A0;||&#x00A0;archive_uuid)</div>
 <div class="noLineNum">memberK&#x00A0;&#x00A0;=&#x00A0;HKDF(dataK,&#x00A0;info&#x00A0;=&#x00A0;"eictar/v1/member"&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;||&#x00A0;archive_uuid,&#x00A0;salt&#x00A0;=&#x00A0;member.salt)</div>
-<div class="noLineNum">dictK&#x00A0;&#x00A0;&#x00A0;&#x00A0;=&#x00A0;HKDF(dataK,&#x00A0;info&#x00A0;=&#x00A0;"eictar/v1/dict"&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;||&#x00A0;archive_uuid,&#x00A0;salt&#x00A0;=&#x00A0;dict.salt)</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">dictK&#x00A0;&#x00A0;&#x00A0;&#x00A0;=&#x00A0;HKDF(dataK,&#x00A0;info&#x00A0;=&#x00A0;"eictar/v1/dict"&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;||&#x00A0;archive_uuid,&#x00A0;salt&#x00A0;=&#x00A0;dict.salt)</div>
 </div>
 <div class="par">A wrong passphrase gives another KEK, and the seal of <tt class="code">key</tt> fails its tag. The
 reader reports that as a wrong passphrase, before it reads anything else.
@@ -3035,8 +3048,7 @@ eictar. The digest of a plaintext archive is the plain BLAKE3, as before.</div>
 <div class="noLineNum" style="padding-top:0.5em;">sealed&#x00A0;=&#x00A0;seal(memberK,&#x00A0;nonce,&#x00A0;compressed_chunk,&#x00A0;aad)</div>
 <div class="noLineNum">nonce&#x00A0;&#x00A0;=&#x00A0;16&#x00A0;zero&#x00A0;bytes&#x00A0;||&#x00A0;uint64_be(chunk_index)</div>
 <div class="noLineNum">aad&#x00A0;&#x00A0;&#x00A0;&#x00A0;=&#x00A0;uint64_le(member_id)&#x00A0;||&#x00A0;uint64_be(chunk_index)&#x00A0;||&#x00A0;final_byte</div>
-<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;final_byte&#x00A0;=&#x00A0;0x01&#x00A0;for&#x00A0;the&#x00A0;last&#x00A0;chunk&#x00A0;of&#x00A0;the&#x00A0;member,&#x00A0;else&#x00A0;0x00</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;final_byte&#x00A0;=&#x00A0;0x01&#x00A0;for&#x00A0;the&#x00A0;last&#x00A0;chunk&#x00A0;of&#x00A0;the&#x00A0;member,&#x00A0;else&#x00A0;0x00</div>
 </div>
 <div class="par">Each member has its own key (<a href = "#crypto-header-cbor-plaintext">§6.2</a>). Thus a nonce must be unique only inside
 one member, and a counter gives that result.</div>
@@ -3053,8 +3065,7 @@ chunk follows (<a href = "#concurrency-model">§8</a>).</div>
 <div class="code-container" style="page-break-inside : avoid;">
 <div class="noLineNum" style="padding-top:0.5em;">nonce&#x00A0;&#x00A0;=&#x00A0;24&#x00A0;random&#x00A0;bytes</div>
 <div class="noLineNum">aad&#x00A0;&#x00A0;&#x00A0;&#x00A0;=&#x00A0;uint64_le(generation)</div>
-<div class="noLineNum">sealed&#x00A0;=&#x00A0;nonce&#x00A0;||&#x00A0;seal(indexK,&#x00A0;nonce,&#x00A0;index,&#x00A0;aad)</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">sealed&#x00A0;=&#x00A0;nonce&#x00A0;||&#x00A0;seal(indexK,&#x00A0;nonce,&#x00A0;index,&#x00A0;aad)</div>
 </div>
 <div class="par"><b>The index nonce is random, and the sealed index stores it.</b> One
 <tt class="code">(archive_uuid, generation)</tt> pair can get two different indexes. These are
@@ -3085,8 +3096,7 @@ every sealed blob impossible to open.</div>
 <div class="noLineNum" style="padding-top:0.5em;">dictK&#x00A0;&#x00A0;=&#x00A0;HKDF(dataK,&#x00A0;info&#x00A0;=&#x00A0;"eictar/v1/dict"&#x00A0;||&#x00A0;archive_uuid,&#x00A0;salt&#x00A0;=&#x00A0;dict.salt)</div>
 <div class="noLineNum">nonce&#x00A0;&#x00A0;=&#x00A0;24&#x00A0;zero&#x00A0;bytes</div>
 <div class="noLineNum">aad&#x00A0;&#x00A0;&#x00A0;&#x00A0;=&#x00A0;uint32_le(dict.id)</div>
-<div class="noLineNum">sealed&#x00A0;=&#x00A0;seal(dictK,&#x00A0;nonce,&#x00A0;dictionary,&#x00A0;aad)</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">sealed&#x00A0;=&#x00A0;seal(dictK,&#x00A0;nonce,&#x00A0;dictionary,&#x00A0;aad)</div>
 </div>
 <div class="par">The salt is random for each dictionary, so each key seals one message only,
 and a fixed nonce is safe. The info string differs from that of a member, so
@@ -3108,8 +3118,7 @@ chunk still passes its tag, because no tag covers these fields.</div>
 <tt class="code">index_digest</tt> is a <b>keyed</b> BLAKE3:</div>
 <div class="code-container" style="page-break-inside : avoid;">
 <div class="noLineNum" style="padding-top:0.5em;">index_digest&#x00A0;=&#x00A0;BLAKE3-keyed(authK,&#x00A0;archive_uuid&#x00A0;||&#x00A0;uint64_le(generation)&#x00A0;||&#x00A0;index_bytes)</div>
-<div class="noLineNum">authK&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;=&#x00A0;HKDF(dataK,&#x00A0;info&#x00A0;=&#x00A0;"eictar/v1/index-auth"&#x00A0;||&#x00A0;archive_uuid)</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">authK&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;=&#x00A0;HKDF(dataK,&#x00A0;info&#x00A0;=&#x00A0;"eictar/v1/index-auth"&#x00A0;||&#x00A0;archive_uuid)</div>
 </div>
 <div class="par">When the archive is not encrypted, the digest has the same input but no key.
 The uuid and the generation stop an index and a trailer from moving to a
@@ -3183,8 +3192,7 @@ with <b>no leading <tt class="code">/</tt> and no leading <tt class="code">..</t
 path, it prints one warning, not one warning for each file:</div>
 </div>
 <div class="code-container" style="page-break-inside : avoid;">
-<div class="noLineNum" style="padding-top:0.5em;">eictar:&#x00A0;removing&#x00A0;leading&#x00A0;'/',&#x00A0;'..'&#x00A0;or&#x00A0;drive&#x00A0;from&#x00A0;member&#x00A0;names</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-top:0.5em;padding-bottom:0.5em;">eictar:&#x00A0;removing&#x00A0;leading&#x00A0;'/',&#x00A0;'..'&#x00A0;or&#x00A0;drive&#x00A0;from&#x00A0;member&#x00A0;names</div>
 </div>
 <div class="par">On Windows, the writer also removes the volume name: <tt class="code">C:\Users\a.txt</tt> becomes
 <tt class="code">Users/a.txt</tt>, and <tt class="code">\\server\share\a.txt</tt> becomes <tt class="code">a.txt</tt> (<a href = "#other-platforms">§15.1</a>).</div>
@@ -3459,8 +3467,7 @@ sockets too. This is the one type that is skipped, not refused.</div>
 <div class="noLineNum">&#x00A0;walk&#x00A0;and&#x00A0;read&#x00A0;----&#x00A0;chunks&#x00A0;------&gt;+-&gt;&#x00A0;worker&#x00A0;2&#x00A0;-+--&gt;&#x00A0;member&#x00A0;spools&#x00A0;--&gt;&#x00A0;emitter&#x00A0;--&gt;&#x00A0;archive</div>
 <div class="noLineNum">&#x00A0;(one&#x00A0;goroutine)&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;+-&gt;&#x00A0;worker&#x00A0;N&#x00A0;-+&#x00A0;&#x00A0;&#x00A0;(chunk&#x00A0;order)&#x00A0;&#x00A0;&#x00A0;&#x00A0;(one&#x00A0;goroutine)</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;|&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;^</div>
-<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;+------------&#x00A0;directories&#x00A0;and&#x00A0;links&#x00A0;(no&#x00A0;payload)&#x00A0;-----------------+</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;+------------&#x00A0;directories&#x00A0;and&#x00A0;links&#x00A0;(no&#x00A0;payload)&#x00A0;-----------------+</div>
 </div>
 </div>
 <ul>
@@ -4440,8 +4447,7 @@ in the order of the paths:</div>
 <div class="noLineNum" style="padding-top:0.5em;">src/main.go:&#x00A0;content&#x00A0;differs</div>
 <div class="noLineNum">src/util.go:&#x00A0;mode&#x00A0;differs:&#x00A0;archive&#x00A0;0644,&#x00A0;disk&#x00A0;0600</div>
 <div class="noLineNum">src/new.go:&#x00A0;not&#x00A0;in&#x00A0;the&#x00A0;archive</div>
-<div class="noLineNum">src/old:&#x00A0;not&#x00A0;on&#x00A0;disk</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">src/old:&#x00A0;not&#x00A0;on&#x00A0;disk</div>
 </div>
 <div class="par"><tt class="code">-q</tt> does not hide the differences, because they are the result. When there
 is no difference, the program writes one summary line, unless <tt class="code">-q</tt> is given.
@@ -4560,8 +4566,7 @@ go to stderr as usual.</div>
 <div class="noLineNum" style="padding-top:0.5em;">$&#x00A0;eictar&#x00A0;-unvf&#x00A0;home.ect&#x00A0;-C&#x00A0;~&#x00A0;Documents</div>
 <div class="noLineNum">replace&#x00A0;&#x00A0;Documents/notes.txt</div>
 <div class="noLineNum">add&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;Documents/new.pdf</div>
-<div class="noLineNum">eictar:&#x00A0;dry&#x00A0;run,&#x00A0;nothing&#x00A0;written:&#x00A0;2&#x00A0;paths,&#x00A0;1.2&#x00A0;MiB&#x00A0;of&#x00A0;file&#x00A0;content;&#x00A0;1&#x00A0;replace&#x00A0;a&#x00A0;member;&#x00A0;340&#x00A0;unchanged</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">eictar:&#x00A0;dry&#x00A0;run,&#x00A0;nothing&#x00A0;written:&#x00A0;2&#x00A0;paths,&#x00A0;1.2&#x00A0;MiB&#x00A0;of&#x00A0;file&#x00A0;content;&#x00A0;1&#x00A0;replace&#x00A0;a&#x00A0;member;&#x00A0;340&#x00A0;unchanged</div>
 </div>
 <div class="par">The paths come in the order of the walk for create, append and update, in
 the order of the paths for extract, and in the order of the index for
@@ -4788,8 +4793,7 @@ extracted copy shows says <tt class="code">after extraction</tt>, with the value
 source and the copy:</div>
 <div class="code-container" style="page-break-inside : avoid;">
 <div class="noLineNum" style="padding-top:0.5em;">src/main.go:&#x00A0;content&#x00A0;differs&#x00A0;after&#x00A0;extraction,&#x00A0;at&#x00A0;byte&#x00A0;1048576</div>
-<div class="noLineNum">src/run.sh:&#x00A0;mode&#x00A0;differs&#x00A0;after&#x00A0;extraction:&#x00A0;source&#x00A0;0755,&#x00A0;extracted&#x00A0;0644</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">src/run.sh:&#x00A0;mode&#x00A0;differs&#x00A0;after&#x00A0;extraction:&#x00A0;source&#x00A0;0755,&#x00A0;extracted&#x00A0;0644</div>
 </div>
 <div class="par">The program sorts all the lines by path, as <tt class="code">--diff</tt> does, so the output
 does not change with <tt class="code">-j</tt>. The exit status is that of <tt class="code">--diff</tt>: 0 with no
@@ -4878,8 +4882,7 @@ members, their metadata and their compressed content do not change.</div>
 </div>
 <div class="code-container" style="page-break-inside : avoid;">
 <div class="noLineNum" style="padding-top:0.5em;">eictar&#x00A0;--encrypt-archive&#x00A0;-f&#x00A0;home.ect</div>
-<div class="noLineNum">eictar&#x00A0;--encrypt-archive&#x00A0;--encrypt-index&#x00A0;--passphrase-file&#x00A0;pass&#x00A0;-f&#x00A0;home.ect</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">eictar&#x00A0;--encrypt-archive&#x00A0;--encrypt-index&#x00A0;--passphrase-file&#x00A0;pass&#x00A0;-f&#x00A0;home.ect</div>
 </div>
 <div class="par"><b>Create with <tt class="code">-e</tt> is the safe way.</b> An archive that is encrypted later was
 on disk as plaintext. The rename replaces the file, but the blocks of the
@@ -4888,13 +4891,11 @@ snapshots and backups of the old contents also stay readable.
 <tt class="code">--encrypt-archive</tt> cannot remove any of them. Thus the program prints a
 reminder on standard error after each successful run:</div>
 <div class="code-container" style="page-break-inside : avoid;">
-<div class="noLineNum" style="padding-top:0.5em;">eictar:&#x00A0;home.ect:&#x00A0;encrypted.&#x00A0;Copies&#x00A0;of&#x00A0;its&#x00A0;old&#x00A0;unencrypted&#x00A0;contents&#x00A0;can&#x00A0;remain&#x00A0;in&#x00A0;free&#x00A0;disk&#x00A0;space,&#x00A0;snapshots&#x00A0;and&#x00A0;backups;&#x00A0;to&#x00A0;never&#x00A0;write&#x00A0;plaintext&#x00A0;to&#x00A0;disk,&#x00A0;create&#x00A0;with&#x00A0;-e</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-top:0.5em;padding-bottom:0.5em;">eictar:&#x00A0;home.ect:&#x00A0;encrypted.&#x00A0;Copies&#x00A0;of&#x00A0;its&#x00A0;old&#x00A0;unencrypted&#x00A0;contents&#x00A0;can&#x00A0;remain&#x00A0;in&#x00A0;free&#x00A0;disk&#x00A0;space,&#x00A0;snapshots&#x00A0;and&#x00A0;backups;&#x00A0;to&#x00A0;never&#x00A0;write&#x00A0;plaintext&#x00A0;to&#x00A0;disk,&#x00A0;create&#x00A0;with&#x00A0;-e</div>
 </div>
 <div class="par">With <tt class="code">-q</tt>, there is no summary, and the reminder starts at "copies":</div>
 <div class="code-container" style="page-break-inside : avoid;">
-<div class="noLineNum" style="padding-top:0.5em;">eictar:&#x00A0;home.ect:&#x00A0;copies&#x00A0;of&#x00A0;its&#x00A0;old&#x00A0;unencrypted&#x00A0;contents&#x00A0;can&#x00A0;remain&#x00A0;in&#x00A0;free&#x00A0;disk&#x00A0;space,&#x00A0;snapshots&#x00A0;and&#x00A0;backups;&#x00A0;to&#x00A0;never&#x00A0;write&#x00A0;plaintext&#x00A0;to&#x00A0;disk,&#x00A0;create&#x00A0;with&#x00A0;-e</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-top:0.5em;padding-bottom:0.5em;">eictar:&#x00A0;home.ect:&#x00A0;copies&#x00A0;of&#x00A0;its&#x00A0;old&#x00A0;unencrypted&#x00A0;contents&#x00A0;can&#x00A0;remain&#x00A0;in&#x00A0;free&#x00A0;disk&#x00A0;space,&#x00A0;snapshots&#x00A0;and&#x00A0;backups;&#x00A0;to&#x00A0;never&#x00A0;write&#x00A0;plaintext&#x00A0;to&#x00A0;disk,&#x00A0;create&#x00A0;with&#x00A0;-e</div>
 </div>
 <div class="par">The reminder starts with "encrypted" so that the reader does not take it
 for an error: the file itself is encrypted. The risk is in the copies of
@@ -4911,8 +4912,7 @@ must be encrypted (<a href = "#encryption">§10.3</a>).</div>
 file header (<tt class="code">RequirePlaintext</tt>), before it reads the crypto header and
 before it asks for a passphrase. The run stops with exit status 2:</div>
 <div class="code-container" style="page-break-inside : avoid;">
-<div class="noLineNum" style="padding-top:0.5em;">eictar:&#x00A0;home.ect:&#x00A0;the&#x00A0;archive&#x00A0;is&#x00A0;already&#x00A0;encrypted;&#x00A0;to&#x00A0;change&#x00A0;its&#x00A0;passphrase,&#x00A0;use&#x00A0;--change-passphrase</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-top:0.5em;padding-bottom:0.5em;">eictar:&#x00A0;home.ect:&#x00A0;the&#x00A0;archive&#x00A0;is&#x00A0;already&#x00A0;encrypted;&#x00A0;to&#x00A0;change&#x00A0;its&#x00A0;passphrase,&#x00A0;use&#x00A0;--change-passphrase</div>
 </div>
 <div class="par"><tt class="code">--encrypt-archive</tt> does not give an encrypted archive a new data key. A
 change of the data key is a different operation, and it is not part of this
@@ -5143,8 +5143,7 @@ can be combined.</div>
 <div class="noLineNum">eictar&#x00A0;-tvf&#x00A0;ARCHIVE&#x00A0;[PATTERN...]&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;list,&#x00A0;verbose</div>
 <div class="noLineNum">eictar&#x00A0;-xf&#x00A0;ARCHIVE&#x00A0;[-d&#x00A0;DIR]&#x00A0;[PATTERN...]&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;extract</div>
 <div class="noLineNum">eictar&#x00A0;-rf&#x00A0;ARCHIVE&#x00A0;[options]&#x00A0;PATH...&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;append</div>
-<div class="noLineNum">eictar&#x00A0;--delete&#x00A0;-f&#x00A0;ARCHIVE&#x00A0;PATTERN...</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">eictar&#x00A0;--delete&#x00A0;-f&#x00A0;ARCHIVE&#x00A0;PATTERN...</div>
 </div>
 <div style="page-break-inside:avoid;">
 <h2 id="operation-selection">10.1&#x00A0;&#x00A0; Operation selection</h2>
@@ -5358,8 +5357,7 @@ is not possible (<a href = "#non-goals-v1">§1.2</a>).</div>
 <div class="noLineNum" style="padding-top:0.5em;">-Z,&#x00A0;--compress&#x00A0;SPEC&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;SPEC&#x00A0;:=&#x00A0;"none"&#x00A0;|&#x00A0;"NAME[:k[=v][,k[=v]]...]"</div>
 <div class="noLineNum">-z,&#x00A0;--gzip&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;the&#x00A0;same&#x00A0;as&#x00A0;--compress&#x00A0;gzip</div>
 <div class="noLineNum">-J,&#x00A0;--xz&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;the&#x00A0;same&#x00A0;as&#x00A0;--compress&#x00A0;xz</div>
-<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--zstd&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;the&#x00A0;same&#x00A0;as&#x00A0;--compress&#x00A0;zstd&#x00A0;(the&#x00A0;default)</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--zstd&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;the&#x00A0;same&#x00A0;as&#x00A0;--compress&#x00A0;zstd&#x00A0;(the&#x00A0;default)</div>
 </div>
 </div>
 <div class="par"><tt class="code">-z</tt> and <tt class="code">-J</tt> have their <tt class="code">tar</tt> meanings. <tt class="code">-Z</tt> does not. In <tt class="code">tar</tt>, <tt class="code">-Z</tt> selects
@@ -5371,8 +5369,7 @@ letter selects the general form here. <tt class="code">-j</tt> is <b>not</b> bzi
 <div class="noLineNum">--compress&#x00A0;zstd:level=19,long,train</div>
 <div class="noLineNum">--compress&#x00A0;xz:preset=6</div>
 <div class="noLineNum">--compress&#x00A0;gzip:level=9</div>
-<div class="noLineNum">--compress&#x00A0;none</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">--compress&#x00A0;none</div>
 </div>
 <div class="par"><b>A key without a value is the key's "on" form</b> (M10). <tt class="code">long</tt> is
 <tt class="code">long=27</tt>, the window of <tt class="code">zstd --long</tt>, and <tt class="code">train</tt> is <tt class="code">train=auto</tt>: the
@@ -5623,8 +5620,7 @@ the selected codec, as constraint 2 of the problem statement requires.</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--kdf-memory&#x00A0;KiB&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;Argon2id&#x00A0;memory&#x00A0;in&#x00A0;KiB,&#x00A0;up&#x00A0;to&#x00A0;4194304&#x00A0;(default&#x00A0;262144)</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--kdf-threads&#x00A0;N&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;Argon2id&#x00A0;threads&#x00A0;(default&#x00A0;4)</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--new-passphrase-file&#x00A0;FILE&#x00A0;&#x00A0;&#x00A0;#&#x00A0;with&#x00A0;--change-passphrase:&#x00A0;the&#x00A0;new&#x00A0;passphrase</div>
-<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--new-passphrase-env&#x00A0;VAR&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;with&#x00A0;--change-passphrase:&#x00A0;the&#x00A0;new&#x00A0;passphrase</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--new-passphrase-env&#x00A0;VAR&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;with&#x00A0;--change-passphrase:&#x00A0;the&#x00A0;new&#x00A0;passphrase</div>
 </div>
 </div>
 <div class="par">You select encryption when you create an archive, and it applies to the whole
@@ -6265,8 +6261,7 @@ columns and a line of totals.</div>
 <div class="noLineNum" style="padding-top:0.5em;">$&#x00A0;eictar&#x00A0;-tvf&#x00A0;a.ect</div>
 <div class="noLineNum">drwxrwxr-x&#x00A0;&#x00A0;psm/psm&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;0&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;-&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;-&#x00A0;&#x00A0;-&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;2026-09-24&#x00A0;17:59:19&#x00A0;&#x00A0;d</div>
 <div class="noLineNum">-rw-rw-r--&#x00A0;&#x00A0;psm/psm&#x00A0;&#x00A0;200000&#x00A0;&#x00A0;200000&#x00A0;&#x00A0;&#x00A0;0.0%&#x00A0;&#x00A0;zstd:level=3&#x00A0;&#x00A0;2026-09-24&#x00A0;17:59:19&#x00A0;&#x00A0;d/random.bin</div>
-<div class="noLineNum">-rw-rw-r--&#x00A0;&#x00A0;psm/psm&#x00A0;&#x00A0;240001&#x00A0;&#x00A0;&#x00A0;&#x00A0;1432&#x00A0;&#x00A0;99.4%&#x00A0;&#x00A0;zstd:level=3&#x00A0;&#x00A0;2026-09-24&#x00A0;17:59:19&#x00A0;&#x00A0;d/text.txt</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">-rw-rw-r--&#x00A0;&#x00A0;psm/psm&#x00A0;&#x00A0;240001&#x00A0;&#x00A0;&#x00A0;&#x00A0;1432&#x00A0;&#x00A0;99.4%&#x00A0;&#x00A0;zstd:level=3&#x00A0;&#x00A0;2026-09-24&#x00A0;17:59:19&#x00A0;&#x00A0;d/text.txt</div>
 </div>
 <div class="par">The columns of the long listing are:</div>
 <ol>
@@ -6320,8 +6315,7 @@ digest. A reference shows the digest of its content too, so that equal
 content has equal digests in the listing. After the members, <tt class="code">-tvv</tt> prints
 one line of totals, for the listed members and for the archive:</div>
 <div class="code-container" style="page-break-inside : avoid;">
-<div class="noLineNum" style="padding-top:0.5em;">7&#x00A0;listed,&#x00A0;4&#x00A0;files,&#x00A0;326688&#x00A0;bytes&#x00A0;stored&#x00A0;in&#x00A0;27341&#x00A0;(91.6%&#x00A0;saved),&#x00A0;2&#x00A0;same&#x00A0;as&#x00A0;another&#x00A0;(54670&#x00A0;bytes&#x00A0;not&#x00A0;stored);&#x00A0;generation&#x00A0;1,&#x00A0;0&#x00A0;tombstoned</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-top:0.5em;padding-bottom:0.5em;">7&#x00A0;listed,&#x00A0;4&#x00A0;files,&#x00A0;326688&#x00A0;bytes&#x00A0;stored&#x00A0;in&#x00A0;27341&#x00A0;(91.6%&#x00A0;saved),&#x00A0;2&#x00A0;same&#x00A0;as&#x00A0;another&#x00A0;(54670&#x00A0;bytes&#x00A0;not&#x00A0;stored);&#x00A0;generation&#x00A0;1,&#x00A0;0&#x00A0;tombstoned</div>
 </div>
 <div class="par">The part about references is there only when a listed member is one.
 <tt class="code">--info</tt> gives the same two numbers for the whole archive, in the line
@@ -6340,8 +6334,7 @@ so that a log does not fill with carriage returns. <tt class="code">-q</tt> turn
 </div>
 <div class="code-container" style="page-break-inside : avoid;">
 <div class="noLineNum" style="padding-top:0.5em;">1.2&#x00A0;GiB&#x00A0;/&#x00A0;3.4&#x00A0;GiB&#x00A0;&#x00A0;35%&#x00A0;&#x00A0;120.4&#x00A0;MiB/s&#x00A0;&#x00A0;0:18&#x00A0;left&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;-x,&#x00A0;--verify,&#x00A0;--compact,&#x00A0;--diff</div>
-<div class="noLineNum">1.2&#x00A0;GiB&#x00A0;&#x00A0;1234&#x00A0;members&#x00A0;&#x00A0;120.4&#x00A0;MiB/s&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;-c,&#x00A0;-r,&#x00A0;-u</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">1.2&#x00A0;GiB&#x00A0;&#x00A0;1234&#x00A0;members&#x00A0;&#x00A0;120.4&#x00A0;MiB/s&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;-c,&#x00A0;-r,&#x00A0;-u</div>
 </div>
 <div class="par">Extraction, <tt class="code">--verify</tt>, <tt class="code">--compact</tt> and <tt class="code">--diff</tt> know their total from the
 index, so they show the percentage and the time left. A create walks the tree while it
@@ -6561,8 +6554,7 @@ it writes, so it finds each collision first. The later member in the order
 of the archive paths is extracted. The earlier member is left out, with a
 warning that names both:</div>
 <div class="code-container" style="page-break-inside : avoid;">
-<div class="noLineNum" style="padding-top:0.5em;">eictar:&#x00A0;a/x:&#x00A0;not&#x00A0;extracted:&#x00A0;b/x&#x00A0;has&#x00A0;the&#x00A0;same&#x00A0;path&#x00A0;after&#x00A0;--strip-components</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-top:0.5em;padding-bottom:0.5em;">eictar:&#x00A0;a/x:&#x00A0;not&#x00A0;extracted:&#x00A0;b/x&#x00A0;has&#x00A0;the&#x00A0;same&#x00A0;path&#x00A0;after&#x00A0;--strip-components</div>
 </div>
 <div class="par">The run then ends with exit 1 (<a href = "#exit-codes">§10.7</a>). tar replaces the earlier file with
 no warning. The program does not ask the user what to do: it never asks a
@@ -6704,8 +6696,7 @@ with underscores for dashes.</div>
 <div class="noLineNum">EICTAR_UPDATE_MODE=different&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;--update-mode</div>
 <div class="noLineNum">EICTAR_KDF_MEMORY=262144&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;--kdf-memory</div>
 <div class="noLineNum">EICTAR_NO_XATTRS=1&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;boolean:&#x00A0;1,&#x00A0;true,&#x00A0;yes,&#x00A0;on&#x00A0;=&#x00A0;on;&#x00A0;0,&#x00A0;false,&#x00A0;no,&#x00A0;off&#x00A0;=&#x00A0;off</div>
-<div class="noLineNum">EICTAR_EXCLUDE='*.o'&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;one&#x00A0;glob;&#x00A0;use&#x00A0;EICTAR_EXCLUDE_FROM&#x00A0;for&#x00A0;more</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">EICTAR_EXCLUDE='*.o'&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;one&#x00A0;glob;&#x00A0;use&#x00A0;EICTAR_EXCLUDE_FROM&#x00A0;for&#x00A0;more</div>
 </div>
 <div class="par">Defaults for one codec apply when the user selects that codec without that
 parameter. They use <tt class="code">EICTAR_CODEC_&lt;NAME&gt;_&lt;PARAM&gt;</tt>, for example
@@ -6978,8 +6969,7 @@ bare <tt class="code">go</tt> command:</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;Linux,&#x00A0;macOS,&#x00A0;FreeBSD,&#x00A0;NetBSD,&#x00A0;OpenBSD&#x00A0;and&#x00A0;Windows,&#x00A0;one&#x00A0;file&#x00A0;each&#x00A0;for&#x00A0;what</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;differs&#x00A0;(§15.1).</div>
 <div class="noLineNum">src/internal/testutil/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;fixture&#x00A0;trees,&#x00A0;tree&#x00A0;comparison,&#x00A0;the&#x00A0;binary&#x00A0;harness&#x00A0;(testing.md&#x00A0;§3)</div>
-<div class="noLineNum">src/operational/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;end-to-end&#x00A0;tests,&#x00A0;behind&#x00A0;the&#x00A0;`operational`&#x00A0;build&#x00A0;tag</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">src/operational/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;end-to-end&#x00A0;tests,&#x00A0;behind&#x00A0;the&#x00A0;`operational`&#x00A0;build&#x00A0;tag</div>
 </div>
 <div class="par">The configuration layer is in package <tt class="code">cli</tt>, not in a package of its own.
 It changes nothing but options, and it needs the option parser.</div>
@@ -8213,8 +8203,7 @@ does it before the passphrase prompt. If the memory is more than half of the
 RAM, the program refuses with a message like this example:</div>
 <div class="code-container" style="page-break-inside : avoid;">
 <div class="noLineNum" style="padding-top:0.5em;">eictar:&#x00A0;deriving&#x00A0;the&#x00A0;key&#x00A0;needs&#x00A0;4096&#x00A0;MiB,&#x00A0;more&#x00A0;than&#x00A0;half&#x00A0;this&#x00A0;machine's&#x00A0;6000&#x00A0;MiB;</div>
-<div class="noLineNum">lower&#x00A0;--kdf-memory,&#x00A0;or&#x00A0;run&#x00A0;this&#x00A0;where&#x00A0;the&#x00A0;archive&#x00A0;was&#x00A0;made</div>
-<div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">lower&#x00A0;--kdf-memory,&#x00A0;or&#x00A0;run&#x00A0;this&#x00A0;where&#x00A0;the&#x00A0;archive&#x00A0;was&#x00A0;made</div>
 </div>
 <div class="par">The format also limits what a header can ask for (<tt class="code">MaxKDFMemoryKiB</tt>, 4 GiB,
 and <tt class="code">MaxKDFTime</tt>, 64 passes), because these numbers come from the file.</div>

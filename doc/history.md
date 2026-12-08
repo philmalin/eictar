@@ -628,10 +628,23 @@ The format is still 1.0. v1.1.4 reads every earlier archive, and earlier
 versions read what it writes. v1.1.4 refuses a chunk with bytes after its
 stream, or longer than its plaintext, but no version of eictar writes one.
 
-**After v1.1.4, not yet in a release.**
+**v1.1.5 is a security release.** It fixes the findings of the second
+security review, `doc/Security_Audit_Pass_2.eml`, of v1.1.4. The review
+has findings 13 to 44. It fixes 26 of them, each with a test, and documents
+the other 6. It passed the release gate (testing.md §5, step 6) on 56c52d7:
+1 hour of fuzzing for each target, and 8 hours of stress. The commits after
+56c52d7 change only documents.
 
-- `doc/Security_Audit_Pass_2.eml` is the second security review, of v1.1.4.
-  It has findings 13 to 44. The items below give the fixes.
+Two changes can stop a script that worked with v1.1.4:
+
+- On `-c`, `--passphrase-file` or `--passphrase-env` without `-e` is a
+  usage error, exit 2 (finding 18).
+- `encrypt = true` in the configuration file applies to each operation on
+  an existing archive, and a plaintext archive is then refused with exit 3
+  (finding 26). Type `--encrypt=false` to turn it off for one run.
+
+The changes:
+
 - Extraction never goes through a symbolic link, also one inside the
   destination (design.eml §7.6). Before, `os.Root` followed a relative link
   that stayed inside the destination, and so did extraction. A directory `x`
@@ -838,6 +851,15 @@ stream, or longer than its plaintext, but no version of eictar writes one.
   the new file got the DACL that the directory gives to new files.
   `TestMayFollowOwner`, `TestJunctionOfAnotherUserIsRefused` and
   `TestRewriteAndCreateKeepTheACL` cover it.
+- On Unix, the passphrase prompt now adds the function that turns the echo
+  on again before it turns the echo off (finding 40). Before, it added the
+  function after, and a signal between the two left the echo off.
+  `TestSignalAtThePromptRestoresTheEcho` found it in CI: the test signals
+  as soon as the echo is off. `TestSignalJustAfterTheEchoGoesOff` signals
+  at that point each time.
+
+The tests:
+
 - The package `interrupt` is in the mutation step of the gate. Its first
   run found a change to the numbers that `Add` gives that no test detected:
   with two functions, numbers that count down from 0 wrap, and still give
@@ -911,12 +933,6 @@ stream, or longer than its plaintext, but no version of eictar writes one.
     does nothing that can fail. `TestExtractFaultsAtTheParentOfALink` now
     also has a pipe in a directory that is not a member, `p/pipe`, and a
     fault there finds the mutant.
-- On Unix, the passphrase prompt now adds the function that turns the echo
-  on again before it turns the echo off (finding 40). Before, it added the
-  function after, and a signal between the two left the echo off.
-  `TestSignalAtThePromptRestoresTheEcho` found it in CI: the test signals
-  as soon as the echo is off. `TestSignalJustAfterTheEchoGoesOff` signals
-  at that point each time.
 - The mutation step of the gate on b5d8275 ran `cli` for the first time
   since audit pass 2, and found three survivors in the escape of `--json`
   (finding 38).
@@ -931,3 +947,9 @@ stream, or longer than its plaintext, but no version of eictar writes one.
     field has a type that JSON encodes, and Validate gives the codec
     parameters only integers and text strings. The change is in
     `tools/mutate/accepted.txt` as equivalent.
+
+The format is still 1.0. v1.1.5 reads every archive that an earlier
+version wrote, and earlier versions read what it writes. v1.1.5 refuses an
+index with a codec parameter that is not an integer or a text string, with
+two blobs that share a byte, or with a member id of 0 or above 2^63 − 1,
+but no version of eictar writes one.

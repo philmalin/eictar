@@ -2159,11 +2159,25 @@ reader accepted. format.md §6 now states the rule.
 earlier versions read what it writes. v1.1.4 refuses a chunk with bytes
 after its stream, or longer than its plaintext, but no version of eictar
 writes one.</p>
-<p><strong>After v1.1.4, not yet in a release.</strong></p>
+<p><strong>v1.1.5 is a security release.</strong> It fixes the findings
+of the second security review,
+<code>doc/Security_Audit_Pass_2.eml</code>, of v1.1.4. The review has
+findings 13 to 44. It fixes 26 of them, each with a test, and documents
+the other 6. It passed the release gate (testing.md §5, step 6) on
+56c52d7: 1 hour of fuzzing for each target, and 8 hours of stress. The
+commits after 56c52d7 change only documents.</p>
+<p>Two changes can stop a script that worked with v1.1.4:</p>
 <ul>
-<li><code>doc/Security_Audit_Pass_2.eml</code> is the second security
-review, of v1.1.4. It has findings 13 to 44. The items below give the
-fixes.</li>
+<li>On <code>-c</code>, <code>--passphrase-file</code> or
+<code>--passphrase-env</code> without <code>-e</code> is a usage error,
+exit 2 (finding 18).</li>
+<li><code>encrypt = true</code> in the configuration file applies to
+each operation on an existing archive, and a plaintext archive is then
+refused with exit 3 (finding 26). Type <code>--encrypt=false</code> to
+turn it off for one run.</li>
+</ul>
+<p>The changes:</p>
+<ul>
 <li>Extraction never goes through a symbolic link, also one inside the
 destination (design.eml §7.6). Before, <code>os.Root</code> followed a
 relative link that stayed inside the destination, and so did extraction.
@@ -2401,6 +2415,16 @@ Before, the new file got the DACL that the directory gives to new files.
 <code>TestMayFollowOwner</code>,
 <code>TestJunctionOfAnotherUserIsRefused</code> and
 <code>TestRewriteAndCreateKeepTheACL</code> cover it.</li>
+<li>On Unix, the passphrase prompt now adds the function that turns the
+echo on again before it turns the echo off (finding 40). Before, it
+added the function after, and a signal between the two left the echo
+off. <code>TestSignalAtThePromptRestoresTheEcho</code> found it in CI:
+the test signals as soon as the echo is off.
+<code>TestSignalJustAfterTheEchoGoesOff</code> signals at that point
+each time.</li>
+</ul>
+<p>The tests:</p>
+<ul>
 <li>The package <code>interrupt</code> is in the mutation step of the
 gate. Its first run found a change to the numbers that <code>Add</code>
 gives that no test detected: with two functions, numbers that count down
@@ -2491,13 +2515,6 @@ does nothing that can fail.
 a directory that is not a member, <code>p/pipe</code>, and a fault there
 finds the mutant.</li>
 </ul></li>
-<li>On Unix, the passphrase prompt now adds the function that turns the
-echo on again before it turns the echo off (finding 40). Before, it
-added the function after, and a signal between the two left the echo
-off. <code>TestSignalAtThePromptRestoresTheEcho</code> found it in CI:
-the test signals as soon as the echo is off.
-<code>TestSignalJustAfterTheEchoGoesOff</code> signals at that point
-each time.</li>
 <li>The mutation step of the gate on b5d8275 ran <code>cli</code> for
 the first time since audit pass 2, and found three survivors in the
 escape of <code>--json</code> (finding 38).
@@ -2516,5 +2533,10 @@ codec parameters only integers and text strings. The change is in
 <code>tools/mutate/accepted.txt</code> as equivalent.</li>
 </ul></li>
 </ul>
+<p>The format is still 1.0. v1.1.5 reads every archive that an earlier
+version wrote, and earlier versions read what it writes. v1.1.5 refuses
+an index with a codec parameter that is not an integer or a text string,
+with two blobs that share a byte, or with a member id of 0 or above 2^63
+− 1, but no version of eictar writes one.</p>
 </body>
 </html>

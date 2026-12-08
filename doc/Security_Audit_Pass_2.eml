@@ -8,7 +8,7 @@
 | Date | 2026-11-26 |
 | Earlier review | {ref t=Security_Audit.html#scope-method:Security_Audit.eml}: v1.0.1, with follow-ups for v1.0.3 and v1.0.6 (findings 1 to 12) |
 | Scope | the source code of {C:src/}, the archive format, and encrypted archives |
-| Status | findings 13 to 26, 29 to 34, 37 to 41 and 43 are fixed after v1.1.4. Findings 27, 28, 35, 36, 42 and 44 are documented after v1.1.4, with no change to the code. No finding is open. |
+| Status | findings 13 to 26, 29 to 34, 37 to 41 and 43 are fixed in v1.1.5. Findings 27, 28, 35, 36, 42 and 44 are documented in v1.1.5, with no change to the code. No finding is open. |
 }
 
 {contents l=2}
@@ -44,38 +44,38 @@ names one finding in both documents.
 
 {stable col=5 header sb b==:
 | # | Severity | Finding | Found by | Status |
-| 13 | High | A directory and a link to {C:.} with one path change the destination directory itself | Tested | Fixed after v1.1.4 |
-| 14 | Medium; high for root and {C:-d /} | Extraction follows a link that another user put inside the destination | Tested | Fixed after v1.1.4 |
-| 15 | Medium | A race between the check of {C:-f} and its resolution follows a planted link | Tested | Fixed after v1.1.4 |
-| 16 | Medium | The check of {C:-f} does not look at a link inside the target of a link | Tested | Fixed after v1.1.4 |
-| 17 | Medium | Create gives the new archive the mode of a file that another user put at {C:-f} | Tested | Fixed after v1.1.4 |
-| 18 | Medium | {C:-c} with a passphrase source and no {C:-e} writes a plaintext archive, with no message | Tested | Fixed after v1.1.4 |
-| 19 | Medium | A 7 KB plain archive makes a listing use 4 GB of memory | Tested | Fixed after v1.1.4 |
-| 20 | Low | {C:--repair} removes a complete generation when the damage is in its trailer magic | Tested | Fixed after v1.1.4 |
-| 21 | Low | Blobs that overlap: compact and {C:--encrypt-archive} write one copy for each member | Tested | Fixed after v1.1.4 |
-| 22 | Low | A member id of 2{S:64}-1 wraps the next id to 0, and the check of an old owner stops | Tested | Fixed after v1.1.4 |
-| 23 | Low | {C:--repair} takes quadratic time on a file of crafted trailers | Tested | Fixed after v1.1.4 |
-| 24 | Low | Large chunks make extraction and {C:--verify} use 1.6 to 2.6 times {C:--memory-limit} | Tested | Fixed after v1.1.4 |
-| 25 | Low | {C:--info} writes codec names and parameters from the archive with no escape | Tested | Fixed after v1.1.4 |
-| 26 | Low | An append to a plaintext archive put in place of an encrypted one stores new content in the clear | Tested | Fixed after v1.1.4 |
-| 27 | Low | With {C:--encrypt-index}, the trailers show the member count and the size of each generation | Tested | Documented after v1.1.4 |
-| 28 | Low | With {C:--encrypt-index}, the length of the compressed index lets an attacker test a guess of a name | Tested | Documented after v1.1.4 |
-| 29 | Low | Create keeps the group bits of the old archive, but not its group | Tested | Fixed after v1.1.4 |
-| 30 | Low | The temporary file of create is wider than the old archive for a short time | Tested | Fixed after v1.1.4 |
-| 31 | Low | A failed write of the output of {C:-t}, {C:--info}, {C:--verify} or {C:-n} gives exit 0 | Tested | Fixed after v1.1.4 |
-| 32 | Low | The check of a passphrase file does not look at its write bits or its owner on Unix | Tested | Fixed after v1.1.4 |
-| 33 | Low | Windows: a member {C:x\\..} names the destination, and other names are aliases | Code | Fixed after v1.1.4 |
-| 34 | Information | {C:chown} after the xattrs removes file capabilities | Code | Fixed after v1.1.4 |
-| 35 | Information | The creation time in the header is not authenticated | Tested | Documented after v1.1.4 |
-| 36 | Information | A rollback needs no old copy: a truncation is enough | Tested | Documented after v1.1.4 |
-| 37 | Information | After an append, update or delete, the data key is not set to zero | Code | Fixed after v1.1.4 |
-| 38 | Information | {C:--json} writes C1 control characters and text-direction characters as they are | Tested | Fixed after v1.1.4 |
-| 39 | Information | With {C:-h}, a link changed to a FIFO after the walk makes the open wait for ever | Tested | Fixed after v1.1.4 |
-| 40 | Information | No signal handling: a temporary file stays, and the prompt leaves echo off | Tested | Fixed after v1.1.4 |
-| 41 | Information | Windows: {C:-f} follows junctions, and a rewrite drops the ACL of the archive | Code | Fixed after v1.1.4 |
-| 42 | Information | Shared content allows a ratio of about 70,000 to 1 at extraction, with no bound | Tested | Documented after v1.1.4 |
-| 43 | Information | An unknown codec name gives exit 4, not 3 | Code | Fixed after v1.1.4 |
-| 44 | Information | A member id can be used again after a compact, against format.md §8.3 | Code | Documented after v1.1.4 |
+| 13 | High | A directory and a link to {C:.} with one path change the destination directory itself | Tested | Fixed in v1.1.5 |
+| 14 | Medium; high for root and {C:-d /} | Extraction follows a link that another user put inside the destination | Tested | Fixed in v1.1.5 |
+| 15 | Medium | A race between the check of {C:-f} and its resolution follows a planted link | Tested | Fixed in v1.1.5 |
+| 16 | Medium | The check of {C:-f} does not look at a link inside the target of a link | Tested | Fixed in v1.1.5 |
+| 17 | Medium | Create gives the new archive the mode of a file that another user put at {C:-f} | Tested | Fixed in v1.1.5 |
+| 18 | Medium | {C:-c} with a passphrase source and no {C:-e} writes a plaintext archive, with no message | Tested | Fixed in v1.1.5 |
+| 19 | Medium | A 7 KB plain archive makes a listing use 4 GB of memory | Tested | Fixed in v1.1.5 |
+| 20 | Low | {C:--repair} removes a complete generation when the damage is in its trailer magic | Tested | Fixed in v1.1.5 |
+| 21 | Low | Blobs that overlap: compact and {C:--encrypt-archive} write one copy for each member | Tested | Fixed in v1.1.5 |
+| 22 | Low | A member id of 2{S:64}-1 wraps the next id to 0, and the check of an old owner stops | Tested | Fixed in v1.1.5 |
+| 23 | Low | {C:--repair} takes quadratic time on a file of crafted trailers | Tested | Fixed in v1.1.5 |
+| 24 | Low | Large chunks make extraction and {C:--verify} use 1.6 to 2.6 times {C:--memory-limit} | Tested | Fixed in v1.1.5 |
+| 25 | Low | {C:--info} writes codec names and parameters from the archive with no escape | Tested | Fixed in v1.1.5 |
+| 26 | Low | An append to a plaintext archive put in place of an encrypted one stores new content in the clear | Tested | Fixed in v1.1.5 |
+| 27 | Low | With {C:--encrypt-index}, the trailers show the member count and the size of each generation | Tested | Documented in v1.1.5 |
+| 28 | Low | With {C:--encrypt-index}, the length of the compressed index lets an attacker test a guess of a name | Tested | Documented in v1.1.5 |
+| 29 | Low | Create keeps the group bits of the old archive, but not its group | Tested | Fixed in v1.1.5 |
+| 30 | Low | The temporary file of create is wider than the old archive for a short time | Tested | Fixed in v1.1.5 |
+| 31 | Low | A failed write of the output of {C:-t}, {C:--info}, {C:--verify} or {C:-n} gives exit 0 | Tested | Fixed in v1.1.5 |
+| 32 | Low | The check of a passphrase file does not look at its write bits or its owner on Unix | Tested | Fixed in v1.1.5 |
+| 33 | Low | Windows: a member {C:x\\..} names the destination, and other names are aliases | Code | Fixed in v1.1.5 |
+| 34 | Information | {C:chown} after the xattrs removes file capabilities | Code | Fixed in v1.1.5 |
+| 35 | Information | The creation time in the header is not authenticated | Tested | Documented in v1.1.5 |
+| 36 | Information | A rollback needs no old copy: a truncation is enough | Tested | Documented in v1.1.5 |
+| 37 | Information | After an append, update or delete, the data key is not set to zero | Code | Fixed in v1.1.5 |
+| 38 | Information | {C:--json} writes C1 control characters and text-direction characters as they are | Tested | Fixed in v1.1.5 |
+| 39 | Information | With {C:-h}, a link changed to a FIFO after the walk makes the open wait for ever | Tested | Fixed in v1.1.5 |
+| 40 | Information | No signal handling: a temporary file stays, and the prompt leaves echo off | Tested | Fixed in v1.1.5 |
+| 41 | Information | Windows: {C:-f} follows junctions, and a rewrite drops the ACL of the archive | Code | Fixed in v1.1.5 |
+| 42 | Information | Shared content allows a ratio of about 70,000 to 1 at extraction, with no bound | Tested | Documented in v1.1.5 |
+| 43 | Information | An unknown codec name gives exit 4, not 3 | Code | Fixed in v1.1.5 |
+| 44 | Information | A member id can be used again after a compact, against format.md §8.3 | Code | Documented in v1.1.5 |
 }
 
 Three findings bypass a fix of the first review. Finding 13 reaches the
@@ -144,7 +144,7 @@ to the destination itself. Set the times through the open descriptor. When a
 directory member meets a link on disk, replace the link (as GNU tar does) or
 refuse the member. The fix of finding 14 also closes this one.
 
-{b:Status.} Fixed after v1.1.4, with the fix of finding 14. A link at the name
+{b:Status.} Fixed in v1.1.5, with the fix of finding 14. A link at the name
 of a directory member is refused with exit 3, and no directory below the
 destination can be the destination itself. {C:TestExtractDoesNotChangeTheDestinationThroughALink}
 tests the three archives above, and {C:TestBeneathForgetsAReplacedDirectory}
@@ -187,7 +187,7 @@ call. Keep {C:os.Root} as a second barrier. Until then, correct design
 {ref t=design.html#extraction-reads-disk:§14.3}, and warn against an
 extraction as root into a tree where other users own directories.
 
-{b:Status.} Fixed after v1.1.4. {C:beneath}, in
+{b:Status.} Fixed in v1.1.5. {C:beneath}, in
 {C bc=/._:src/internal/archive/dest.go}, opens each directory of a path one
 name at a time through {C:os.Root}, refuses a link, and checks that the
 directory that it opened is the one that it looked at. {C:os.Root} stays as
@@ -228,7 +228,7 @@ call {C:EvalSymlinks}. Then open the parent of the target, and do the open of
 the old file, the create of the temporary file and the rename relative to
 that directory descriptor.
 
-{b:Status.} Fixed after v1.1.4. {C:resolveArchive}, in
+{b:Status.} Fixed in v1.1.5. {C:resolveArchive}, in
 {C bc=/._:src/internal/archive/resolve_other.go}, is the one pass: it reads
 each name with {C:Lstat}, applies the rule to each link, and continues with
 the target of the link, to at most 40 links. On Unix, create and compact no
@@ -267,7 +267,7 @@ the gap in the code.
 {b:Fix.} The one-pass resolution of finding 15, which applies the rule to
 every link that it follows, also inside a link target.
 
-{b:Status.} Fixed after v1.1.4, with the fix of finding 15.
+{b:Status.} Fixed in v1.1.5, with the fix of finding 15.
 {C:TestCreateChecksALinkInsideALinkTarget} and
 {C:TestCompactChecksALinkInsideALinkTarget} test the two links of the attack.
 The create and the compact stop with exit 3, and the victim stays.
@@ -297,7 +297,7 @@ directory that everyone can write, refuse a file that neither the caller nor
 the owner of the directory owns (exit 3), as the kernel does. In other cases,
 use {C:0666} less the umask.
 
-{b:Status.} Fixed after v1.1.4. The caller's own file gives its mode, as
+{b:Status.} Fixed in v1.1.5. The caller's own file gives its mode, as
 before. In a sticky directory that everyone can write, a file that neither
 the caller nor the owner of the directory owns is refused with exit 3. Any
 other file of another user gives {C:0666} less the umask, with no bit that the
@@ -331,7 +331,7 @@ message above. The review reproduced this on a separate build.
 usage error (exit 2). Do not make it imply {C:-e}: an explicit error is the
 same as for the other options.
 
-{b:Status.} Fixed after v1.1.4. On {C:-c}, and on {C:-n -c}, a passphrase
+{b:Status.} Fixed in v1.1.5. On {C:-c}, and on {C:-n -c}, a passphrase
 source without {C:-e} is a usage error with exit 2, and the message names the
 source. {C:-e} from a configuration file counts. The source does not stand
 for {C:-e}. Design {ref t=design.html#encryption:§10.3} says so.
@@ -378,7 +378,7 @@ the bytes: count the items of the CBOR before the decode, and weight each
 array of structures by the Go size of its element. Add the bound to design
 {ref t=design.html#extraction-reads-disk:§14.3}.
 
-{b:Status.} Fixed after v1.1.4. A codec parameter is an integer or a text
+{b:Status.} Fixed in v1.1.5. A codec parameter is an integer or a text
 string, the catalog has at most 65536 entries, and an entry at most 64
 parameters. Before the decode, {C:decodedCost}, in
 {C bc=/._:src/internal/format/cost.go}, reads the CBOR with the layout of
@@ -421,7 +421,7 @@ the magic left out, read as a trailer whose index ends at the trailer and
 whose generation follows the one before. Better, offer to write the magic
 again.
 
-{b:Status.} Fixed after v1.1.4. {C:endsWithTrailer}, in
+{b:Status.} Fixed in v1.1.5. {C:endsWithTrailer}, in
 {C bc=/._:src/internal/archive/mutate.go}, also takes the last 96 bytes for a
 trailer when their CRC matches with the correct magic in place, and the
 index ends where the trailer starts. The CRC covers the magic, so then the
@@ -466,7 +466,7 @@ offset, and refuse an overlap as a corrupt index. Apply the same rule in the
 second reader, and state it in format.md §8. Treat a negative dead space
 as damage.
 
-{b:Status.} Fixed after v1.1.4. {C:validateNoOverlap}, in
+{b:Status.} Fixed in v1.1.5. {C:validateNoOverlap}, in
 {C bc=/._:src/internal/archive/reader.go}, sorts the blobs of the members
 and the dictionaries by offset, and refuses two that share a byte as a
 corrupt index, exit 3. The second reader, {C:tools/ectread}, has the same
@@ -504,7 +504,7 @@ same append warns and stores the file in full.
 {C:OpenAppend}, refuse an id that wraps. In dedup, keep the set of the old
 ids, and do not compare ids.
 
-{b:Status.} Fixed after v1.1.4. {C:Index.Validate}, in
+{b:Status.} Fixed in v1.1.5. {C:Index.Validate}, in
 {C bc=/._:src/internal/format/index.go}, refuses a member id of 0 or above
 2{S:63}-1 ({C:MaxMemberID}), so the highest id plus one cannot wrap. The
 check of id 0 was also not there: format.md said "never 0", and only
@@ -547,7 +547,7 @@ doubling of the size made it 3 to 4 times slower.
 file size plus 1 GiB, and stop with exit 3 when it is used. Do the cheap
 checks first: the index must end at the trailer.
 
-{b:Status.} Fixed after v1.1.4. The candidates of one repair share a budget
+{b:Status.} Fixed in v1.1.5. The candidates of one repair share a budget
 of {C:4 × file size + 1 GiB} bytes of index, in {C:RepairArchiveWith}
 ({C bc=/._:src/internal/archive/mutate.go}). {C:Reader.load} takes the
 length of each index from the budget before it reads the index. When the
@@ -585,7 +585,7 @@ the archive decides how far the real use goes past the limit.
 for the writer, and count it. Keep the xz dictionary in the decoder. Call
 {C:debug.SetMemoryLimit} when {C:--memory-limit} is given.
 
-{b:Status.} Fixed after v1.1.4, with four changes:
+{b:Status.} Fixed in v1.1.5, with four changes:
 
 {list t=*:
   {item: {C:codec.DecodeMemory} gives what a decoder holds while it decodes:
@@ -642,7 +642,7 @@ clears the screen and sets the window title.
 {C:writeInfo}, with a test like {C:TestNamesOnATerminal}. Refuse a catalog name
 that is not a known codec, and a parameter that is not printable.
 
-{b:Status.} Fixed after v1.1.4. On a terminal, {C:writeInfo} passes each
+{b:Status.} Fixed in v1.1.5. On a terminal, {C:writeInfo} passes each
 codec name and parameter, and the archive path, through the escape of the
 listing. To a pipe or a file, the output is exact, as for names.
 {C:TestInfoEscapesTheCatalogOnATerminal} uses a catalog entry that a member
@@ -677,7 +677,7 @@ A configuration key such as {C:require-encryption} lets a user set it once.
 Document the case in {ref t=design.html#integrity-its-limits:§14.4} and in
 the man page.
 
-{b:Status.} Fixed after v1.1.4. {C:-e} on an operation on an existing archive
+{b:Status.} Fixed in v1.1.5. {C:-e} on an operation on an existing archive
 now says that the archive must be encrypted: {C:expectsEncryption}, in
 {C bc=/._:src/internal/cli/options.go}, includes it, and a plaintext archive
 gives exit 3 before the operation reads or writes anything. The
@@ -716,7 +716,7 @@ page and the README. A sealed member count is possible in a later format
 version, but the old trailers of an append stay in the clear until a
 compact.
 
-{b:Status.} Documented after v1.1.4, with no change to the format. Design
+{b:Status.} Documented in v1.1.5, with no change to the format. Design
 {ref t=design.html#what-observer-sees:§14.1} no longer says that an observer
 sees only the size of the archive. A new item lists what each trailer shows,
 and says that {C:--compact} removes the old trailers. The man page and the
@@ -747,7 +747,7 @@ six runs.
 {b:Fix.} Document it in {ref t=design.html#what-observer-sees:§14.1}. In code,
 pad the sealed index to a bucket size, or do not compress a sealed index.
 
-{b:Status.} Documented after v1.1.4, with no change to the format. A new item
+{b:Status.} Documented in v1.1.5, with no change to the format. A new item
 in design {ref t=design.html#what-observer-sees:§14.1} describes the test of
 a name through the length of the sealed index, and the man page names it in
 SECURITY. The index is not padded.
@@ -777,7 +777,7 @@ change.
 {b:Fix.} Do as compact does: keep the old group when the system permits it,
 and clear the group bits and warn when it does not.
 
-{b:Status.} Fixed after v1.1.4. {C:inheritedMode} takes the group of the
+{b:Status.} Fixed in v1.1.5. {C:inheritedMode} takes the group of the
 file that create replaces, and {C:Writer.setFinalMode}, in
 {C bc=/._:src/internal/archive/writer.go}, gives it to the new archive.
 When the system does not permit that group, the new archive gets no group
@@ -816,7 +816,7 @@ clears removed.
 {b:Fix.} Make the temporary file with mode 0600, and set the final mode at
 the end, as compact does.
 
-{b:Status.} Fixed after v1.1.4. {C:createTemp} makes the temporary file
+{b:Status.} Fixed in v1.1.5. {C:createTemp} makes the temporary file
 with mode 0600 less the umask. {C:Writer.setFinalMode} gives the final mode
 after the trailer, just before the sync and the rename.
 {C:TestTheTemporaryFileOfCreateIsPrivate} looks at the temporary file while
@@ -843,7 +843,7 @@ gets a short manifest and exit 0, and keeps it as correct.
 {b:Fix.} Write the output through a {C:bufio.Writer}, and give exit 4 when its
 {C:Flush} fails.
 
-{b:Status.} Fixed after v1.1.4. {C:Run} writes the standard output through
+{b:Status.} Fixed in v1.1.5. {C:Run} writes the standard output through
 an {C:outputWriter}, which keeps the first error and writes nothing after
 it. When the operation ends with no other error, the run gives exit 4 and
 "writing the output". This covers each output, not only the five that the
@@ -873,7 +873,7 @@ before the run, and can then read the backups.
 a user other than the caller or root. Check the open file, so that the check
 and the read are of the same file.
 
-{b:Status.} Fixed after v1.1.4. On Unix, a passphrase file that the group or
+{b:Status.} Fixed in v1.1.5. On Unix, a passphrase file that the group or
 other users can write, or that a user other than the caller or root owns,
 gives a warning, as one that they can read does. On Windows, an account that
 can write the file gives a warning too. The program now opens the file once,
@@ -909,7 +909,7 @@ in a dot or a space, or a reserved name. Compare paths without case for
 collisions. The fix of finding 13 closes the case of the destination on all
 systems.
 
-{b:Status.} Fixed after v1.1.4. On Windows, {C:checkPath} in
+{b:Status.} Fixed in v1.1.5. On Windows, {C:checkPath} in
 {C bc=/._:src/internal/archive/extract.go} refuses a member path with
 {C:\\} or {C::}, a name that ends in a dot or a space, or a device name,
 with exit 3. The rule is {C:fsutil.WindowsNameProblem}, in
@@ -946,7 +946,7 @@ The failure is safe: a capability is lost, never added.
 {b:Fix.} The owner first, then the xattrs, then the mode. Test it in the CI
 job that runs as root.
 
-{b:Status.} Fixed after v1.1.4. {C:extractFile} and {C:finishDir}, in
+{b:Status.} Fixed in v1.1.5. {C:extractFile} and {C:finishDir}, in
 {C bc=/._:src/internal/archive/extract.go}, set the owner, then the xattrs,
 then the mode. {C:TestFileCapabilityOutlivesTheOwner} extracts a file with
 a capability, with {C:-p --preserve-owner}, and finds the capability. It
@@ -973,7 +973,7 @@ each key.
 In a later format version, bind the header into the input of the index
 digest.
 
-{b:Status.} Documented after v1.1.4, with no change to the format. Design
+{b:Status.} Documented in v1.1.5, with no change to the format. Design
 {ref t=design.html#integrity-its-limits:§14.4} names the creation time as a
 field that the keyed digest does not cover, next to the trailer flags.
 
@@ -1001,7 +1001,7 @@ page that a truncation is a rollback, and that only {C:--compact} removes the
 earlier generations. The defence stays the same: record the uuid and the
 generation in another place.
 
-{b:Status.} Documented after v1.1.4. The item on a rollback in design
+{b:Status.} Documented in v1.1.5. The item on a rollback in design
 {ref t=design.html#integrity-its-limits:§14.4} now says that a truncation
 after an earlier trailer is enough, and that only {C:--compact} removes the
 earlier generations. The man page says the same in SECURITY, with the
@@ -1023,7 +1023,7 @@ compact and the change of passphrase do so.
 {b:Fix.} Call {C:Keys.Zero} in {C:Writer.Close} and {C:Writer.abort} for a
 writer that {C:OpenAppend} made.
 
-{b:Status.} Fixed after v1.1.4. A writer that {C:OpenAppend} makes owns the
+{b:Status.} Fixed in v1.1.5. A writer that {C:OpenAppend} makes owns the
 keys of the reader, and sets the data key to zero at the end of
 {C:Writer.Close} and of {C:Writer.abort}. The keys of a create stay those of
 its caller, which sets them to zero. {C:TestAppendSetsItsKeysToZero} covers
@@ -1045,7 +1045,7 @@ name.
 {b:Fix.} Write these characters as {C:\\uXXXX} after the encode, which is
 valid JSON, or correct the design.
 
-{b:Status.} Fixed after v1.1.4. After the encode, {C:writeJSONList} writes
+{b:Status.} Fixed in v1.1.5. After the encode, {C:writeJSONList} writes
 each C1 control character and each character that changes the direction of
 the text as {C:\\uXXXX}: the same characters that the escapes on a terminal
 show as {C:\\uHHHH}. This applies to each string, so the link targets, the
@@ -1072,7 +1072,7 @@ only.
 {b:Fix.} Open with {C:O_RDONLY} and {C:O_NONBLOCK}, as the other opens of the
 walk do.
 
-{b:Status.} Fixed after v1.1.4. {C:osSrcPaths.Open} opens with
+{b:Status.} Fixed in v1.1.5. {C:osSrcPaths.Open} opens with
 {C:O_RDONLY|O_NONBLOCK}, as the other opens of the walk do, and the check
 after the open refuses the FIFO as a file that changed after the walk.
 {C:TestFollowedLinkToAFIFODoesNotWait} points the link at a FIFO after the
@@ -1099,7 +1099,7 @@ the process before that call, so the terminal stays with no echo.
 {b:Fix.} Catch {C:SIGINT}, {C:SIGTERM} and {C:SIGHUP}: restore the terminal,
 remove the temporary file, and exit with 130 or 143.
 
-{b:Status.} Fixed after v1.1.4. The new package {C:interrupt} catches the
+{b:Status.} Fixed in v1.1.5. The new package {C:interrupt} catches the
 three signals, unless the program started with one ignored, as under
 {C:nohup}. A create, each rewrite and the prompt register a function that
 undoes their work: it removes the temporary file, or sets the terminal back.
@@ -1143,7 +1143,7 @@ that was there before it.
 {b:Fix.} Copy the DACL of the old file before the rename. Refuse a reparse
 point in {C:-f} that the caller does not own, or document the case.
 
-{b:Status.} Fixed after v1.1.4. On Windows, {C:checkLinks} now checks each
+{b:Status.} Fixed in v1.1.5. On Windows, {C:checkLinks} now checks each
 reparse point of the path, junctions too, and {C:meta.MayFollow} reads its
 tag and its owner from a handle. A symbolic link or a junction is followed
 only when its owner is the caller, the owner of its directory, SYSTEM, the
@@ -1178,7 +1178,7 @@ user sees the total in {C:-tv} and {C:--info} before an extraction. An option
 such as {C:--max-extract-bytes}, or a check of free space against the
 selected total, lets a script bound it.
 
-{b:Status.} Documented after v1.1.4, with no new option. A new item in design
+{b:Status.} Documented in v1.1.5, with no new option. A new item in design
 {ref t=design.html#extraction-reads-disk:§14.3} names the cost, and says
 that the limits there bound memory, not the bytes that an extraction
 writes. It and the man page tell the user to look at the total of
@@ -1200,7 +1200,7 @@ damaged archive for a fault of the disk.
 
 {b:Fix.} Map {C:codec.ErrUnknownCodec} to exit 3, with a test.
 
-{b:Status.} Fixed after v1.1.4. {C:exitCodeFor} maps
+{b:Status.} Fixed in v1.1.5. {C:exitCodeFor} maps
 {C:codec.ErrUnknownCodec} to exit 3. A codec name from the user, in
 {C:-Z}, {C:--recompress} or the configuration, is a usage error before it
 gets there, and stays exit 2. {C:TestUnknownCodecInTheArchiveIsExit3} names a
@@ -1222,7 +1222,7 @@ a rule that the format states.
 {b:Fix.} Keep the highest id ever used, for example in the index, or correct
 format.md §8.3.
 
-{b:Status.} Documented after v1.1.4. format.md §8.3 no longer says
+{b:Status.} Documented in v1.1.5. format.md §8.3 no longer says
 "never reused". It says how a writer gives an id, and that an id can be
 given again after a compact. The sketch of the index in design.eml says the
 same. The code does not change.
