@@ -71,7 +71,17 @@ step_stress() { mk stress STRESS="-duration $GATE_STRESSTIME"; }
 # cli count with the operational tests, which build the binary with the
 # mutant (doc/testing.md 5, step 1). Four threads for each of eight
 # mutants keep the machine busy and no more.
-step_mutate() {
+# A mutant can make a loop that allocates, and eight of them at once can fill
+# the RAM. Each process of the step has a hard limit of 8 GiB of address
+# space (ulimit -v) and a soft limit of 2 GiB for the Go heap (GOMEMLIMIT).
+# A mutant that reaches the hard limit fails its test, and that kills it.
+# The subshell keeps the limit out of the other steps. Where ulimit -v does
+# not work (macOS), the step runs with no hard limit.
+step_mutate() (
+	if ! ulimit -v 8388608 2>/dev/null; then
+		echo "gate: ulimit -v does not work here; mutate runs with no hard memory limit"
+	fi
+	export GOMEMLIMIT=2GiB
 	for p in $GATE_MUTATE; do
 		flags=
 		if [ "$p" = cli ]; then
@@ -80,7 +90,7 @@ step_mutate() {
 		echo "=== $p"
 		GOMAXPROCS=4 mk mutate MUTATE=./src/internal/$p MUTATE_FLAGS="-j 8 $flags" || return 1
 	done
-}
+)
 
 for s in $GATE_STEPS; do
 	case $s in

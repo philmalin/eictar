@@ -6817,13 +6817,13 @@ bare <tt class="code">go</tt> command:</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">make test</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> run the unit tests. <tt class="code">TESTTIMEOUT</tt> (default <tt class="code">30m</tt>) is the limit for each package: the 10 minutes of Go were too few for <tt class="code">archive</tt> under <tt class="code">-race</tt> on the macOS runner. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> run the unit tests. <tt class="code">TESTTIMEOUT</tt> (default <tt class="code">30m</tt>) is the limit for each package: the 10 minutes of Go were too few for <tt class="code">archive</tt> under <tt class="code">-race</tt> on the macOS runner. To bound the memory, it runs <tt class="code">go test</tt> with <tt class="code">GOMAXPROCS=4</tt> (<tt class="code">TESTPROCS</tt>) and <tt class="code">-p 8</tt> (<tt class="code">TESTP</tt>); see testing.md §3. </div>
 </td>
 </tr>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">make test-race</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> run the unit tests with the race detector, with the same limit </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> run the unit tests with the race detector, with the same limits </div>
 </td>
 </tr>
 <tr>
@@ -6841,7 +6841,7 @@ bare <tt class="code">go</tt> command:</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">make fuzz</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> run each fuzz target of <tt class="code">FUZZ_TARGETS</tt> for <tt class="code">FUZZTIME</tt> (default 30s). Go keeps the corpus that a run finds in <tt class="code">.gobuildcache/fuzz</tt>, and the next run starts from it. A failing input goes to <tt class="code">testdata/fuzz</tt> of its package, and becomes a test that <tt class="code">make check</tt> runs. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> run each fuzz target of <tt class="code">FUZZ_TARGETS</tt> for <tt class="code">FUZZTIME</tt> (default 30s). <tt class="code">GOMEMLIMIT</tt> is <tt class="code">1GiB</tt>, and <tt class="code">FUZZPARALLEL</tt>, when set, gives <tt class="code">-parallel</tt>. Go keeps the corpus that a run finds in <tt class="code">.gobuildcache/fuzz</tt>, and the next run starts from it. A failing input goes to <tt class="code">testdata/fuzz</tt> of its package, and becomes a test that <tt class="code">make check</tt> runs. </div>
 </td>
 </tr>
 <tr>

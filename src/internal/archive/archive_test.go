@@ -2372,9 +2372,12 @@ func TestASealedChunkIsOpenedInPlace(t *testing.T) {
 
 // checkSoftLimit runs a decode with --memory-limit and without, and checks
 // the soft memory limits that it sets: with it, one of at least the limit
-// while the workers run, and then the one before. Without it, none.
+// while the workers run, and then the one before. Without it, none. A set
+// GOMEMLIMIT stops the soft limit, so the test clears it (the gate sets it
+// for the mutation runs).
 func checkSoftLimit(t *testing.T, name string, run func(limit int64) error) {
 	t.Helper()
+	t.Setenv("GOMEMLIMIT", "")
 	var calls []int64
 	saved := setMemoryLimit
 	defer func() { setMemoryLimit = saved }()

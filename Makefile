@@ -28,6 +28,22 @@ PKGS     := ./src/...
 TESTTIMEOUT ?= 30m
 FUZZTIME ?= 30s
 
+# The memory of a test run. Most tests call CreateArchive with no Workers, so
+# the workers are GOMAXPROCS, and the zstd encoder makes a state of about
+# 42 MB for each. On 32 CPUs one test binary holds 4.4 GB, or 13 GB and more
+# under -race, and go test runs all the packages at once (-p is GOMAXPROCS).
+# TESTPROCS is GOMAXPROCS for go test and for the test binaries (the
+# operational tests pass it on to eictar), and TESTP the number of packages
+# that go test runs at once. Raise them on a machine with the memory.
+TESTPROCS ?= 4
+TESTP     ?= 8
+TESTENV   := GOMAXPROCS=$(TESTPROCS)
+# The memory of a fuzz run: the workers of go test -fuzz inherit GOMEMLIMIT.
+# FUZZPARALLEL, when set, is the number of workers (-parallel). Default: one
+# for each GOMAXPROCS.
+FUZZMEMLIMIT ?= 1GiB
+FUZZPARALLEL ?=
+
 # The version that --version prints. A local build takes it from git
 # describe: 1.0.1 at a tag, 1.0.1-2-g5ccd0ce two commits after it, with
 # -dirty for uncommitted changes. Outside a git checkout it is dev. Override
@@ -75,14 +91,14 @@ release: | $(TMPDIR)
 	done
 
 test: | $(TMPDIR)
-	$(GO) test -timeout $(TESTTIMEOUT) $(PKGS) ./tools/...
+	$(TESTENV) $(GO) test -p $(TESTP) -timeout $(TESTTIMEOUT) $(PKGS) ./tools/...
 
 test-race: | $(TMPDIR)
-	$(GO) test -race -timeout $(TESTTIMEOUT) $(PKGS) ./tools/...
+	$(TESTENV) $(GO) test -race -p $(TESTP) -timeout $(TESTTIMEOUT) $(PKGS) ./tools/...
 
 # Drives the compiled binary end to end; see doc/testing.md 2.
 operational: | $(TMPDIR)
-	$(GO) test -tags operational ./src/operational/
+	$(TESTENV) $(GO) test -tags operational ./src/operational/
 
 # An archive larger than 4 GiB through each operation (doc/testing.md 2).
 # LARGE is the size of its large file in GiB. The test needs approximately
@@ -101,8 +117,8 @@ COVERPKG  = $(shell $(GO) list ./src/... | grep -v /testutil | paste -sd, -)
 cover: | $(TMPDIR)
 	rm -rf $(COVERDIR)
 	mkdir -p $(COVERDIR)/unit $(COVERDIR)/operational
-	$(GO) test -count=1 -cover -coverpkg=$(COVERPKG) $(PKGS) -args -test.gocoverdir=$(COVERDIR)/unit
-	GOCOVERDIR=$(COVERDIR)/operational $(GO) test -count=1 -tags operational ./src/operational/
+	$(TESTENV) $(GO) test -p $(TESTP) -count=1 -cover -coverpkg=$(COVERPKG) $(PKGS) -args -test.gocoverdir=$(COVERDIR)/unit
+	GOCOVERDIR=$(COVERDIR)/operational $(TESTENV) $(GO) test -count=1 -tags operational ./src/operational/
 	$(GO) tool covdata textfmt -i=$(COVERDIR)/unit,$(COVERDIR)/operational -pkg=$(COVERPKG) -o $(COVERDIR)/cover.out
 	$(GO) tool cover -func=$(COVERDIR)/cover.out > $(COVERDIR)/cover.txt
 	$(GO) tool cover -html=$(COVERDIR)/cover.out -o $(COVERDIR)/cover.html
@@ -141,7 +157,7 @@ fuzz: | $(TMPDIR)
 	@for pt in $(FUZZ_TARGETS); do \
 		p=$${pt%%:*}; t=$${pt#*:}; \
 		echo "=== $$t"; \
-		$(GO) test ./src/internal/$$p/ -run=XXX -fuzz="^$$t\$$" -fuzztime=$(FUZZTIME) || exit 1; \
+		GOMEMLIMIT=$(FUZZMEMLIMIT) $(GO) test ./src/internal/$$p/ -run=XXX -fuzz="^$$t\$$" -fuzztime=$(FUZZTIME) $(if $(FUZZPARALLEL),-parallel=$(FUZZPARALLEL)) || exit 1; \
 	done
 
 # Go benchmarks of eictar alone: create and extract throughput per codec.
@@ -158,9 +174,9 @@ compare: build
 # also says what it did not test, and a red one says which test failed.
 skips: | $(TMPDIR)
 	@echo "=== unit tests"
-	@$(GO) test -count=1 -json ./src/... | $(GO) run ./tools/testskips
+	@$(TESTENV) $(GO) test -p $(TESTP) -count=1 -json ./src/... | $(GO) run ./tools/testskips
 	@echo "=== operational tests"
-	@$(GO) test -count=1 -json -tags operational ./src/operational/ | $(GO) run ./tools/testskips
+	@$(TESTENV) $(GO) test -count=1 -json -tags operational ./src/operational/ | $(GO) run ./tools/testskips
 
 # Random end-to-end testing against a model of the archive (doc/testing.md
 # 4). STRESS passes options, for example:

@@ -291,6 +291,29 @@ parts work.
   job runs it after `make check`, so that a green job also says what it did
   not test, and a red job says which test failed, when it fails again in
   this second run. The job's result stays the result of `make check`.
+- **The memory of the test runs has a limit.** Most tests call
+  `CreateArchive` with no number of workers, so the number is `GOMAXPROCS`.
+  The zstd encoder makes a state of about 42 MB for each worker. On a
+  machine with 32 CPUs, the test binary of `archive` has a resident size of
+  4.6 GB, and 13 GB under `-race`. `go test` also runs all the packages at
+  once, and `make gate` fills the RAM of a machine with 62 GB. Thus:
+  - `make test`, `make test-race`, `make skips`, `make cover` and
+    `make operational` run `go test` with `GOMAXPROCS=4`, and the unit test
+    targets also with `-p 8` (eight packages at once). The test binaries
+    and the `eictar` binary of the operational tests inherit
+    `GOMAXPROCS`. `TESTPROCS` and `TESTP` change the two numbers. With
+    `GOMAXPROCS=4`, the `archive` tests (no `-race`) take 31 s and 1.1 GB
+    where they took 42 s and 4.6 GB with 32.
+  - The gate runs `make mutate` with `ulimit -v 8388608` (8 GiB of address
+    space for each process) and `GOMEMLIMIT=2GiB`. A mutant that
+    allocates with no end reaches the hard limit, and its test fails. That
+    kills the mutant. Where `ulimit -v` does not work (macOS), the gate
+    writes a note in the log and runs with no hard limit. A test that needs
+    the soft limit of the program, such as `checkSoftLimit`, clears
+    `GOMEMLIMIT` first.
+  - `make fuzz` sets `GOMEMLIMIT=1GiB` (`FUZZMEMLIMIT`), which the fuzz
+    workers inherit. `FUZZPARALLEL=N` gives `-parallel=N`. When it is not
+    set, the number of workers is `GOMAXPROCS`, as before.
 - **Coverage and mutation testing** measure the tests (§5). `format`,
   `crypt` and `codec` need the strongest tests, because a fault there is
   silent and permanent. The benchmarks are `make bench`, `make compare`,

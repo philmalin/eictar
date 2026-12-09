@@ -2538,5 +2538,22 @@ version wrote, and earlier versions read what it writes. v1.1.5 refuses
 an index with a codec parameter that is not an integer or a text string,
 with two blobs that share a byte, or with a member id of 0 or above 2^63
 − 1, but no version of eictar writes one.</p>
+<p><strong>After v1.1.5, not yet in a release.</strong></p>
+<ul>
+<li>The test, gate, mutate and fuzz runs have a limit on their memory.
+Most tests create archives with one worker for each
+<code>GOMAXPROCS</code>, and each worker holds a zstd state of about 42
+MB, so <code>make gate</code> filled the 62 GB of the machine. Now
+<code>make test</code>, <code>make test-race</code>,
+<code>make skips</code>, <code>make cover</code> and
+<code>make operational</code> set <code>GOMAXPROCS=4</code>
+(<code>TESTPROCS</code>), and the unit tests run 8 packages at once
+(<code>-p</code>, <code>TESTP</code>). The <code>archive</code> tests
+(no <code>-race</code>) went from 4.6 GB to 1.1 GB. The mutate step of
+the gate has a limit of 8 GiB of address space for each process and
+<code>GOMEMLIMIT=2GiB</code>. <code>make fuzz</code> sets
+<code>GOMEMLIMIT=1GiB</code> and takes <code>FUZZPARALLEL</code>. No
+product code changed (testing.md §3).</li>
+</ul>
 </body>
 </html>

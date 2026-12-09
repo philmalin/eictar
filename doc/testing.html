@@ -1818,6 +1818,39 @@ its output. Each CI job runs it after <code>make check</code>, so that a
 green job also says what it did not test, and a red job says which test
 failed, when it fails again in this second run. The job’s result stays
 the result of <code>make check</code>.</li>
+<li><strong>The memory of the test runs has a limit.</strong> Most tests
+call <code>CreateArchive</code> with no number of workers, so the number
+is <code>GOMAXPROCS</code>. The zstd encoder makes a state of about 42
+MB for each worker. On a machine with 32 CPUs, the test binary of
+<code>archive</code> has a resident size of 4.6 GB, and 13 GB under
+<code>-race</code>. <code>go test</code> also runs all the packages at
+once, and <code>make gate</code> fills the RAM of a machine with 62 GB.
+Thus:
+<ul>
+<li><code>make test</code>, <code>make test-race</code>,
+<code>make skips</code>, <code>make cover</code> and
+<code>make operational</code> run <code>go test</code> with
+<code>GOMAXPROCS=4</code>, and the unit test targets also with
+<code>-p 8</code> (eight packages at once). The test binaries and the
+<code>eictar</code> binary of the operational tests inherit
+<code>GOMAXPROCS</code>. <code>TESTPROCS</code> and <code>TESTP</code>
+change the two numbers. With <code>GOMAXPROCS=4</code>, the
+<code>archive</code> tests (no <code>-race</code>) take 31 s and 1.1 GB
+where they took 42 s and 4.6 GB with 32.</li>
+<li>The gate runs <code>make mutate</code> with
+<code>ulimit -v 8388608</code> (8 GiB of address space for each process)
+and <code>GOMEMLIMIT=2GiB</code>. A mutant that allocates with no end
+reaches the hard limit, and its test fails. That kills the mutant. Where
+<code>ulimit -v</code> does not work (macOS), the gate writes a note in
+the log and runs with no hard limit. A test that needs the soft limit of
+the program, such as <code>checkSoftLimit</code>, clears
+<code>GOMEMLIMIT</code> first.</li>
+<li><code>make fuzz</code> sets <code>GOMEMLIMIT=1GiB</code>
+(<code>FUZZMEMLIMIT</code>), which the fuzz workers inherit.
+<code>FUZZPARALLEL=N</code> gives <code>-parallel=N</code>. When it is
+not set, the number of workers is <code>GOMAXPROCS</code>, as
+before.</li>
+</ul></li>
 <li><strong>Coverage and mutation testing</strong> measure the tests
 (§5). <code>format</code>, <code>crypt</code> and <code>codec</code>
 need the strongest tests, because a fault there is silent and permanent.

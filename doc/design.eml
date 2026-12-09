@@ -4163,11 +4163,11 @@ bare {C:go} command:
 | Target | Action |
 | {C:make build} | build {C:.build/eictar}, stripped and with no local paths ({C:-trimpath -ldflags="-s -w"}). The version that {C:--version} prints comes from {C:git describe}, such as {C:1.0.1-2-g5ccd0ce}, or is {C:dev} outside a git checkout. {C:make build VERSION=1.0.0} sets it. |
 | {C:make release} | build the release binaries in {C:.build/release/}, one directory for each platform ({ref t=#releases:§12.3}) |
-| {C:make test} | run the unit tests. {C:TESTTIMEOUT} (default {C:30m}) is the limit for each package: the 10 minutes of Go were too few for {C:archive} under {C:-race} on the macOS runner. |
-| {C:make test-race} | run the unit tests with the race detector, with the same limit |
+| {C:make test} | run the unit tests. {C:TESTTIMEOUT} (default {C:30m}) is the limit for each package: the 10 minutes of Go were too few for {C:archive} under {C:-race} on the macOS runner. To bound the memory, it runs {C:go test} with {C:GOMAXPROCS=4} ({C:TESTPROCS}) and {C:-p 8} ({C:TESTP}); see testing.md §3. |
+| {C:make test-race} | run the unit tests with the race detector, with the same limits |
 | {C:make operational} | run the operational tests (testing.md §2) |
 | {C:make large} | run the operational test of an archive larger than 4 GiB (testing.md §2). {C:LARGE=8} sets the size of its large file in GiB (default 4). It needs approximately four times that much free space in {C:.tmp/}. |
-| {C:make fuzz} | run each fuzz target of {C:FUZZ_TARGETS} for {C:FUZZTIME} (default 30s). Go keeps the corpus that a run finds in {C:.gobuildcache/fuzz}, and the next run starts from it. A failing input goes to {C:testdata/fuzz} of its package, and becomes a test that {C:make check} runs. |
+| {C:make fuzz} | run each fuzz target of {C:FUZZ_TARGETS} for {C:FUZZTIME} (default 30s). {C:GOMEMLIMIT} is {C:1GiB}, and {C:FUZZPARALLEL}, when set, gives {C:-parallel}. Go keeps the corpus that a run finds in {C:.gobuildcache/fuzz}, and the next run starts from it. A failing input goes to {C:testdata/fuzz} of its package, and becomes a test that {C:make check} runs. |
 | {C:make bench} | run the Go benchmarks of create and extract ({ref t=#measured-performance:§8.4}) |
 | {C:make compare} | compare eictar with {C:tar} and a compressor, on {C:DIR} (default: the module cache). Needs {C:tar}, {C:zstd}, {C:xz} and {C:gzip}. |
 | {C:make crossvet} | run {C:vet} for each platform of the CI workflow: Linux, macOS, FreeBSD, NetBSD, OpenBSD and Windows ({ref t=#other-platforms:§15.1}). A cross-compile finds a name that one platform does not have, before a push. |

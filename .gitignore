@@ -3,6 +3,8 @@
 .tmp/
 .build/
 tla2tools.jar
+llm-doc/
+misc/
 
 # The workspace of the compress fork: local only (fork.work).
 fork.work
