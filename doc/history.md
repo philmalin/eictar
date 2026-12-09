@@ -980,3 +980,12 @@ but no version of eictar writes one.
   member that passes 4194304 members, with the old members and the
   tombstones, is refused when it is recorded, not at `Close` after all the
   data is compressed. No format change (design.eml §5.3, format.md §8).
+- Security fix to the memory bound of finding 19 (Security_Audit_Pass_2.eml).
+  The walk that counts the memory of an index before the decode lost its
+  place at a string field that held an array or a map, and ended early: an
+  index of 1 MiB had a cost of 120 bytes, and the decode allocated 320 MiB
+  before it refused the index. The walk now skips an item of the wrong type
+  whole, and refuses bytes after the index, as the decoder does. The same
+  gap was a key of a struct that is an array or a map: the decoder parses it
+  in full before it drops it, and the walk did not count it. The walk now
+  refuses such a key. No format change.

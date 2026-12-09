@@ -93,6 +93,14 @@ func FuzzDecodeIndex(f *testing.F) {
 	f.Add([]byte{0xa0}, uint32(0))                                                 // empty CBOR map
 	f.Add([]byte{0x9b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, uint32(0)) // huge array claim
 
+	for _, raw := range wrongTypeBombs(1 << 10) {
+		f.Add(raw, uint32(0)) // an item of the wrong type, then many members
+	}
+	for _, raw := range keyBombs(1 << 10) {
+		f.Add(raw, uint32(0)) // an array as a key
+	}
+	f.Add(append(emptyMembers(1), 0), uint32(0)) // a byte after the index
+
 	// The corpus carries the flags as a plain uint32: the fuzzing engine
 	// accepts only a fixed set of basic types, so a named type cannot be a
 	// fuzz argument. Convert at the boundary instead.

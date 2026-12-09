@@ -7372,7 +7372,9 @@ section N of <tt class="code">testing.md</tt>.</div>
         the memory of the decoded index: 8 times the bytes of the decompressed
         index, or 1 MiB, whichever is more. Before the decode,
         <tt class="code">decodedCost</tt> reads the CBOR with the layout of the <tt class="code">Index</tt> types,
-        and adds the memory of each slice, map, string and pointer. A real
+        and adds the memory of each slice, map, string and pointer. It skips an
+        item of the wrong type whole, as the decoder does, and refuses a key of a
+        struct that is not a string or an integer, and bytes after the index. A real
         index needs at most about 6 times its bytes. An empty map as a member
         is 1 byte and needs 320 bytes of memory: without this limit, a plain
         archive of 2,895 bytes made a listing use 1.6 GB. A small archive can

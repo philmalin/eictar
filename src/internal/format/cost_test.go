@@ -68,6 +68,96 @@ func TestIndexOfEmptyMembersIsRefusedBeforeTheDecode(t *testing.T) {
 	}
 }
 
+// wrongTypeBomb is an index of two keys: a codec list, and n empty members
+// after it. codec is the one codec entry of the list, and it holds an item of
+// the wrong type. The decoder skips that item and decodes the members, so the
+// walk must skip it whole and count them.
+func wrongTypeBomb(n int, codec ...[]byte) []byte {
+	return cat(cborHead(majorMap, 2),
+		cborText("codecs"), cborHead(majorArray, 1), cat(codec...),
+		cborText("members"), cborHead(majorArray, uint64(n)), bytes.Repeat([]byte{0xa0}, n))
+}
+
+// wrongTypeBombs are the crafted indexes of TestWrongTypeIsSkippedWhole and
+// the seeds of FuzzDecodeIndex.
+func wrongTypeBombs(n int) map[string][]byte {
+	one := []byte{1}
+	return map[string][]byte{
+		"array in a string": wrongTypeBomb(n, cborHead(majorMap, 1), cborText("name"), cborHead(majorArray, 1), one),
+		"map in a string":   wrongTypeBomb(n, cborHead(majorMap, 1), cborText("name"), cborHead(majorMap, 1), cborText("a"), one),
+		"array in a map":    wrongTypeBomb(n, cborHead(majorMap, 1), cborText("params"), cborHead(majorArray, 2), one, one),
+		"array in a struct": wrongTypeBomb(n, cborHead(majorArray, 2), one, one),
+	}
+}
+
+// TestWrongTypeIsSkippedWhole: the decoder does not stop at an item of the
+// wrong type. It skips the item and decodes what follows, so the cost must
+// count what follows. The walk once read the head of an array or a map in a
+// string, and not its items: it read them as keys and values of the parent,
+// lost its place and ended early. A 1 MiB index then had a cost of 120 bytes,
+// and the decode allocated 320 MiB before it refused the index.
+func TestWrongTypeIsSkippedWhole(t *testing.T) {
+	const n = 1 << 18
+	member := uint64(reflect.TypeFor[Member]().Size())
+	for name, raw := range wrongTypeBombs(n) {
+		cost, err := decodedCost(raw, reflect.TypeFor[Index]())
+		if err != nil || cost < n*member {
+			t.Errorf("%s: the cost is %d, %v; want at least %d", name, cost, err, n*member)
+		}
+		used := allocated(func() { _, err = DecodeIndex(raw, 0, nil) })
+		if !errors.Is(err, ErrIndexTooLarge) {
+			t.Errorf("%s: DecodeIndex = %v, want %v", name, err, ErrIndexTooLarge)
+		}
+		if used > uint64(len(raw)) {
+			t.Errorf("%s: the refusal allocated %d bytes, for an index of %d bytes", name, used, len(raw))
+		}
+	}
+}
+
+// keyBombs are indexes with a key of the wrong type: an array of n empty
+// maps. The decoder parses a key of a struct that is not a string or an
+// integer in full, as a []any of maps, before it drops it.
+func keyBombs(n int) map[string][]byte {
+	key := cat(cborHead(majorArray, uint64(n)), bytes.Repeat([]byte{0xa0}, n))
+	return map[string][]byte{
+		"array key of the index":   cat(cborHead(majorMap, 1), key, []byte{0}),
+		"array key of a member":    cat(cborHead(majorMap, 1), cborText("members"), cborHead(majorArray, 1), cborHead(majorMap, 1), key, []byte{0}),
+		"array key of a map field": cat(cborHead(majorMap, 1), cborText("codecs"), cborHead(majorArray, 1), cborHead(majorMap, 2), cborText("name"), cborText("x"), cborText("params"), cborHead(majorMap, 1), key, []byte{0}),
+		"array key of xattrs":      cat(cborHead(majorMap, 1), cborText("members"), cborHead(majorArray, 1), cborHead(majorMap, 1), cborText("xattrs"), cborHead(majorMap, 1), key, cborText("v")),
+	}
+}
+
+// TestKeyOfTheWrongTypeIsRefusedBeforeTheDecode: with DupMapKeyEnforcedAPF,
+// the decoder parses a key that is not a string or an integer in full before
+// it drops it. An index of 4 MiB with such a key had a cost of 88 bytes, and
+// the decode allocated 256 MiB. The walk now refuses the key. The same holds
+// for a key of a map of the Go type map[string]X: the decoder parses the key
+// as the type of the map, and the walk reads it as that type.
+func TestKeyOfTheWrongTypeIsRefusedBeforeTheDecode(t *testing.T) {
+	for name, raw := range keyBombs(1 << 16) {
+		var err error
+		used := allocated(func() { _, err = DecodeIndex(raw, 0, nil) })
+		if !errors.Is(err, ErrCorruptIndex) {
+			t.Errorf("%s: DecodeIndex = %v, want %v", name, err, ErrCorruptIndex)
+		}
+		if used > uint64(len(raw)) {
+			t.Errorf("%s: the refusal allocated %d bytes, for an index of %d bytes", name, used, len(raw))
+		}
+	}
+}
+
+// TestIndexWithBytesAfterItIsRefused: the decoder refuses the bytes after
+// the index, so the walk must end at the last byte.
+func TestIndexWithBytesAfterItIsRefused(t *testing.T) {
+	raw := append(emptyMembers(1), 0)
+	if _, err := decodedCost(raw, reflect.TypeFor[Index]()); !errors.Is(err, ErrCorruptIndex) {
+		t.Errorf("decodedCost = %v, want %v", err, ErrCorruptIndex)
+	}
+	if _, err := DecodeIndex(raw, 0, nil); !errors.Is(err, ErrCorruptIndex) {
+		t.Errorf("DecodeIndex = %v, want %v", err, ErrCorruptIndex)
+	}
+}
+
 // TestIndexWithNestedCodecParametersIsRefused: the first attack of finding
 // 19. Arrays of empty maps in a codec parameter decoded to about 67 bytes
 // of memory for each byte: a plain archive of 7 KB made a listing use
@@ -212,7 +302,6 @@ func TestDecodedCost(t *testing.T) {
 		{"byte-string key", m(1, cborHead(majorBytes, 1), []byte("s"), cborText("abcd")), 4},
 		{"unknown key, deep value", m(1, cborText("later"), cborHead(majorArray, 1), cborHead(majorArray, 1), m(1, cborText("k"), cborText("long text"))), 0},
 		{"integer key", m(1, []byte{1}, cborText("abc")), 0},
-		{"array key", m(1, cborHead(majorArray, 1), []byte{1}, cborText("abc")), 0},
 		{"a key of a skipped field", m(1, cborText("X"), cborText("abc")), 0},
 		{"a key of an unexported field", m(1, cborText("low"), cborText("abc")), 0},
 		{"wrong type: map for a slice", m(1, cborText("l"), m(1, cborText("a"), cborText("abc"))), 0},
@@ -252,7 +341,10 @@ func TestDecodedCost(t *testing.T) {
 		{"a bad element", m(1, cborText("l"), cborHead(majorArray, 1), []byte{0x1c}), "reserved"},
 		{"a bad pointer", m(1, cborText("p"), []byte{0x1c}), "reserved"},
 		{"a pointer cut off", m(1, cborText("p")), "item is cut off"},
-		{"a bad array as a key", m(1, cborHead(majorArray, 1), []byte{0x1c}, []byte{1}), "reserved"},
+		{"an array as a key", m(1, cborHead(majorArray, 1), []byte{1}, cborText("abc")), "not a string or an integer"},
+		{"a map as a key", m(1, m(0), cborText("abc")), "not a string or an integer"},
+		{"a simple value as a key", m(1, []byte{0xf6}, cborText("abc")), "not a string or an integer"},
+		{"a bad array as a key", m(1, cborHead(majorArray, 1), []byte{0x1c}, []byte{1}), "not a string or an integer"},
 		{"an array as a parameter", m(1, cborText("any"), cborHead(majorArray, 0)), "not an integer"},
 		{"a map as a parameter", m(1, cborText("any"), m(0)), "not an integer"},
 		{"bytes as a parameter", m(1, cborText("any"), cborHead(majorBytes, 0)), "not an integer"},

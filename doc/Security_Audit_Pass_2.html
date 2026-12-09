@@ -1666,6 +1666,20 @@ before the fix, an index of 262 KB allocated 98 MB, and now the refusal
 allocates less than the index. <tt class="code">TestIndexWithNestedCodecParametersIsRefused</tt>
 tests the first. ectread applies the same rules to the catalog. Design
 <a href = "design.html#extraction-reads-disk">§14.3</a> has the bound.</div>
+<div class="par">The bound was not complete in v1.1.5. The walk assumed that the decoder
+refuses an item of the wrong type before it allocates. It does not: it skips
+that item and decodes the rest. The walk skipped only the head of an array or
+a map in a string field, read the items as keys and values of the parent, and
+ended early. An index of 1 MiB had a cost of 120 bytes, and the decode
+allocated 320 MiB before it refused the index. This is fixed after v1.1.5: the
+walk skips an item of the wrong type whole, and it is an error when the walk
+does not end at the last byte of the index, as the decoder refuses the bytes
+after the index. A key of the wrong type was the same gap: the decoder parses
+a key of a struct that is not a string or an integer in full, as a Go value,
+before it drops it, so an array of empty maps as a key made a 4 MiB index
+allocate 256 MiB while its cost was 88 bytes. The walk now refuses such a
+key. <tt class="code">TestWrongTypeIsSkippedWhole</tt>, <tt class="code">TestIndexWithBytesAfterItIsRefused</tt>
+and <tt class="code">TestKeyOfTheWrongTypeIsRefusedBeforeTheDecode</tt> test it.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="finding-20"> Finding 20. --repair removes a complete generation when its trailer magic is damaged (low)</h2>
 <div class="par"><b>Where:</b> <tt class="code">RepairArchive</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go</tt>.
