@@ -69,15 +69,11 @@ var encMode = func() cbor.EncMode {
 // It is built per call because the bound depends on the input length; the cost
 // is paid once per archive open, against an index read that dwarfs it.
 func decModeFor(inputLen int) (cbor.DecMode, error) {
-	// Two bounds, both needed. The input length says how many elements the
-	// bytes could possibly encode; MaxIndexMembers caps the worst-case
-	// allocation, since the decoder sizes a slice straight from the array
-	// header before reading any of it.
-	maxElems := inputLen / minBytesPerElement
-	maxElems = min(maxElems, MaxIndexMembers)
-	// The library requires at least 16, and a tiny valid index must still
-	// decode.
-	maxElems = max(maxElems, 16)
+	// Two bounds, both needed (maxArrayElements): the input length says how
+	// many elements the bytes could possibly encode, and MaxIndexMembers caps
+	// the worst-case allocation, since the decoder sizes a slice straight from
+	// the array header before reading any of it.
+	maxElems := maxArrayElements(inputLen)
 
 	m, err := cbor.DecOptions{
 		// POSIX paths and xattr names are byte sequences, not UTF-8. Refusing

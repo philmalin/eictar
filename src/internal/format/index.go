@@ -3,7 +3,6 @@ package format
 import (
 	"errors"
 	"fmt"
-	"reflect"
 	"sort"
 	"strings"
 
@@ -210,8 +209,12 @@ const (
 
 // indexLimit is the most that a compressed index of n bytes may decode to.
 func indexLimit(n int) uint64 {
-	return min(uint64(MaxIndexSize), max(uint64(MinIndexLimit), uint64(n)*MaxIndexRatio))
+	return min(uint64(MaxIndexSize), max(minIndexLimit, uint64(n)*MaxIndexRatio))
 }
+
+// minIndexLimit is MinIndexLimit, a variable so that a test can give a small
+// one, and need not make an index of 64 MiB.
+var minIndexLimit = uint64(MinIndexLimit)
 
 // Live returns the members that are not tombstoned.
 func (ix *Index) Live() []Member {
@@ -280,6 +283,11 @@ func (ix *Index) Encode(opt EncodeOptions) (*EncodedIndex, error) {
 	if err := ix.Validate(); err != nil {
 		return nil, err
 	}
+	// The writer refuses what the reader refuses (doc/design.eml 5.3): an
+	// index that DecodeIndex would not accept is an archive that no one reads.
+	if err := ix.checkShape(); err != nil {
+		return nil, err
+	}
 
 	out := *ix
 	if out.Members == nil {
@@ -289,6 +297,9 @@ func (ix *Index) Encode(opt EncodeOptions) (*EncodedIndex, error) {
 	b, err := encMode.Marshal(&out)
 	if err != nil {
 		return nil, fmt.Errorf("format: encoding index: %w", err)
+	}
+	if err := checkPlainIndex(b, MaxIndexSize); err != nil {
+		return nil, err
 	}
 
 	var flags TrailerFlags
@@ -302,11 +313,17 @@ func (ix *Index) Encode(opt EncodeOptions) (*EncodedIndex, error) {
 		if err != nil {
 			return nil, fmt.Errorf("format: index compressor: %w", err)
 		}
-		b = enc.EncodeAll(b, nil)
+		packed := enc.EncodeAll(b, nil)
 		if err := enc.Close(); err != nil {
 			return nil, fmt.Errorf("format: index compressor: %w", err)
 		}
-		flags |= FlagIndexCompressed
+		// A reader lets the index expand to indexLimit of its compressed
+		// length, and no more. An index that expands more is stored as it is:
+		// the format allows both, and the flag says which.
+		if uint64(len(b)) < indexLimit(len(packed)) {
+			b = packed
+			flags |= FlagIndexCompressed
+		}
 	}
 
 	if opt.Seal != nil {
@@ -314,6 +331,10 @@ func (ix *Index) Encode(opt EncodeOptions) (*EncodedIndex, error) {
 			return nil, fmt.Errorf("format: sealing index: %w", err)
 		}
 		flags |= FlagIndexEncrypted
+	}
+	// The reader refuses an index on disk above MaxIndexSize, sealed or not.
+	if len(b) > MaxIndexSize {
+		return nil, fmt.Errorf("format: %w: %d bytes on disk", ErrIndexTooLarge, len(b))
 	}
 
 	digest := blake3.Sum256(b)
@@ -368,17 +389,8 @@ func DecodeIndex(b []byte, flags TrailerFlags, open Opener) (*Index, error) {
 		b = plain
 	}
 
-	if len(b) > MaxIndexSize {
-		return nil, fmt.Errorf("format: %w: %d bytes", ErrIndexTooLarge, len(b))
-	}
-
-	cost, err := decodedCost(b, reflect.TypeFor[Index]())
-	if err != nil {
+	if err := checkPlainIndex(b, MaxIndexSize); err != nil {
 		return nil, err
-	}
-	if limit := max(MinIndexMemory, MaxIndexMemoryRatio*uint64(len(b))); cost > limit {
-		return nil, fmt.Errorf("format: %w: its %d bytes decode to about %d bytes of memory, more than %d times as many",
-			ErrIndexTooLarge, len(b), cost, MaxIndexMemoryRatio)
 	}
 
 	dm, err := decModeFor(len(b))

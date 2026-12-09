@@ -1910,7 +1910,9 @@ can hold any bytes, because a path is not always UTF-8. A key is one of
 the keys in the tables only when its bytes are equal: <code>Path</code>
 is not <code>path</code>.</li>
 <li>Zstandard, one frame, when bit 1 of trailer_flags is 1. A writer
-always sets it.</li>
+sets it, except when the compressed index would expand more than a
+reader allows (below): then the writer stores the index as it is, with
+bit 1 at 0.</li>
 <li>The seal of §7.4, when bit 0 of trailer_flags is 1.</li>
 </ol>
 <p>A reader reverses the steps. It limits the decompressed index to 1
@@ -1921,6 +1923,12 @@ needs more than 8 times its decompressed bytes, or 1 MiB, whichever is
 more. A real index needs at most about 6 times. An index of empty maps
 as members needs about 320 times, and a small archive of them made a
 listing use gigabytes.</p>
+<p>eictar does not write an index that its own reader refuses: it fails
+before it commits the archive. The reader of eictar also limits the
+elements of one array to 4194304, in the same way as the memory above.
+The limit applies to every array, so a member can have at most 4194304
+chunks and 4194304 <code>sparse</code> segments. This is a limit of the
+reader of eictar, not a rule of format 1.0.</p>
 <h3 id="index-map">8.2 Index map</h3>
 <table>
 <colgroup>
@@ -2465,28 +2473,32 @@ more</td>
 <td>4194304</td>
 </tr>
 <tr class="odd">
+<td>elements of one array (eictar)</td>
+<td>4194304</td>
+</tr>
+<tr class="even">
 <td>member <code>id</code></td>
 <td>2^63 − 1. An append gives a new member the highest <code>id</code>
 plus one, and below this bound the sum does not wrap.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>codec entries in one index, parameters of one entry</td>
 <td>65536, 64</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>memory of the decoded index (eictar)</td>
 <td>8 × the decompressed index, or 1 MiB, whichever is more</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>index that one repair reads, over all its candidate trailers
 (eictar)</td>
 <td>4 × the file size + 1 GiB</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>dictionaries in one index, dictionary size</td>
 <td>1024, 1048576 bytes</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>xattr name, value, count</td>
 <td>255 bytes, 65536 bytes, 1024</td>
 </tr>

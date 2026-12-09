@@ -1,9 +1,11 @@
 package archive
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/philmalin/eictar/src/internal/crypt"
 	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/fsutil"
+	"github.com/philmalin/eictar/src/internal/testutil"
 )
 
 // Tests of the checks of the Writer.
@@ -274,5 +277,164 @@ func TestAbortClosesTheEncoder(t *testing.T) {
 	w.Abort()
 	if enc.closed != 1 {
 		t.Errorf("the encoder was closed %d times, want 1", enc.closed)
+	}
+}
+
+// bigChunkTable gives a member that no reader accepts: its chunk table has
+// one chunk more than the decoder allows in an array.
+func bigChunkTable(w *Writer) *format.Member {
+	n := format.MaxIndexMembers + 1
+	chunks := make([]uint32, n)
+	for i := range chunks {
+		chunks[i] = 20
+	}
+	return &format.Member{
+		ID: w.NextID(), Generation: w.Generation(), Path: "big.img", Type: format.TypeReg,
+		Mode: 0o644, MTimeNanos: 1, Size: uint64(512 * n), Digest: make([]byte, format.DigestSize),
+		Codec: w.CodecRef(), ChunkSize: 512, Length: uint64(20 * n), Chunks: chunks,
+	}
+}
+
+// TestCloseRefusesAnIndexThatNoReaderAccepts: a create that cannot write a
+// readable index fails, and the archive that it was to replace stays as it
+// was. An append is cut back to the archive that it found.
+func TestCloseRefusesAnIndexThatNoReaderAccepts(t *testing.T) {
+	for _, appending := range []bool{false, true} {
+		name := "create"
+		if appending {
+			name = "append"
+		}
+		t.Run(name, func(t *testing.T) {
+			path := mkArchive(t, mutTree(t), false, "t")
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var w *Writer
+			if appending {
+				w, err = OpenAppend(path, Options{Codec: "zstd"}, OpenOptions{})
+			} else {
+				w, err = Create(path, Options{Codec: "zstd"})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := w.AppendMember(bigChunkTable(w), nil); err != nil {
+				t.Fatalf("AppendMember: %v", err)
+			}
+			if err := w.Close(); !errors.Is(err, format.ErrIndexTooLarge) {
+				t.Fatalf("Close = %v, want ErrIndexTooLarge", err)
+			}
+
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, after) {
+				t.Error("the archive changed")
+			}
+			ents, err := os.ReadDir(filepath.Dir(path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(ents) != 1 {
+				t.Errorf("%d files in the directory, want only the archive", len(ents))
+			}
+			if _, err := Info(path, OpenOptions{}); err != nil {
+				t.Errorf("the archive is not readable after the refusal: %v", err)
+			}
+		})
+	}
+}
+
+// TestAppendMemberRefusesTheMemberThatPassesTheLimit: the count includes the
+// members of the older generations, and a refusal comes at that member, not
+// at Close.
+func TestAppendMemberRefusesTheMemberThatPassesTheLimit(t *testing.T) {
+	old := maxIndexMembers
+	t.Cleanup(func() { maxIndexMembers = old })
+
+	member := func(w *Writer, name string) *format.Member {
+		return &format.Member{
+			ID: w.NextID(), Generation: w.Generation(), Path: name, Type: format.TypeDir,
+			Mode: 0o755, MTimeNanos: 1, Codec: format.NoCodec,
+		}
+	}
+
+	w, err := Create(filepath.Join(t.TempDir(), "x.ect"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Abort()
+	maxIndexMembers = 2
+	for _, name := range []string{"a", "b"} {
+		if err := w.AppendMember(member(w, name), nil); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if err := w.AppendMember(member(w, "c"), nil); !errors.Is(err, format.ErrIndexTooLarge) {
+		t.Fatalf("the third member: %v, want ErrIndexTooLarge", err)
+	}
+
+	// An append counts the old members, tombstones included.
+	maxIndexMembers = old
+	path := mkArchive(t, mutTree(t), false, "t") // five members
+	maxIndexMembers = 5
+	a, err := OpenAppend(path, Options{}, OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Abort()
+	if err := a.AppendMember(member(a, "new"), nil); !errors.Is(err, format.ErrIndexTooLarge) {
+		t.Fatalf("a member over five old ones: %v, want ErrIndexTooLarge", err)
+	}
+}
+
+// TestFileWithTooManyChunksFailsAsOneMember: a file whose chunk table would
+// pass the bound of the reader is refused when the table reaches it. Under
+// --keep-going it is one failed member, and the archive holds the others.
+func TestFileWithTooManyChunksFailsAsOneMember(t *testing.T) {
+	old := maxMemberElements
+	maxMemberElements = 4
+	t.Cleanup(func() { maxMemberElements = old })
+
+	tree := testutil.NewTree(t)
+	tree.Dir("t", 0o755)
+	big := make([]byte, 16*512)
+	r := rand.New(rand.NewPCG(1, 2))
+	for i := range big {
+		big[i] = byte(r.IntN(256))
+	}
+	tree.File("t/big.bin", 0o644, big)
+	tree.Text("t/small.txt", 0o644, "small")
+
+	for _, keepGoing := range []bool{false, true} {
+		cfg := CreateConfig{
+			Archive: filepath.Join(t.TempDir(), "x.ect"),
+			Paths:   []string{"t"}, BaseDir: tree.Root, Workers: 2, KeepGoing: keepGoing,
+			Options: Options{Codec: "zstd", ChunkSize: 512},
+		}
+		stats, err := CreateArchive(cfg)
+		if !keepGoing {
+			if !errors.Is(err, format.ErrIndexTooLarge) {
+				t.Errorf("without --keep-going: %v, want ErrIndexTooLarge", err)
+			}
+			continue
+		}
+		if err != nil || stats.Failed != 1 {
+			t.Fatalf("with --keep-going: err %v, %d failed, want one failed member", err, stats.Failed)
+		}
+		ms, err := List(ListConfig{Archive: cfg.Archive})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, m := range ms {
+			paths = append(paths, m.Path)
+		}
+		if got := strings.Join(paths, " "); strings.Contains(got, "big.bin") || !strings.Contains(got, "small.txt") {
+			t.Errorf("members %q, want small.txt and not big.bin", got)
+		}
 	}
 }

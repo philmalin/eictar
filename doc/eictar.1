@@ -392,7 +392,9 @@ The same as
 Compress in chunks of
 .I size
 bytes, from 512 B to 256 MiB. The default is 4 MiB. A size can have a unit:
-KiB, MiB, GiB or TiB, also written K, M, G and T.
+KiB, MiB, GiB or TiB, also written K, M, G and T. A member can have at most
+4194304 chunks. A file with more fails, as one member, and the message
+advises a larger size. At the default, the limit is a file of 16 TiB.
 .SS Encryption
 .TP
 .BR \-e ", " \-\-encrypt

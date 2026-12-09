@@ -938,7 +938,8 @@ the schema, and decoding is fast.
 
 After the writer encodes the index, it compresses the index with zstd. The
 {C:index_compressed} trailer flag records this, so an uncompressed index is
-also readable. If {C:--encrypt-index} is given, the writer then seals the index
+also readable. The writer stores the index as it is when the compressed index
+would expand more than the reader allows ({ref t=#cbor-policy:§5.3}). If {C:--encrypt-index} is given, the writer then seals the index
 as one AEAD message ({ref t=#aead-layer:§6.3}).
 
 {code:
@@ -1122,6 +1123,26 @@ The library defaults are wrong for this format in four ways.
     length, because an element cannot exist without bytes. It also applies a
     hard limit, {b:MaxIndexMembers = 4,194,304} members for each archive. A
     larger archive needs the paged index of {ref t=#future-work:§15}, not a larger constant.
+  }
+  {item:
+    {b:The writer refuses what the reader refuses.} The array limit applies to
+    every array, so also to the chunk table and the data map of one member.
+    The limits of {ref t=#extraction-reads-disk:§14.3} are the same ones. An archive that no reader can open is worse
+    than an error at the time of the write, and a create over an old archive
+    would replace a good one. Thus {C:Index.Encode} applies the same checks as
+    {C:DecodeIndex}: the same functions check the size and the memory of the
+    index, and the bound of each array. It returns {C:ErrIndexTooLarge} before
+    anything is committed, and {C:Writer.Close} then removes the temporary file,
+    or cuts an appended archive back. When the compressed index would expand
+    more than the ratio allows, the writer stores the index as it is. Two
+    limits are found earlier. A file with more chunks than the bound (a file
+    of more than 16 TiB with the default chunk size, or of more than 2 GiB
+    with {C:--chunk-size 512}), or a sparse file with more data segments than the bound, fails as one
+    member when the count is reached, with a message that advises a larger
+    {C:--chunk-size}. The member that would make more than
+    {C:MaxIndexMembers} members, with the old members and the tombstones, is
+    refused when it is recorded. Only the size of 1 GiB of the whole index is
+    found at {C:Close}, because it is not known before.
   }
   {item:
     {b:The decoder refuses} indefinite-length items, CBOR tags and duplicate map

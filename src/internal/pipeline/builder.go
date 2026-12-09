@@ -21,6 +21,11 @@ type Config struct {
 	Encoder        codec.Encoder
 	Stored         bool // true when the codec is "none", so nothing is compressed
 
+	// MaxElements is the most chunks, and the most data segments, that one
+	// member may have. Zero means format.MaxIndexMembers, the bound of the
+	// reader. A test gives a small one.
+	MaxElements int
+
 	// NewSealer builds the sealer for one member, or is nil for a plaintext
 	// archive. Each member gets its own, because each has its own key.
 	NewSealer func(m *format.Member) (*crypt.MemberSealer, error)
@@ -95,6 +100,9 @@ func New(cfg Config) *Builder {
 		cfg.Budget = NewBudget(0)
 	}
 	cfg.Budget.atLeast(2 * int64(cfg.ChunkSize))
+	if cfg.MaxElements <= 0 {
+		cfg.MaxElements = format.MaxIndexMembers
+	}
 	return &Builder{
 		cfg: cfg,
 		// One slot per worker keeps the queue short: the budget, not the
@@ -207,6 +215,14 @@ func (b *Builder) AddFile(m format.Member, r io.Reader, digest io.Writer) error 
 		return err
 	}
 
+	// A reader refuses a member with more data segments than this, and the
+	// writer must not commit one (doc/design.eml 5.3). Refused here, before
+	// any of the file is read.
+	if n := len(m.Sparse); n > b.cfg.MaxElements {
+		return fmt.Errorf("the file has %d data segments, more than the limit of %d (%w)",
+			n, b.cfg.MaxElements, format.ErrIndexTooLarge)
+	}
+
 	mb := &memberBuild{
 		m:       m,
 		spool:   NewSpool(b.cfg.Budget, b.cfg.SpillThreshold, b.cfg.SpillDir),
@@ -302,6 +318,17 @@ func (b *Builder) AddFile(m format.Member, r io.Reader, digest io.Writer) error 
 			// small file cost more to clear than the file cost to compress:
 			// 2000 files of 8 KiB cleared 8 GB of memory.
 			buf = append([]byte(nil), b.scratch[:n]...)
+		}
+		if n > 0 && index >= b.cfg.MaxElements {
+			// The chunk table would pass the bound of the reader. Refuse the
+			// member now, and do not read the rest of the file. held is not
+			// nil: index is at least one.
+			b.cfg.Budget.Release(2 * int64(b.cfg.ChunkSize))
+			err := fmt.Errorf("the file has more than %d chunks of %d bytes, use a larger --chunk-size (%w)",
+				b.cfg.MaxElements, b.cfg.ChunkSize, format.ErrIndexTooLarge)
+			mb.fail(err)
+			mb.close()
+			return err
 		}
 		if n > 0 {
 			if digest != nil {

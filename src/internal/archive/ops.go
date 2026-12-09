@@ -132,6 +132,10 @@ func CreateArchive(cfg CreateConfig) (Stats, error) {
 	return stats, w.Close()
 }
 
+// maxMemberElements is the most chunks, and the most data segments, of one
+// member. Zero is the bound of the reader. A test gives a small one.
+var maxMemberElements int
+
 // addPaths walks cfg.Paths into w through the compression pipeline, and
 // returns when the pipeline has drained. It neither closes nor aborts w: that
 // is the caller's decision. prepare, when not nil, configures the capturer
@@ -160,6 +164,7 @@ func addPaths(w *Writer, cfg CreateConfig, workers int, prepare func(*capturer))
 		SpillDir:       filepath.Dir(cfg.Archive),
 		Encoder:        w.Encoder(),
 		Stored:         w.CodecRef() == format.NoCodec,
+		MaxElements:    maxMemberElements,
 		NewSealer:      w.newSealer,
 		Emit: func(m *format.Member, payload io.WriterTo) error {
 			if err := w.AppendMember(m, payload); err != nil {

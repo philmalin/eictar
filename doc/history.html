@@ -2554,6 +2554,22 @@ the gate has a limit of 8 GiB of address space for each process and
 <code>GOMEMLIMIT=2GiB</code>. <code>make fuzz</code> sets
 <code>GOMEMLIMIT=1GiB</code> and takes <code>FUZZPARALLEL</code>. No
 product code changed (testing.md §3).</li>
+<li>The writer refuses an index that its own reader refuses. Before, a
+create could finish with exit 0 and write an archive that no eictar
+could open, and replace a good archive: one member with more than
+4194304 chunks (a file of more than 2 GiB with
+<code>--chunk-size 512</code>), a sparse file with more than 4194304
+data segments, or an index above 1 GiB. <code>Index.Encode</code> and
+<code>DecodeIndex</code> now call the same checks (the size, the memory,
+the bound of each array), and the old archive stays when
+<code>Close</code> refuses. An index that would expand more than the
+reader allows when compressed (200 times its size, and at least 64 MiB)
+is stored as it is. A file with too many chunks or segments fails as one
+member when the count is reached, with the advice to use a larger
+<code>--chunk-size</code>, and the member that passes 4194304 members,
+with the old members and the tombstones, is refused when it is recorded,
+not at <code>Close</code> after all the data is compressed. No format
+change (design.eml §5.3, format.md §8).</li>
 </ul>
 </body>
 </html>

@@ -300,8 +300,9 @@ The index is encoded in these steps:
    can hold any bytes, because a path is not always UTF-8. A key is one of
    the keys in the tables only when its bytes are equal: `Path` is not
    `path`.
-2. Zstandard, one frame, when bit 1 of trailer_flags is 1. A writer always
-   sets it.
+2. Zstandard, one frame, when bit 1 of trailer_flags is 1. A writer sets it,
+   except when the compressed index would expand more than a reader allows
+   (below): then the writer stores the index as it is, with bit 1 at 0.
 3. The seal of §7.4, when bit 0 of trailer_flags is 1.
 
 A reader reverses the steps. It limits the decompressed index to 1 GiB, and
@@ -311,6 +312,13 @@ index decodes into: eictar refuses an index whose decoded form needs more than 8
 its decompressed bytes, or 1 MiB, whichever is more. A real index needs at
 most about 6 times. An index of empty maps as members needs about 320
 times, and a small archive of them made a listing use gigabytes.
+
+eictar does not write an index that its own reader refuses: it fails before
+it commits the archive. The reader of eictar also limits the elements of one
+array to 4194304, in the same way as the memory above. The limit applies to
+every array, so a member can have at most 4194304 chunks and 4194304
+`sparse` segments. This is a limit of the reader of eictar, not a rule of
+format 1.0.
 
 ### 8.2 Index map
 
@@ -531,6 +539,7 @@ a new `key` (§7.1). The blobs do not change.
 | `chunk` | 268435456 bytes |
 | decompressed index | 1 GiB, and at most 200 × its compressed size or 64 MiB, whichever is more |
 | members in one index | 4194304 |
+| elements of one array (eictar) | 4194304 |
 | member `id` | 2^63 − 1. An append gives a new member the highest `id` plus one, and below this bound the sum does not wrap. |
 | codec entries in one index, parameters of one entry | 65536, 64 |
 | memory of the decoded index (eictar) | 8 × the decompressed index, or 1 MiB, whichever is more |

@@ -2706,7 +2706,8 @@ values of extended attributes without base64 growth. New map keys can extend
 the schema, and decoding is fast.</div>
 <div class="par">After the writer encodes the index, it compresses the index with zstd. The
 <tt class="code">index_compressed</tt> trailer flag records this, so an uncompressed index is
-also readable. If <tt class="code">--encrypt-index</tt> is given, the writer then seals the index
+also readable. The writer stores the index as it is when the compressed index
+would expand more than the reader allows (<a href = "#cbor-policy">§5.3</a>). If <tt class="code">--encrypt-index</tt> is given, the writer then seals the index
 as one AEAD message (<a href = "#aead-layer">§6.3</a>).</div>
 <div class="code-container">
 <div class="noLineNum" style="padding-top:0.5em;">Index&#x00A0;:=&#x00A0;{</div>
@@ -2887,6 +2888,27 @@ the step that refuses a bad path (<a href = "#path-handling">§7</a>).</div>
     length, because an element cannot exist without bytes. It also applies a
     hard limit, <b>MaxIndexMembers = 4,194,304</b> members for each archive. A
     larger archive needs the paged index of <a href = "#future-work">§15</a>, not a larger constant.
+  </div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par">
+    <b>The writer refuses what the reader refuses.</b> The array limit applies to
+    every array, so also to the chunk table and the data map of one member.
+    The limits of <a href = "#extraction-reads-disk">§14.3</a> are the same ones. An archive that no reader can open is worse
+    than an error at the time of the write, and a create over an old archive
+    would replace a good one. Thus <tt class="code">Index.Encode</tt> applies the same checks as
+    <tt class="code">DecodeIndex</tt>: the same functions check the size and the memory of the
+    index, and the bound of each array. It returns <tt class="code">ErrIndexTooLarge</tt> before
+    anything is committed, and <tt class="code">Writer.Close</tt> then removes the temporary file,
+    or cuts an appended archive back. When the compressed index would expand
+    more than the ratio allows, the writer stores the index as it is. Two
+    limits are found earlier. A file with more chunks than the bound (a file
+    of more than 16 TiB with the default chunk size, or of more than 2 GiB
+    with <tt class="code">--chunk-size 512</tt>), or a sparse file with more data segments than the bound, fails as one
+    member when the count is reached, with a message that advises a larger
+    <tt class="code">--chunk-size</tt>. The member that would make more than
+    <tt class="code">MaxIndexMembers</tt> members, with the old members and the tombstones, is
+    refused when it is recorded. Only the size of 1 GiB of the whole index is
+    found at <tt class="code">Close</tt>, because it is not known before.
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;">

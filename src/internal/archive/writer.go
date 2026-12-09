@@ -384,6 +384,10 @@ func (w *Writer) Tombstone(ids map[uint64]bool) {
 	}
 }
 
+// maxIndexMembers is format.MaxIndexMembers, a variable so that a test can
+// give a small one, and need not hold four million members.
+var maxIndexMembers = format.MaxIndexMembers
+
 // AppendMember writes a member's payload at the current offset and records
 // it in the index.
 //
@@ -393,6 +397,13 @@ func (w *Writer) Tombstone(ids map[uint64]bool) {
 func (w *Writer) AppendMember(m *format.Member, payload io.WriterTo) error {
 	if err := w.checkPath(m.Path); err != nil {
 		return err
+	}
+	// The index holds the members of the older generations and the tombstones
+	// too. Refuse at the member that passes the limit, not at Close after the
+	// whole tree is read and compressed (doc/design.eml 5.3).
+	if len(w.index.Members) >= maxIndexMembers {
+		return fmt.Errorf("%q: the archive would hold more than %d members, with the old ones and the tombstones; make a smaller archive, or compact it with --compact (%w)",
+			m.Path, maxIndexMembers, format.ErrIndexTooLarge)
 	}
 
 	// Content that the archive holds already is shared, not written again

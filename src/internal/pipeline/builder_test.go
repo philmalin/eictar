@@ -309,3 +309,90 @@ func TestSparseFileThatChanged(t *testing.T) {
 		}
 	}
 }
+
+// countingReader gives a long stream, 1 MiB, and counts what it gave. It ends,
+// so that a test of a missing refusal fails and does not run for ever.
+type countingReader struct{ n int }
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	if c.n >= 1<<20 {
+		return 0, io.EOF
+	}
+	p = p[:min(len(p), 1<<20-c.n)]
+	c.n += len(p)
+	return len(p), nil
+}
+
+// TestMemberWithTooManyChunks: a file whose chunk table would pass the bound
+// of the reader fails as that one member, as soon as the table reaches the
+// bound. The rest of the file is not read, and the run goes on.
+func TestMemberWithTooManyChunks(t *testing.T) {
+	enc, err := codec.NewEncoder("zstd", nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enc.Close()
+
+	const chunk, limit = 512, 4
+	var emitted []string
+	budget := NewBudget(1 << 20)
+	b := New(Config{
+		Workers: 2, ChunkSize: chunk, Budget: budget, SpillThreshold: 1 << 20,
+		Encoder: enc, MaxElements: limit,
+		Emit: func(m *format.Member, _ io.WriterTo) error {
+			emitted = append(emitted, m.Path)
+			return nil
+		},
+	})
+	b.Start()
+
+	src := &countingReader{}
+	err = b.AddFile(format.Member{Path: "huge"}, src, nil)
+	if !errors.Is(err, format.ErrIndexTooLarge) || !strings.Contains(err.Error(), "--chunk-size") {
+		t.Fatalf("AddFile = %v, want ErrIndexTooLarge and the advice on --chunk-size", err)
+	}
+	if src.n > (limit+2)*chunk {
+		t.Errorf("read %d bytes of a long file before the refusal", src.n)
+	}
+
+	// Exactly the bound is allowed, and the run goes on after a refusal.
+	if err := b.AddFile(format.Member{Path: "fits"}, io.LimitReader(&countingReader{}, limit*chunk), nil); err != nil {
+		t.Fatalf("a file of %d chunks: %v", limit, err)
+	}
+	if err := b.Finish(); err != nil {
+		t.Fatalf("Finish = %v; a refused member is the caller's to report", err)
+	}
+	if len(emitted) != 1 || emitted[0] != "fits" {
+		t.Errorf("emitted %q, want only the file that fits", emitted)
+	}
+	if n := budget.InUse(); n != 0 {
+		t.Errorf("%d bytes of budget still held after the run", n)
+	}
+}
+
+// TestMemberWithTooManySegments: the data map is checked before the file is
+// read.
+func TestMemberWithTooManySegments(t *testing.T) {
+	enc, err := codec.NewEncoder("zstd", nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enc.Close()
+
+	b := New(Config{
+		Workers: 1, ChunkSize: 512, SpillThreshold: 1 << 20, Encoder: enc, MaxElements: 2,
+		Emit: func(*format.Member, io.WriterTo) error { return nil },
+	})
+	b.Start()
+	src := &countingReader{}
+	m := format.Member{Path: "holes", Sparse: make([]format.SparseSegment, 3)}
+	if err := b.AddFile(m, src, nil); !errors.Is(err, format.ErrIndexTooLarge) {
+		t.Errorf("AddFile = %v, want ErrIndexTooLarge", err)
+	}
+	if src.n != 0 {
+		t.Errorf("read %d bytes before the refusal", src.n)
+	}
+	if err := b.Finish(); err != nil {
+		t.Fatal(err)
+	}
+}

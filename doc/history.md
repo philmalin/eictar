@@ -966,3 +966,17 @@ but no version of eictar writes one.
   8 GiB of address space for each process and `GOMEMLIMIT=2GiB`. `make fuzz`
   sets `GOMEMLIMIT=1GiB` and takes `FUZZPARALLEL`. No product code changed
   (testing.md §3).
+- The writer refuses an index that its own reader refuses. Before, a create
+  could finish with exit 0 and write an archive that no eictar could open,
+  and replace a good archive: one member with more than 4194304 chunks (a
+  file of more than 2 GiB with `--chunk-size 512`), a sparse file with more than
+  4194304 data segments, or an index above 1 GiB. `Index.Encode` and
+  `DecodeIndex` now call the same checks (the size, the memory, the bound of
+  each array), and the old archive stays when `Close` refuses. An index that
+  would expand more than the reader allows when compressed (200 times its
+  size, and at least 64 MiB) is stored as it is. A
+  file with too many chunks or segments fails as one member when the count
+  is reached, with the advice to use a larger `--chunk-size`, and the
+  member that passes 4194304 members, with the old members and the
+  tombstones, is refused when it is recorded, not at `Close` after all the
+  data is compressed. No format change (design.eml §5.3, format.md §8).
