@@ -263,10 +263,11 @@ turns `train` off for one run. `--no-config` ignores the file and the
 | Code | Meaning |
 |------|---------|
 | 0 | Success |
-| 1 | Some files failed, under `--keep-going` |
+| 1 | Some files failed, under `--keep-going`. Also: `--diff` or `--diff-extract` found a difference, or two members had the same path after `--strip-components` or on Windows, and one was left out. |
 | 2 | A usage error. Nothing was changed. |
 | 3 | The archive failed a check: damage, a wrong passphrase, or a failed tag |
 | 4 | Any other error, for example I/O |
+| 129, 130, 143 | A signal ended eictar. It first removed its temporary file. |
 
 ## Platforms
 
@@ -300,6 +301,9 @@ Windows release is a `.zip` file with `eictar.exe`.
 - [`doc/Security_Audit.eml`](doc/Security_Audit.eml) records the security
   review of v1.0.1 and the fixes of v1.0.2, and the follow-up reviews of
   v1.0.3 and of v1.0.6 (`--diff` and `-n`).
+- [`doc/Security_Audit_Pass_2.eml`](doc/Security_Audit_Pass_2.eml) records
+  the second review, of v1.1.4: findings 13 to 44. v1.1.5 fixed 26 of them,
+  and documents the other 6.
 - A change of passphrase does not remove old copies of the archive. Such a
   copy still opens with the old passphrase.
 - On a terminal, eictar escapes control characters in names, so that a name

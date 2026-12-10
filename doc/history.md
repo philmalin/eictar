@@ -956,6 +956,21 @@ but no version of eictar writes one.
 
 **After v1.1.5, not yet in a release.**
 
+- Documentation fixes from the v1.1.5 review (area 4, D1 to D15). The
+  design, the README and testing.md now agree with the code. `-n` applies
+  to `--repair`, and `--repair -n` takes the lock. design.eml §6.2 again
+  gives exit 3 for bad KDF parameters. The option scopes and the option
+  table of design.eml §10.4 name `--diff-extract` and `--discard-damaged`.
+  design.eml §9.6 names all the writers that lock, and design.eml §10.7
+  names all the exit causes. design.eml §14.3 gives the memory of a worker
+  with the decoder. design.eml §12 lists the new source files, and
+  design.eml §14.6 and the README name `Security_Audit_Pass_2.eml`. Seven
+  links point to the right section. The README exit table gives exit 1 for
+  a difference and the signal codes 129, 130 and 143. The package figure
+  shows the `interrupt` package. testing.md names
+  `TestNoOffsetOrEncWithoutABlob`.
+- `--help` says what `-e` does on an existing archive: it refuses a
+  plaintext archive, with exit 3.
 - A file of one chunk or less (and 1 MiB or less), with the size of stored
   content, is read and hashed one time (v1.1.5 review, E6). Before, a file with the size of stored
   content was read into a hasher, and read again into a second one when its

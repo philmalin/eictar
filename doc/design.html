@@ -3047,17 +3047,12 @@ member's <tt class="code">enc</tt> field. Thus each member has its own key (<a h
 <div class="par"><b>The KDF parameters come from the archive, and the reader treats them as
 hostile.</b> It refuses <tt class="code">time</tt> more than <b>64</b> and <tt class="code">memory</tt> more than
 <b>4 GiB</b>. It also refuses a zero <tt class="code">time</tt> or <tt class="code">threads</tt>, and <tt class="code">memory</tt> less than
-8 KiB for each thread, which Argon2id cannot use. These are damage, with exit</div>
-<ol>
-  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;margin-bottom:0.10em;">
-    Then it compares the memory with this machine (<a href = "#3-argon2id-default">§A.3</a>). All of this
-    occurs <i>before</i> the prompt for the passphrase. The cost of Argon2id is linear
-    in <tt class="code">time</tt>, approximately 1.8 s for each pass at the memory limit. Without the
-    time limit, a crafted header that asks for 2³²−1 passes stops a listing for
-    centuries.
-  </div>
-  </li>
-</ol>
+8 KiB for each thread, which Argon2id cannot use. These are damage, with exit 3. Then it
+compares the memory with this machine (<a href = "#3-argon2id-default">§A.3</a>). All of this
+occurs <i>before</i> the prompt for the passphrase. The cost of Argon2id is linear
+in <tt class="code">time</tt>, approximately 1.8 s for each pass at the memory limit. Without the
+time limit, a crafted header that asks for 2³²−1 passes stops a listing for
+centuries.</div>
 <div class="par"><b>In an encrypted archive, the member digest is keyed.</b> A plain BLAKE3
 digest of the content is readable in an index that is not sealed, which is
 the default. Anyone with a copy of a file can then find out if the archive
@@ -4382,7 +4377,8 @@ Overlapping cron jobs cause this.</div>
 <div class="par">Each writer takes an advisory lock on the archive file:</div>
 <ul>
   <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;">
-    Append, update, delete, compact and repair take an exclusive lock
+    Append, update, delete, compact, the change of passphrase,
+    <tt class="code">--encrypt-archive</tt> and repair take an exclusive lock
     (<tt class="code">flock(LOCK_EX | LOCK_NB)</tt>) before they read the trailer. They keep it
     until the new trailer is synced, or until the rename for compact.
   </div>
@@ -4626,8 +4622,8 @@ target.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="dry-run-n">9.9&#x00A0;&#x00A0; Dry run (<tt class="code">-n</tt>)</h2>
 <div class="par"><tt class="code">-n</tt> (<tt class="code">--dry-run</tt>) shows the paths that an operation would write or delete,
-and changes nothing. It applies to <tt class="code">-c</tt>, <tt class="code">-r</tt>, <tt class="code">-u</tt>, <tt class="code">-x</tt> and <tt class="code">--delete</tt>.
-On another operation, it is a usage error (<a href = "#exit-codes">§10.7</a>). The main use is to see
+and changes nothing. It applies to <tt class="code">-c</tt>, <tt class="code">-r</tt>, <tt class="code">-u</tt>, <tt class="code">-x</tt>, <tt class="code">--delete</tt>
+and <tt class="code">--repair</tt> (<a href = "#repair">§9.5</a>). On another operation, it is a usage error (<a href = "#exit-codes">§10.7</a>). The main use is to see
 what a pattern, an <tt class="code">--exclude</tt> or an <tt class="code">-R</tt> selects before a real run. <tt class="code">rsync</tt>
 and <tt class="code">make</tt> have the same letter. <tt class="code">tar</tt> uses <tt class="code">-n</tt> for <tt class="code">--seek</tt>, which this
 program does not have.</div>
@@ -4687,7 +4683,8 @@ delete.</div>
 <div class="par"><b>What a dry run does not do:</b></div>
 <ul>
   <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;">
-    It makes no archive and no temporary file. It locks no archive. It makes
+    It makes no archive and no temporary file. It locks no archive, except
+    <tt class="code">--repair -n</tt>, which takes the lock as a repair does (<a href = "#repair">§9.5</a>). It makes
     no destination directory. A destination that does not exist holds no
     files, so no file is replaced.
   </div>
@@ -5851,7 +5848,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--dry-run</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> show the paths that the operation would write or delete, and change nothing (<a href = "#dry-run-n">§9.9</a>). Create, append, update, extract and delete. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> show the paths that the operation would write or delete, and change nothing (<a href = "#dry-run-n">§9.9</a>). Create, append, update, extract, delete and repair. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> v1.0.6 </div>
 </td>
@@ -5916,7 +5913,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"></td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--exclude GLOB</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> can be repeated. Applies to create, append, update, list, extract and diff. An excluded directory is not entered. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> can be repeated. Applies to create, append, update, list, extract, <tt class="code">--diff</tt> and <tt class="code">--diff-extract</tt>. An excluded directory is not entered. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M5 </div>
 </td>
@@ -5936,7 +5933,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--regex RE</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> can be repeated. Keep only the paths that match a regular expression (<a href = "#patterns">§10.11</a>). Create, append, update, list, extract, verify, delete and diff. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> can be repeated. Keep only the paths that match a regular expression (<a href = "#patterns">§10.11</a>). Create, append, update, list, extract, verify, delete, <tt class="code">--diff</tt> and <tt class="code">--diff-extract</tt>. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> after M9 </div>
 </td>
@@ -5945,7 +5942,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"></td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--exclude-regex RE</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> can be repeated. Leave out the paths that match. An excluded directory is not entered, and on a read it takes its contents (<a href = "#patterns">§10.11</a>). Create, append, update, list, extract and diff. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> can be repeated. Leave out the paths that match. An excluded directory is not entered, and on a read it takes its contents (<a href = "#patterns">§10.11</a>). Create, append, update, list, extract, <tt class="code">--diff</tt> and <tt class="code">--diff-extract</tt>. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> after M9 </div>
 </td>
@@ -5973,7 +5970,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"></td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--one-file-system</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> do not enter other filesystems. A mount point is recorded, empty. Create, append, update and diff. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> do not enter other filesystems. A mount point is recorded, empty. Create, append, update, <tt class="code">--diff</tt> and <tt class="code">--diff-extract</tt>. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M5 </div>
 </td>
@@ -6132,6 +6129,15 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> with <tt class="code">--compact</tt>, encode again with SPEC </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M7 </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"></td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--discard-damaged</tt> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> with <tt class="code">--repair</tt>, remove a newest generation that is complete and damaged (<a href = "#repair">§9.5</a>). Not from a configuration. </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> v1.1.4 </div>
 </td>
 </tr>
 <tr>
@@ -6308,7 +6314,7 @@ value never causes this error.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 2 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> usage error: an unknown option, no operation, two operations, no <tt class="code">-f</tt>, a bad compression spec. Also a pattern that matches no member, for <tt class="code">-t</tt>, <tt class="code">-x</tt>, <tt class="code">--verify</tt>, <tt class="code">--diff</tt> and <tt class="code">--delete</tt>, an <tt class="code">-R</tt> that matches no path or member, a regular expression that does not compile, a path that is already in the archive under <tt class="code">--on-conflict=error</tt>, and a scratch directory of <tt class="code">--diff-extract</tt> in the compared tree. Nothing is changed or extracted. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> usage error: an unknown option, no operation, two operations, no <tt class="code">-f</tt>, a bad compression spec. Also a pattern that matches no member, for <tt class="code">-t</tt>, <tt class="code">-x</tt>, <tt class="code">--verify</tt>, <tt class="code">--diff</tt>, <tt class="code">--diff-extract</tt> and <tt class="code">--delete</tt>, an <tt class="code">-R</tt> that matches no path or member, a regular expression that does not compile, a path that is already in the archive under <tt class="code">--on-conflict=error</tt>, a scratch directory of <tt class="code">--diff-extract</tt> in the compared tree, and <tt class="code">--encrypt-archive</tt> of an archive that is already encrypted. Nothing is changed or extracted. </div>
 </td>
 </tr>
 <tr>
@@ -6320,7 +6326,7 @@ value never causes this error.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 4 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> any other failure, usually an I/O error on the archive or the filesystem. Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 31). </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> any other failure, usually an I/O error on the archive or the filesystem. Also another eictar that is changing the archive (<a href = "#concurrent-writers">§9.6</a>). Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 31). </div>
 </td>
 </tr>
 <tr>
@@ -6461,7 +6467,7 @@ writes over the prompt. The clock starts at the first byte too, so that the
 time to type the passphrase does not lower the rate.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="patterns">10.11&#x00A0;&#x00A0; Patterns</h2>
-<div class="par"><tt class="code">-t</tt>, <tt class="code">-x</tt>, <tt class="code">--verify</tt>, <tt class="code">--diff</tt>, <tt class="code">--delete</tt> and <tt class="code">--exclude</tt> take patterns. A
+<div class="par"><tt class="code">-t</tt>, <tt class="code">-x</tt>, <tt class="code">--verify</tt>, <tt class="code">--diff</tt>, <tt class="code">--diff-extract</tt>, <tt class="code">--delete</tt> and <tt class="code">--exclude</tt> take patterns. A
 pattern matches a member path in any of these cases:</div>
 </div>
 <ul>
@@ -6494,7 +6500,7 @@ hides <tt class="code">a/cache</tt> but not its contents (testing.md §4).</div>
 directory <tt class="code">src/sub</tt>, but not <tt class="code">src/sub/main.go</tt>. To select the contents, name
 the directory. <tt class="code">-n</tt> shows what a pattern selects (<a href = "#dry-run-n">§9.9</a>).</div>
 <div class="par"><b>An excluded directory always takes its contents.</b> The walk of create,
-append, update and diff does not enter an excluded directory. On a read, an
+append, update, <tt class="code">--diff</tt> and <tt class="code">--diff-extract</tt> does not enter an excluded directory. On a read, an
 <tt class="code">--exclude</tt> pattern also excludes each member under a directory that it
 matches, so that a list of an archive agrees with the walk that made it.
 Without this rule, <tt class="code">-t --exclude 'src/sub*'</tt> lists the contents of
@@ -6532,7 +6538,7 @@ The walk enters every directory, because a match can be deeper down. A
 directory is stored only if it matches, and extraction creates the parent
 directories that the archive does not hold. On <tt class="code">-t</tt>, <tt class="code">-x</tt>, <tt class="code">--verify</tt> and
 <tt class="code">--delete</tt>, it filters the members that the patterns select, or all the
-members when there are no patterns. On <tt class="code">--diff</tt>, it filters the members and
+members when there are no patterns. On <tt class="code">--diff</tt> and <tt class="code">--diff-extract</tt>, it filters the members and
 the walk (<a href = "#compare-disk-diff">§9.8</a>). <tt class="code">--delete</tt> needs a pattern or an <tt class="code">-R</tt>. <tt class="code">-n</tt> shows what
 the patterns and <tt class="code">-R</tt> select, and changes nothing (<a href = "#dry-run-n">§9.9</a>).</div>
 <div class="par">Unlike a pattern, a match of a directory does not take its contents.
@@ -6648,7 +6654,7 @@ a control character of its own.</div>
 <tt class="code">project-1.2/</tt>. <tt class="code">--strip-components N</tt> removes the first N components of
 each path on extraction, as in tar. Thus <tt class="code">project-1.2/src/main.go</tt> with
 <tt class="code">--strip-components 1</tt> becomes <tt class="code">src/main.go</tt>. The option applies to <tt class="code">-x</tt>,
-with <tt class="code">-n</tt> too, and to <tt class="code">--diff</tt>. It is a usage error on another operation,
+with <tt class="code">-n</tt> too, and to <tt class="code">--diff</tt> and <tt class="code">--diff-extract</tt>. It is a usage error on another operation,
 with <tt class="code">-O</tt>, which writes no paths, and with a negative N. A configuration
 cannot set it (<a href = "#what-configuration-can-set">§11.1</a>).</div>
 </div>
@@ -6751,7 +6757,8 @@ line, and a configuration that sets one is an error:</div>
 <ul>
   <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;">
     <b>The operation</b> (<tt class="code">-c</tt>, <tt class="code">-x</tt>, <tt class="code">-t</tt>, <tt class="code">-r</tt>, <tt class="code">-u</tt>, <tt class="code">--delete</tt> and the others),
-    <tt class="code">--recompress</tt>, which is part of compact, and <tt class="code">-n</tt>, which decides if the
+    <tt class="code">--recompress</tt>, which is part of compact, <tt class="code">--discard-damaged</tt>, which removes
+    a generation, and <tt class="code">-n</tt>, which decides if the
     operation changes anything. A configuration file must never change a
     create into an extract, or make each run a dry run.
   </div>
@@ -7049,12 +7056,13 @@ bare <tt class="code">go</tt> command:</div>
 <div class="noLineNum">README.md,&#x00A0;LICENSE&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;introduction,&#x00A0;and&#x00A0;GPL-3.0</div>
 <div class="noLineNum">problem_statement.md&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;what&#x00A0;the&#x00A0;program&#x00A0;does,&#x00A0;and&#x00A0;why</div>
 <div class="noLineNum">TRADEMARKS.md&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;reserved&#x00A0;name,&#x00A0;and&#x00A0;the&#x00A0;term&#x00A0;of&#x00A0;GPL-3.0&#x00A0;section&#x00A0;7(e)</div>
+<div class="noLineNum">completions/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;eictar.bash,&#x00A0;tab&#x00A0;completion&#x00A0;in&#x00A0;bash&#x00A0;(§10.8)</div>
 <div class="noLineNum">THIRD_PARTY.md&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;the&#x00A0;modules&#x00A0;in&#x00A0;the&#x00A0;binary,&#x00A0;and&#x00A0;their&#x00A0;license&#x00A0;texts</div>
 <div class="noLineNum">.github/workflows/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;ci.yml,&#x00A0;the&#x00A0;tests&#x00A0;on&#x00A0;each&#x00A0;platform;&#x00A0;release.yml&#x00A0;(§12.3)</div>
 <div class="noLineNum">.github/dependabot.yml&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;a&#x00A0;monthly&#x00A0;pull&#x00A0;request&#x00A0;for&#x00A0;module&#x00A0;and&#x00A0;action&#x00A0;updates&#x00A0;(§12.3)</div>
 <div class="noLineNum">doc/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;design.eml;&#x00A0;testing.md,&#x00A0;the&#x00A0;tests;&#x00A0;history.md,&#x00A0;the&#x00A0;milestones&#x00A0;and&#x00A0;releases;</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;format.md,&#x00A0;the&#x00A0;format&#x00A0;reference;&#x00A0;eictar.1,&#x00A0;the&#x00A0;man&#x00A0;page;</div>
-<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;Security_Audit.eml,&#x00A0;the&#x00A0;security&#x00A0;review&#x00A0;(§14.6);</div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;Security_Audit.eml&#x00A0;and&#x00A0;Security_Audit_Pass_2.eml,&#x00A0;the&#x00A0;security&#x00A0;reviews&#x00A0;(§14.6);</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;fig/,&#x00A0;the&#x00A0;figures&#x00A0;of&#x00A0;design.eml,&#x00A0;in&#x00A0;draw.io&#x00A0;and&#x00A0;PNG</div>
 <div class="noLineNum">bench/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;compare.sh:&#x00A0;eictar&#x00A0;against&#x00A0;tar&#x00A0;and&#x00A0;a&#x00A0;compressor&#x00A0;(§8.4)</div>
 <div class="noLineNum">tools/testskips/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;lists&#x00A0;the&#x00A0;skipped&#x00A0;and&#x00A0;the&#x00A0;failed&#x00A0;tests,&#x00A0;for&#x00A0;make&#x00A0;skips&#x00A0;(testing.md&#x00A0;§3)</div>
@@ -7069,6 +7077,10 @@ bare <tt class="code">go</tt> command:</div>
 <div class="noLineNum">src/internal/archive/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;Reader,&#x00A0;Writer,&#x00A0;the&#x00A0;walk,&#x00A0;capture,&#x00A0;create,&#x00A0;list&#x00A0;and&#x00A0;extract.</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;mutate.go:&#x00A0;append,&#x00A0;update,&#x00A0;delete,&#x00A0;compact,&#x00A0;verify,&#x00A0;info,&#x00A0;repair.</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;diff.go:&#x00A0;compare&#x00A0;with&#x00A0;the&#x00A0;disk&#x00A0;(§9.8).&#x00A0;plan.go:&#x00A0;dry&#x00A0;runs&#x00A0;(§9.9).</div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;diffextract.go:&#x00A0;--diff-extract&#x00A0;(§9.10).&#x00A0;encrypt.go:&#x00A0;--encrypt-archive&#x00A0;(§9.11).</div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;dest.go:&#x00A0;the&#x00A0;destination&#x00A0;that&#x00A0;no&#x00A0;link&#x00A0;can&#x00A0;redirect&#x00A0;(§7.6).</div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;stage_unix.go,&#x00A0;stage_other.go:&#x00A0;pipes,&#x00A0;devices&#x00A0;and&#x00A0;links,&#x00A0;made&#x00A0;in&#x00A0;a</div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;private&#x00A0;directory&#x00A0;and&#x00A0;renamed&#x00A0;into&#x00A0;place&#x00A0;(§7.7).</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;dict.go:&#x00A0;dictionaries&#x00A0;(§4.2).&#x00A0;dedup.go:&#x00A0;identical&#x00A0;content&#x00A0;(§4.3).</div>
 <div class="noLineNum">src/internal/codec/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;registry&#x00A0;and&#x00A0;factories:&#x00A0;zstd,&#x00A0;gzip,&#x00A0;flate,&#x00A0;xz,&#x00A0;s2&#x00A0;and&#x00A0;none;&#x00A0;dictionaries</div>
 <div class="noLineNum">src/internal/crypt/&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;Argon2id,&#x00A0;the&#x00A0;wrapped&#x00A0;data&#x00A0;key,&#x00A0;the&#x00A0;HKDF&#x00A0;key&#x00A0;schedule,&#x00A0;the&#x00A0;sealing&#x00A0;of</div>
@@ -7155,7 +7167,7 @@ parameters also turn a key that stands alone into its value (<a href = "#compres
 codec sees plain values.</div>
 <div style="page-break-inside:avoid;">
 <h2 id="diagrams">12.2&#x00A0;&#x00A0; Diagrams</h2>
-<div class="par">The first diagram shows the packages of v1.1.4. The other three follow the
+<div class="par">The first diagram shows the packages of v1.1.5. The other three follow the
 data through the three main paths of v1.1.0: create, extract, and a change
 to an archive.</div>
 </div>
@@ -7485,7 +7497,7 @@ section N of <tt class="code">testing.md</tt>.</div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
         the window of a zstd frame: the chunk size, or 1 MiB, whichever is
-        more (<tt class="code">doc/format.md</tt> <a href = "#cryptography">§6</a>)
+        more (<tt class="code">doc/format.md</tt>, §6)
       </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;">
@@ -7494,8 +7506,9 @@ section N of <tt class="code">testing.md</tt>.</div>
   </li>
 </ul>
 <div class="par">    Extraction also reduces its number of workers, so that
-    <tt class="code">workers × 2 × chunk_size</tt> fits in the memory budget. Without that, a
-    256 MiB chunk size with 64 workers needs 32 GiB.
+    <tt class="code">workers × (2 × chunk_size + decoder memory)</tt> fits in the memory budget
+    (<a href = "#parallel-extraction">§8.3</a>). Without that, a
+    256 MiB chunk size with 64 workers needs more than 32 GiB.
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
@@ -7636,12 +7649,17 @@ links where the program writes. Three rules apply:</div>
 <h2 id="audit">14.6&#x00A0;&#x00A0; Audit</h2>
 <div class="par"><tt class="code">doc/Security_Audit.eml</tt> records the review of v1.0.1: eight findings, the
 fixes of v1.0.2, and a test for each fix. It also lists what the review
-examined and found sound. Its <a href = "#cryptography">§6</a> records a follow-up review of the changes
-after v1.0.2, with one more finding and its fix in v1.0.3. Its <a href = "#path-handling">§7</a> reviews
+examined and found sound. Its §6 records a follow-up review of the changes
+after v1.0.2, with one more finding and its fix in v1.0.3. Its §7 reviews
 <tt class="code">--diff</tt> and <tt class="code">-n</tt>, with two findings, each fixed: a directory that becomes a
 link during the walk (<a href = "#archiving-tree-that-other">§14.5</a>), and control characters in names on the
 terminal (<a href = "#names-terminal">§10.13</a>).</div>
 </div>
+<div class="par"><tt class="code">doc/Security_Audit_Pass_2.eml</tt> records the second review, of v1.1.4:
+findings 13 to 44. It lists 26 findings that v1.1.5 fixed, each with a test.
+The other 6 findings are limits that the documents now describe
+(<a href = "#what-observer-sees">§14.1</a>, <a href = "#extraction-reads-disk">§14.3</a>,
+<a href = "#integrity-its-limits">§14.4</a> and <tt class="code">doc/format.md</tt> §8.3).</div>
 <div style="page-break-inside:avoid;">
 <h1 id="future-work">15&#x00A0;&#x00A0; Future work</h1>
 <div class="par">Some of these items change the format. An older reader must then refuse the
@@ -8154,7 +8172,7 @@ before any work starts.</div>
   </li>
   <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;">
     <b>Finer zstd levels.</b> Levels 10 to 22 use one encoder of the library
-    (<a href = "#command-line-interface">§10</a>). Appendix B compares it with the C library. At level 12, the default, the C library
+    (<a href = "#compression-selection">§10.2</a>). Appendix B compares it with the C library. At level 12, the default, the C library
     is at most 5% smaller. At levels 16 to 19, it is 7% to 15% smaller,
     because of optimal parsing. The work belongs in the library. Parameters
     for each level are the small step, and optimal parsing is the large one.
@@ -8331,7 +8349,7 @@ resists passphrase attacks much better.</div>
 </div>
 <div style="page-break-inside:avoid;">
 <h1 id="appendix-b"> Appendix B. The zstd levels of the library, compared with the zstd command</h1>
-<div class="par">This appendix supports <a href = "#command-line-interface">§10</a> ("The zstd library has four speeds, not 22
+<div class="par">This appendix supports <a href = "#compression-selection">§10.2</a> ("The zstd library has four speeds, not 22
 levels"). It answers two questions. How much smaller can a zstd archive be
 than the best speed of <tt class="code">klauspost/compress</tt> gives? And what work in the
 library gets that gain?</div>
@@ -8369,7 +8387,7 @@ before it.</div>
   </li>
 </ul>
 <div class="par"><tt class="code">klauspost/compress</tt> has four encoders: fastest, default, better and best
-(<a href = "#command-line-interface">§10</a>). Each one has fixed parameters in the code. The best encoder has a
+(<a href = "#compression-selection">§10.2</a>). Each one has fixed parameters in the code. The best encoder has a
 hash table of 2^22 entries for 8-byte matches, and one of 2^18 entries for
 4-byte matches. Each entry keeps one earlier position. The encoder tries a
 fixed set of candidates at each position, and gives each one a cost from the
@@ -8745,7 +8763,7 @@ windows have no effect, because no input is larger than 4 MiB.</div>
 <h2 id="b-5-what-work"> B.5 What the work in the library involves</h2>
 <div class="par">A change to the encoders does not change the format. The output stays
 standard zstd frames, so each decoder, and each earlier eictar, reads it.
-The <tt class="code">level</tt> key of eictar already takes 1 to 22 (<a href = "#command-line-interface">§10</a>), so the interface does
+The <tt class="code">level</tt> key of eictar already takes 1 to 22 (<a href = "#compression-selection">§10.2</a>), so the interface does
 not change. Only the output of a level changes. There are three steps, in
 order of size:</div>
 </div>

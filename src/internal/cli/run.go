@@ -348,7 +348,9 @@ Compression:
       --chunk-size SIZE     compress in chunks of SIZE (default 4MiB)
 
 Encryption:
-  -e, --encrypt             encrypt a new archive (asks for a passphrase)
+  -e, --encrypt             with -c: encrypt the new archive (asks for a
+                            passphrase); on an existing archive: refuse it
+                            unless it is encrypted
       --encrypt-index       also encrypt the index: names, sizes, times;
                             for -c and --encrypt-archive
       --passphrase-file F   read the passphrase from the first line of F

@@ -1252,17 +1252,12 @@ member's {C:enc} field. Thus each member has its own key ({ref t=#aead-layer:§6
 {b:The KDF parameters come from the archive, and the reader treats them as
 hostile.} It refuses {C:time} more than {b:64} and {C:memory} more than
 {b:4 GiB}. It also refuses a zero {C:time} or {C:threads}, and {C:memory} less than
-8 KiB for each thread, which Argon2id cannot use. These are damage, with exit
-
-{list t=1:
-  {item:
-    Then it compares the memory with this machine ({ref t=#3-argon2id-default:§A.3}). All of this
-    occurs {i:before} the prompt for the passphrase. The cost of Argon2id is linear
-    in {C:time}, approximately 1.8 s for each pass at the memory limit. Without the
-    time limit, a crafted header that asks for 2³²−1 passes stops a listing for
-    centuries.
-  }
-}
+8 KiB for each thread, which Argon2id cannot use. These are damage, with exit 3. Then it
+compares the memory with this machine ({ref t=#3-argon2id-default:§A.3}). All of this
+occurs {i:before} the prompt for the passphrase. The cost of Argon2id is linear
+in {C:time}, approximately 1.8 s for each pass at the memory limit. Without the
+time limit, a crafted header that asks for 2³²−1 passes stops a listing for
+centuries.
 
 {b:In an encrypted archive, the member digest is keyed.} A plain BLAKE3
 digest of the content is readable in an index that is not sealed, which is
@@ -2430,7 +2425,8 @@ Each writer takes an advisory lock on the archive file:
 
 {list t=*:
   {item:
-    Append, update, delete, compact and repair take an exclusive lock
+    Append, update, delete, compact, the change of passphrase,
+    {C:--encrypt-archive} and repair take an exclusive lock
     ({C:flock(LOCK_EX | LOCK_NB)}) before they read the trailer. They keep it
     until the new trailer is synced, or until the rename for compact.
   }
@@ -2680,8 +2676,8 @@ target.
 {section 2 bid=dry-run-n: Dry run ({C:-n})}
 
 {C:-n} ({C:--dry-run}) shows the paths that an operation would write or delete,
-and changes nothing. It applies to {C:-c}, {C:-r}, {C:-u}, {C:-x} and {C:--delete}.
-On another operation, it is a usage error ({ref t=#exit-codes:§10.7}). The main use is to see
+and changes nothing. It applies to {C:-c}, {C:-r}, {C:-u}, {C:-x}, {C:--delete}
+and {C:--repair} ({ref t=#repair:§9.5}). On another operation, it is a usage error ({ref t=#exit-codes:§10.7}). The main use is to see
 what a pattern, an {C:--exclude} or an {C:-R} selects before a real run. {C:rsync}
 and {C:make} have the same letter. {C:tar} uses {C:-n} for {C:--seek}, which this
 program does not have.
@@ -2743,7 +2739,8 @@ delete.
 
 {list t=*:
   {item:
-    It makes no archive and no temporary file. It locks no archive. It makes
+    It makes no archive and no temporary file. It locks no archive, except
+    {C:--repair -n}, which takes the lock as a repair does ({ref t=#repair:§9.5}). It makes
     no destination directory. A destination that does not exist holds no
     files, so no file is replaced.
   }
@@ -3567,20 +3564,20 @@ was replaced or stripped. {C:-e} from a configuration file counts.
 | {C:-C} | {C:--directory DIR} | change to DIR first. DIR must exist. More than one {C:-C} is refused (open question 2, {ref t=#open-questions:§1.3}). | M2 |
 | {C:-v} | {C:--verbose} | list members during the operation. Repeat for more detail. With {C:-t}, {C:-v} gives the long listing and {C:-vv} adds more ({ref t=#listing-format:§10.9}). With {C:-n}, a word before each path tells what happens to it ({ref t=#dry-run-n:§9.9}). | M2 |
 | {C:-q} | {C:--quiet} | errors only | M2 |
-| {C:-n} | {C:--dry-run} | show the paths that the operation would write or delete, and change nothing ({ref t=#dry-run-n:§9.9}). Create, append, update, extract and delete. | v1.0.6 |
+| {C:-n} | {C:--dry-run} | show the paths that the operation would write or delete, and change nothing ({ref t=#dry-run-n:§9.9}). Create, append, update, extract, delete and repair. | v1.0.6 |
 |  | {C:--progress} | a progress meter on stderr when stderr is a terminal ({ref t=#progress-meter:§10.10}) | M7 |
 | {C:-j} | {C:--workers N} | number of workers, 1..1024. Default three quarters of {C:GOMAXPROCS}, at least 1 ({ref t=#concurrency-model:§8}). | M3 |
 |  | {C:--chunk-size SIZE} | plaintext chunk size, 512 B..256 MiB. Default 4 MiB. | M2 |
 |  | {C:--memory-limit SIZE} | the memory budget. Default in {ref t=#memory-budget:§8.1}. | M3 |
 |  | {C:--spill-threshold SIZE} | the size at which a member's spool moves to disk. Default 32 MiB. | M3 |
 | {C:-T} | {C:--files-from FILE} | read the paths from FILE, or from stdin if FILE is {C:-} | M2 |
-|  | {C:--exclude GLOB} | can be repeated. Applies to create, append, update, list, extract and diff. An excluded directory is not entered. | M5 |
+|  | {C:--exclude GLOB} | can be repeated. Applies to create, append, update, list, extract, {C:--diff} and {C:--diff-extract}. An excluded directory is not entered. | M5 |
 | {C:-X} | {C:--exclude-from FILE} | one glob on each line. Blank lines are ignored. There is no comment syntax, because a file name can start with {C:#}. | M5 |
-| {C:-R} | {C:--regex RE} | can be repeated. Keep only the paths that match a regular expression ({ref t=#patterns:§10.11}). Create, append, update, list, extract, verify, delete and diff. | after M9 |
-|  | {C:--exclude-regex RE} | can be repeated. Leave out the paths that match. An excluded directory is not entered, and on a read it takes its contents ({ref t=#patterns:§10.11}). Create, append, update, list, extract and diff. | after M9 |
+| {C:-R} | {C:--regex RE} | can be repeated. Keep only the paths that match a regular expression ({ref t=#patterns:§10.11}). Create, append, update, list, extract, verify, delete, {C:--diff} and {C:--diff-extract}. | after M9 |
+|  | {C:--exclude-regex RE} | can be repeated. Leave out the paths that match. An excluded directory is not entered, and on a read it takes its contents ({ref t=#patterns:§10.11}). Create, append, update, list, extract, {C:--diff} and {C:--diff-extract}. | after M9 |
 | {C:-h} | {C:--dereference} | follow links and store what they point to. With {C:--diff} and {C:--diff-extract}, compare what they point to. Create, append, update, {C:--diff} and {C:--diff-extract}. | M2 |
 |  | {C:--no-dedup} | store each copy of the same content in full ({ref t=#identical-content-m11:§4.3}). Create, append and update. | M11 |
-|  | {C:--one-file-system} | do not enter other filesystems. A mount point is recorded, empty. Create, append, update and diff. | M5 |
+|  | {C:--one-file-system} | do not enter other filesystems. A mount point is recorded, empty. Create, append, update, {C:--diff} and {C:--diff-extract}. | M5 |
 | {C:-p} | {C:--preserve-permissions} | restore modes exactly, with setuid, setgid and sticky, and not less the umask. Also restore ACLs for any user, and privileged xattrs as root ({ref t=#metadata-extraction:§7.7}). Extract only. | M5 |
 |  | {C:--preserve-owner} | restore the owner ({ref t=#metadata-extraction:§7.7}). Extract only. Without root, exit 2. | M5 |
 |  | {C:--preserve-devices} | create device nodes. Extract only. Without root, exit 2. | M5 |
@@ -3598,6 +3595,7 @@ was replaced or stripped. {C:-e} from a configuration file counts.
 |  | {C:--on-conflict MODE} | with {C:-r}: {C:replace} (default), {C:skip} or {C:error} ({ref t=#one-live-member-each:§9.2}) | M6 |
 |  | {C:--update-mode MODE} | with {C:-u}: {C:newer} (default), {C:different} or {C:digest} ({ref t=#update-behavior-u:§10.5}) | M6 |
 |  | {C:--recompress SPEC} | with {C:--compact}, encode again with SPEC | M7 |
+|  | {C:--discard-damaged} | with {C:--repair}, remove a newest generation that is complete and damaged ({ref t=#repair:§9.5}). Not from a configuration. | v1.1.4 |
 |  | {C:--config FILE} | use FILE as the configuration file ({ref t=#configuration-environment-variables-configuration:§11}) | M7 |
 |  | {C:--no-config} | read no configuration file | M7 |
 |  | {C:--show-config} | show the settings in effect and where each came from, then exit | M7 |
@@ -3700,9 +3698,9 @@ value never causes this error.
 | Code | Meaning |
 | 0 | success |
 | 1 | the operation completed, but one or more members failed under {C:--keep-going}. Also, {C:--diff} or {C:--diff-extract} found a difference between the archive and the disk ({ref t=#compare-disk-diff:§9.8}, {ref t=#compare-extraction-diff-extract:§9.10}). Also, two members had the same path, and one was left out: after {C:--strip-components}, or on Windows, where upper and lower case are the same ({ref t=#strip-components-strip-components:§10.14}). |
-| 2 | usage error: an unknown option, no operation, two operations, no {C:-f}, a bad compression spec. Also a pattern that matches no member, for {C:-t}, {C:-x}, {C:--verify}, {C:--diff} and {C:--delete}, an {C:-R} that matches no path or member, a regular expression that does not compile, a path that is already in the archive under {C:--on-conflict=error}, and a scratch directory of {C:--diff-extract} in the compared tree. Nothing is changed or extracted. |
+| 2 | usage error: an unknown option, no operation, two operations, no {C:-f}, a bad compression spec. Also a pattern that matches no member, for {C:-t}, {C:-x}, {C:--verify}, {C:--diff}, {C:--diff-extract} and {C:--delete}, an {C:-R} that matches no path or member, a regular expression that does not compile, a path that is already in the archive under {C:--on-conflict=error}, a scratch directory of {C:--diff-extract} in the compared tree, and {C:--encrypt-archive} of an archive that is already encrypted. Nothing is changed or extracted. |
 | 3 | the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names ({C:Security_Audit_Pass_2.eml}, finding 43). Also a plaintext archive when {C:-e}, a passphrase source or {C:encrypt = true} says that it is encrypted ({ref t=#encryption:§10.3}), and an archive path through a link that the program does not follow ({ref t=#changes-checks:§9}). |
-| 4 | any other failure, usually an I/O error on the archive or the filesystem. Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 ({C:Security_Audit_Pass_2.eml}, finding 31). |
+| 4 | any other failure, usually an I/O error on the archive or the filesystem. Also another eictar that is changing the archive ({ref t=#concurrent-writers:§9.6}). Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 ({C:Security_Audit_Pass_2.eml}, finding 31). |
 | 70 | an option that is not built yet ({C:EX_SOFTWARE}). The message names the milestone. No option of this build gives it. |
 | 129, 130, 143 | a signal ended the program: {C:SIGHUP}, {C:SIGINT} (Ctrl-C) or {C:SIGTERM}. The program first removed its temporary file and set the terminal back, and then ended with the signal ({ref t=#signals:§9.12}). A shell shows 128 and the number of the signal. |
 }
@@ -3838,7 +3836,7 @@ time to type the passphrase does not lower the rate.
 
 {section 2 bid=patterns: Patterns}
 
-{C:-t}, {C:-x}, {C:--verify}, {C:--diff}, {C:--delete} and {C:--exclude} take patterns. A
+{C:-t}, {C:-x}, {C:--verify}, {C:--diff}, {C:--diff-extract}, {C:--delete} and {C:--exclude} take patterns. A
 pattern matches a member path in any of these cases:
 
 {list t=*:
@@ -3870,7 +3868,7 @@ directory {C:src/sub}, but not {C:src/sub/main.go}. To select the contents, name
 the directory. {C:-n} shows what a pattern selects ({ref t=#dry-run-n:§9.9}).
 
 {b:An excluded directory always takes its contents.} The walk of create,
-append, update and diff does not enter an excluded directory. On a read, an
+append, update, {C:--diff} and {C:--diff-extract} does not enter an excluded directory. On a read, an
 {C:--exclude} pattern also excludes each member under a directory that it
 matches, so that a list of an archive agrees with the walk that made it.
 Without this rule, {C:-t --exclude 'src/sub*'} lists the contents of
@@ -3907,7 +3905,7 @@ The walk enters every directory, because a match can be deeper down. A
 directory is stored only if it matches, and extraction creates the parent
 directories that the archive does not hold. On {C:-t}, {C:-x}, {C:--verify} and
 {C:--delete}, it filters the members that the patterns select, or all the
-members when there are no patterns. On {C:--diff}, it filters the members and
+members when there are no patterns. On {C:--diff} and {C:--diff-extract}, it filters the members and
 the walk ({ref t=#compare-disk-diff:§9.8}). {C:--delete} needs a pattern or an {C:-R}. {C:-n} shows what
 the patterns and {C:-R} select, and changes nothing ({ref t=#dry-run-n:§9.9}).
 
@@ -3998,7 +3996,7 @@ An archive of a release often has one top directory, for example
 {C:project-1.2/}. {C:--strip-components N} removes the first N components of
 each path on extraction, as in tar. Thus {C:project-1.2/src/main.go} with
 {C:--strip-components 1} becomes {C:src/main.go}. The option applies to {C:-x},
-with {C:-n} too, and to {C:--diff}. It is a usage error on another operation,
+with {C:-n} too, and to {C:--diff} and {C:--diff-extract}. It is a usage error on another operation,
 with {C:-O}, which writes no paths, and with a negative N. A configuration
 cannot set it ({ref t=#what-configuration-can-set:§11.1}).
 
@@ -4110,7 +4108,8 @@ line, and a configuration that sets one is an error:
 {list t=*:
   {item:
     {b:The operation} ({C:-c}, {C:-x}, {C:-t}, {C:-r}, {C:-u}, {C:--delete} and the others),
-    {C:--recompress}, which is part of compact, and {C:-n}, which decides if the
+    {C:--recompress}, which is part of compact, {C:--discard-damaged}, which removes
+    a generation, and {C:-n}, which decides if the
     operation changes anything. A configuration file must never change a
     create into an extract, or make each run a dry run.
   }
@@ -4309,12 +4308,13 @@ go.mod
 README.md, LICENSE         the introduction, and GPL-3.0
 problem_statement.md       what the program does, and why
 TRADEMARKS.md              the reserved name, and the term of GPL-3.0 section 7(e)
+completions/               eictar.bash, tab completion in bash (§10.8)
 THIRD_PARTY.md             the modules in the binary, and their license texts
 .github/workflows/         ci.yml, the tests on each platform; release.yml (§12.3)
 .github/dependabot.yml     a monthly pull request for module and action updates (§12.3)
 doc/                       design.eml; testing.md, the tests; history.md, the milestones and releases;
                            format.md, the format reference; eictar.1, the man page;
-                           Security_Audit.eml, the security review (§14.6);
+                           Security_Audit.eml and Security_Audit_Pass_2.eml, the security reviews (§14.6);
                            fig/, the figures of design.eml, in draw.io and PNG
 bench/                     compare.sh: eictar against tar and a compressor (§8.4)
 tools/testskips/           lists the skipped and the failed tests, for make skips (testing.md §3)
@@ -4329,6 +4329,10 @@ src/internal/format/       header, trailer, crypto header, CBOR index types, lim
 src/internal/archive/      Reader, Writer, the walk, capture, create, list and extract.
                            mutate.go: append, update, delete, compact, verify, info, repair.
                            diff.go: compare with the disk (§9.8). plan.go: dry runs (§9.9).
+                           diffextract.go: --diff-extract (§9.10). encrypt.go: --encrypt-archive (§9.11).
+                           dest.go: the destination that no link can redirect (§7.6).
+                           stage_unix.go, stage_other.go: pipes, devices and links, made in a
+                           private directory and renamed into place (§7.7).
                            dict.go: dictionaries (§4.2). dedup.go: identical content (§4.3).
 src/internal/codec/        registry and factories: zstd, gzip, flate, xz, s2 and none; dictionaries
 src/internal/crypt/        Argon2id, the wrapped data key, the HKDF key schedule, the sealing of
@@ -4423,7 +4427,7 @@ codec sees plain values.
 
 {section 2 bid=diagrams: Diagrams}
 
-The first diagram shows the packages of v1.1.4. The other three follow the
+The first diagram shows the packages of v1.1.5. The other three follow the
 data through the three main paths of v1.1.0: create, extract, and a change
 to an archive.
 
@@ -4740,7 +4744,7 @@ section N of {C:testing.md}.
       }
       {item:
         the window of a zstd frame: the chunk size, or 1 MiB, whichever is
-        more ({C:doc/format.md} {ref t=#cryptography:§6})
+        more ({C:doc/format.md}, §6)
       }
       {item:
         the crypto header length: 64 KiB
@@ -4748,8 +4752,9 @@ section N of {C:testing.md}.
     }
 
     Extraction also reduces its number of workers, so that
-    {C:workers × 2 × chunk_size} fits in the memory budget. Without that, a
-    256 MiB chunk size with 64 workers needs 32 GiB.
+    {C:workers × (2 × chunk_size + decoder memory)} fits in the memory budget
+    ({ref t=#parallel-extraction:§8.3}). Without that, a
+    256 MiB chunk size with 64 workers needs more than 32 GiB.
   }
   {item:
     {b:Cost from a crafted archive.} The KDF limits of {ref t=#crypto-header-cbor-plaintext:§6.2} apply before the
@@ -4887,11 +4892,17 @@ links where the program writes. Three rules apply:
 
 {C:doc/Security_Audit.eml} records the review of v1.0.1: eight findings, the
 fixes of v1.0.2, and a test for each fix. It also lists what the review
-examined and found sound. Its {ref t=#cryptography:§6} records a follow-up review of the changes
-after v1.0.2, with one more finding and its fix in v1.0.3. Its {ref t=#path-handling:§7} reviews
+examined and found sound. Its §6 records a follow-up review of the changes
+after v1.0.2, with one more finding and its fix in v1.0.3. Its §7 reviews
 {C:--diff} and {C:-n}, with two findings, each fixed: a directory that becomes a
 link during the walk ({ref t=#archiving-tree-that-other:§14.5}), and control characters in names on the
 terminal ({ref t=#names-terminal:§10.13}).
+
+{C:doc/Security_Audit_Pass_2.eml} records the second review, of v1.1.4:
+findings 13 to 44. It lists 26 findings that v1.1.5 fixed, each with a test.
+The other 6 findings are limits that the documents now describe
+({ref t=#what-observer-sees:§14.1}, {ref t=#extraction-reads-disk:§14.3},
+{ref t=#integrity-its-limits:§14.4} and {C:doc/format.md} §8.3).
 
 {section 1 bid=future-work: Future work}
 
@@ -5253,7 +5264,7 @@ before any work starts.
   }
   {item:
     {b:Finer zstd levels.} Levels 10 to 22 use one encoder of the library
-    ({ref t=#command-line-interface:§10}). Appendix B compares it with the C library. At level 12, the default, the C library
+    ({ref t=#compression-selection:§10.2}). Appendix B compares it with the C library. At level 12, the default, the C library
     is at most 5% smaller. At levels 16 to 19, it is 7% to 15% smaller,
     because of optimal parsing. The work belongs in the library. Parameters
     for each level are the small step, and optimal parsing is the large one.
@@ -5381,7 +5392,7 @@ resists passphrase attacks much better.
 
 {section 1 nc bid=appendix-b: Appendix B. The zstd levels of the library, compared with the zstd command}
 
-This appendix supports {ref t=#command-line-interface:§10} ("The zstd library has four speeds, not 22
+This appendix supports {ref t=#compression-selection:§10.2} ("The zstd library has four speeds, not 22
 levels"). It answers two questions. How much smaller can a zstd archive be
 than the best speed of {C:klauspost/compress} gives? And what work in the
 library gets that gain?
@@ -5417,7 +5428,7 @@ The strategy is the method that finds the matches. There are nine:
 }
 
 {C:klauspost/compress} has four encoders: fastest, default, better and best
-({ref t=#command-line-interface:§10}). Each one has fixed parameters in the code. The best encoder has a
+({ref t=#compression-selection:§10.2}). Each one has fixed parameters in the code. The best encoder has a
 hash table of 2^22 entries for 8-byte matches, and one of 2^18 entries for
 4-byte matches. Each entry keeps one earlier position. The encoder tries a
 fixed set of candidates at each position, and gives each one a cost from the
@@ -5526,7 +5537,7 @@ windows have no effect, because no input is larger than 4 MiB.
 
 A change to the encoders does not change the format. The output stays
 standard zstd frames, so each decoder, and each earlier eictar, reads it.
-The {C:level} key of eictar already takes 1 to 22 ({ref t=#command-line-interface:§10}), so the interface does
+The {C:level} key of eictar already takes 1 to 22 ({ref t=#compression-selection:§10.2}), so the interface does
 not change. Only the output of a level changes. There are three steps, in
 order of size:
 

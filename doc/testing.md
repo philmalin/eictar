@@ -658,7 +658,7 @@ The survivors fall into these groups, in order of risk:
    on a directory, a link, a device and an empty file. After 1.1.0, the
    writer, compact and recompress do not write it. format.md §8.3 now says
    that a reader accepts it and ignores it, because the archives of 1.1.0
-   and earlier have it. `TestNoOffsetWithoutABlob` and a validator test
+   and earlier have it. `TestNoOffsetOrEncWithoutABlob` and a validator test
    keep both rules.
 2. **Limits that no test reaches exactly.** `>` to `>=` survives at each
    limit: `MaxIndexSize`, `MaxIndexMembers`, `MaxDicts`, `MaxXattrs`, the
