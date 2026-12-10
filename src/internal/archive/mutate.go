@@ -740,7 +740,9 @@ func recompressBlobs(r *Reader, w *Writer, keep []format.Member, rc *RecompressC
 		}
 		count++
 	}
-	if err := builder.Finish(); addErr == nil {
+	// A stopped run is reported by its own error, without the path of the
+	// member that met it.
+	if err := builder.Finish(); addErr == nil || errors.Is(addErr, pipeline.ErrStopped) {
 		addErr = err
 	}
 	return count, addErr

@@ -11,6 +11,21 @@ import (
 	"github.com/philmalin/eictar/src/internal/format"
 )
 
+// ErrStopped marks the error that AddFile and AddMeta return once the run has
+// stopped, because the emitter or a worker failed. It tells "the run stopped"
+// from "this member failed": the member that gets it did nothing wrong, and
+// no later member can be added. errors.Is finds it. The error also wraps the
+// error that stopped the run.
+var ErrStopped = errors.New("the run has stopped")
+
+// stoppedError is what AddFile and AddMeta return when the run has stopped.
+// It reads as the error of the run, and so does not name ErrStopped.
+type stoppedError struct{ cause error }
+
+func (e *stoppedError) Error() string { return e.cause.Error() }
+
+func (e *stoppedError) Unwrap() []error { return []error{ErrStopped, e.cause} }
+
 // Config describes one archive-building run.
 type Config struct {
 	Workers        int     // compressors; 1 means everything on one goroutine
@@ -197,7 +212,7 @@ func (b *Builder) emit() {
 // AddMeta records a member with no content: a directory or a symbolic link.
 // It goes straight to the emitter, skipping the pool entirely.
 func (b *Builder) AddMeta(m format.Member) error {
-	if err := b.Err(); err != nil {
+	if err := b.Stopped(); err != nil {
 		return err
 	}
 	mb := &memberBuild{m: m}
@@ -211,7 +226,7 @@ func (b *Builder) AddMeta(m format.Member) error {
 // sequentially however many workers are compressing it. Calls must not
 // overlap: they share one read buffer.
 func (b *Builder) AddFile(m format.Member, r io.Reader, digest io.Writer) error {
-	if err := b.Err(); err != nil {
+	if err := b.Stopped(); err != nil {
 		return err
 	}
 
@@ -257,7 +272,7 @@ func (b *Builder) AddFile(m format.Member, r io.Reader, digest io.Writer) error 
 		case <-b.stop:
 			b.cfg.Budget.Release(int64(b.cfg.ChunkSize))
 			mb.close()
-			return b.Err()
+			return &stoppedError{b.Err()}
 		default:
 		}
 		select {
@@ -272,7 +287,7 @@ func (b *Builder) AddFile(m format.Member, r io.Reader, digest io.Writer) error 
 			// spill file's descriptor is held until the process exits.
 			b.cfg.Budget.Release(int64(b.cfg.ChunkSize))
 			mb.close()
-			return b.Err()
+			return &stoppedError{b.Err()}
 		}
 	}
 
@@ -534,6 +549,17 @@ func (b *Builder) Finish() error {
 	close(b.done)
 	b.emitter.Wait()
 	return b.Err()
+}
+
+// Stopped returns nil while the run goes on. Once the run has stopped, it
+// returns the error that AddFile and AddMeta return: ErrStopped and the error
+// of the run. A walk calls it before it reads an entry, so that it does no
+// work for an entry that cannot be added.
+func (b *Builder) Stopped() error {
+	if err := b.Err(); err != nil {
+		return &stoppedError{err}
+	}
+	return nil
 }
 
 // Err reports the first error recorded by any goroutine.

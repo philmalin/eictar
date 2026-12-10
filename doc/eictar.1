@@ -726,6 +726,8 @@ Continue after an error on one member, and exit with 1 at the end.
 When an archive is written, a directory that cannot be read is archived
 empty, and a file that went away during the walk is left out. On macOS such
 a directory is left out too: its extended attributes cannot be read.
+An error that stops the run, such as an archive that cannot be written,
+ends it at once, and is reported once.
 .SS Configuration
 .TP
 .BI \-\-config " file"

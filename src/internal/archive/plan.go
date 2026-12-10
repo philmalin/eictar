@@ -96,7 +96,7 @@ func PlanAdd(cfg AppendConfig, existing bool, plan PlanFunc) (Stats, error) {
 		plan(p)
 		return nil
 	}
-	return stats, walkPaths(cfg.CreateConfig, &stats, visit)
+	return stats, walkPaths(cfg.CreateConfig, &stats, nil, visit)
 }
 
 // PlanExtract is a dry run of extract. It selects the members as Extract

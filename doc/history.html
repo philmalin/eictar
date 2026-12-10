@@ -2540,6 +2540,21 @@ with two blobs that share a byte, or with a member id of 0 or above 2^63
 − 1, but no version of eictar writes one.</p>
 <p><strong>After v1.1.5, not yet in a release.</strong></p>
 <ul>
+<li><code>--keep-going</code> stops at once when the run stops (v1.1.5
+review, D3). When the archive could not be written (disk full,
+<code>ulimit -f</code>, EIO, or too many members), each file after it
+also got the error of the run, with its own path. It counted as a failed
+member and the walk went on: 244 warnings for one failed write of 300
+files, and each file was still opened. The pipeline now returns an error
+that is <code>pipeline.ErrStopped</code> and the error of the run, and
+<code>Builder.Stopped</code> tells a walk that the run has stopped. The
+walk ends at the next entry, before it opens, hashes (<code>-u</code> in
+digest mode) or warns of that entry, and <code>countOutcome</code> ends
+it on such an error. The run reports its own error once, with exit 4. A
+member that fails by itself (a file that cannot be read, or that has too
+many chunks) is still one failed member. This holds for create, append,
+update (also <code>-u</code>) and <code>--recompress</code>. No format
+change.</li>
 <li>A create, an append and <code>--recompress</code> keep their memory
 within the budget (v1.1.5 review, efficiency E2 and E3). The zstd
 encoder made all its states at the first call, so a create of one small

@@ -136,6 +136,10 @@ func CreateArchive(cfg CreateConfig) (Stats, error) {
 // member. Zero is the bound of the reader. A test gives a small one.
 var maxMemberElements int
 
+// builderStarted, when it is not nil, is called with the builder of addPaths
+// after it starts. Only a test sets it.
+var builderStarted func(*pipeline.Builder)
+
 // addPaths walks cfg.Paths into w through the compression pipeline, and
 // returns when the pipeline has drained. It neither closes nor aborts w: that
 // is the caller's decision. prepare, when not nil, configures the capturer
@@ -187,6 +191,9 @@ func addPaths(w *Writer, cfg CreateConfig, workers int, prepare func(*capturer))
 		},
 	})
 	builder.Start()
+	if builderStarted != nil {
+		builderStarted(builder)
+	}
 	capture := newCapturer(w, builder, cfg.Metadata)
 	capture.progress = progressOf(rep)
 	capture.warn = func(f string, args ...any) {
@@ -199,6 +206,11 @@ func addPaths(w *Writer, cfg CreateConfig, workers int, prepare func(*capturer))
 	}
 
 	visit := func(e entry) error {
+		// Once the run has stopped, no entry can be added: read none, and
+		// warn of none.
+		if err := builder.Stopped(); err != nil {
+			return err
+		}
 		if guard.skip(e) {
 			return nil
 		}
@@ -206,12 +218,14 @@ func addPaths(w *Writer, cfg CreateConfig, workers int, prepare func(*capturer))
 		return countOutcome(cfg, &stats, capture.submit(e))
 	}
 
-	walkErr := walkPaths(cfg, &stats, visit)
+	walkErr := walkPaths(cfg, &stats, builder.Stopped, visit)
 
 	// Finish drains the pool whatever happened, so that no goroutine is left
 	// running and no spill file is left open.
 	finishErr := builder.Finish()
-	if walkErr == nil {
+	// A stopped run is the error of the run, not of the file that met it:
+	// report that error alone, without the path of the file.
+	if walkErr == nil || errors.Is(walkErr, pipeline.ErrStopped) {
 		walkErr = finishErr
 	}
 
@@ -223,6 +237,12 @@ func addPaths(w *Writer, cfg CreateConfig, workers int, prepare func(*capturer))
 // countOutcome counts what happened to one entry, and returns the error that
 // stops the walk, or nil to go on.
 func countOutcome(cfg CreateConfig, stats *Stats, err error) error {
+	// The run has stopped, as when the archive cannot be written. The entry
+	// did not fail, and no later entry can be added: end the walk, whatever
+	// --keep-going says. The error is reported once, by the caller.
+	if errors.Is(err, pipeline.ErrStopped) {
+		return err
+	}
 	if errors.Is(err, errUnchanged) {
 		stats.Unchanged++
 		return nil
@@ -300,8 +320,10 @@ func (g *walkGuard) skip(e entry) bool {
 // walkPaths walks cfg.Paths with the walk options of cfg, and calls visit
 // for each entry. An entry that the walk cannot read fails as one member, as
 // a file that cannot be opened does (doc/design.eml 10.4): it counts in
-// stats.Failed, and stops the walk unless cfg.KeepGoing.
-func walkPaths(cfg CreateConfig, stats *Stats, visit func(entry) error) error {
+// stats.Failed, and stops the walk unless cfg.KeepGoing. stopped, when it is
+// not nil, tells that the run has stopped: the error is then the error of the
+// walk, and counts for nothing.
+func walkPaths(cfg CreateConfig, stats *Stats, stopped func() error, visit func(entry) error) error {
 	wk := newWalker(walkOptions{
 		baseDir:       cfg.BaseDir,
 		dereference:   cfg.Dereference,
@@ -310,6 +332,11 @@ func walkPaths(cfg CreateConfig, stats *Stats, visit func(entry) error) error {
 		excludeRegex:  cfg.ExcludeRegex,
 		oneFileSystem: cfg.OneFileSystem,
 		onError: func(src string, err error) error {
+			if stopped != nil {
+				if serr := stopped(); serr != nil {
+					return serr
+				}
+			}
 			stats.Failed++
 			if !cfg.KeepGoing {
 				return err

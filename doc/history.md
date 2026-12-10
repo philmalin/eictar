@@ -956,6 +956,19 @@ but no version of eictar writes one.
 
 **After v1.1.5, not yet in a release.**
 
+- `--keep-going` stops at once when the run stops (v1.1.5 review, D3). When
+  the archive could not be written (disk full, `ulimit -f`, EIO, or too many
+  members), each file after it also got the error of the run, with its own
+  path. It counted as a failed member and the walk went on: 244 warnings for
+  one failed write of 300 files, and each file was still opened. The pipeline
+  now returns an error that is `pipeline.ErrStopped` and the error of the run,
+  and `Builder.Stopped` tells a walk that the run has stopped. The walk ends
+  at the next entry, before it opens, hashes (`-u` in digest mode) or warns
+  of that entry, and `countOutcome` ends it on such an error. The run reports
+  its own error once, with exit 4. A member that fails by itself (a file that
+  cannot be read, or that has too many chunks) is still one failed member.
+  This holds for create, append, update (also `-u`) and `--recompress`. No
+  format change.
 - A create, an append and `--recompress` keep their memory within the budget
   (v1.1.5 review, efficiency E2 and E3). The zstd encoder made all its
   states at the first call, so a create of one small file with 24 workers made
