@@ -490,6 +490,21 @@ src/internal/archive/capture.go: capturer.shareIfCopy: if false: uint64(n) != pa
 src/internal/archive/capture.go: capturer.shareIfCopy: if false: err != nil → false #3
 	Equivalent. AddMeta fails only after the build stopped, and Finish then
 	gives the same error.
+src/internal/archive/capture.go: capturer.buffer: operator: < → <=
+	Equivalent. A buffer of exactly n bytes is made again with the same
+	size, and gives the same n bytes.
+src/internal/archive/capture.go: capturer.submitSmall: if false: err != nil → false #2
+	Equivalent. AddFile of an empty file fails only after the build stopped,
+	and Finish then gives the same error.
+src/internal/archive/capture.go: capturer.submitSmall: if false: owner != 0 → false
+	Equivalent. usable has already checked the owner, and has recorded that
+	in the table, so the emitter shares the content of a file that goes to
+	AddBytes, as AddMeta would. The archive is the same; only a compression
+	is done for nothing.
+src/internal/archive/capture.go: capturer.submitSmall: if false: err != nil → false #4
+	Equivalent. AddBytes fails after the build stopped, and Finish then gives
+	the same error. A sealer that fails is tested in the pipeline
+	(TestAddBytesFailures); the archive tests cannot make one fail.
 src/internal/archive/capture.go: sameContent: if false: uint64(e.Info.Size()) != old.Size → false
 	Equivalent. sameContentOf compares the size again.
 src/internal/archive/capture.go: sameContentOf: if false: uint64(size) != old.Size → false

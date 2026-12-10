@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/philmalin/eictar/src/internal/codec"
+	"github.com/philmalin/eictar/src/internal/crypt"
 	"github.com/philmalin/eictar/src/internal/format"
 )
 
@@ -394,5 +395,166 @@ func TestMemberWithTooManySegments(t *testing.T) {
 	}
 	if err := b.Finish(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// emittedMember is what Emit saw of a member.
+type emittedMember struct {
+	size, length uint64
+	chunkSize    uint32
+	chunks       []uint32
+	payload      []byte
+}
+
+// TestAddBytesIsAddFileOfOneChunk: for a file of one chunk or less, AddBytes
+// makes the member that AddFile makes: the same payload bytes, size, length,
+// chunk size and chunk table. The sizes include 1, a short chunk, and a whole
+// one; a sealed member and a plain one.
+func TestAddBytesIsAddFileOfOneChunk(t *testing.T) {
+	const chunk = 1024
+	enc, err := codec.NewEncoder("zstd", nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enc.Close()
+	run := func(sealed bool, d []byte, viaBytes bool) emittedMember {
+		var got emittedMember
+		cfg := Config{
+			Workers: 2, ChunkSize: chunk, Budget: NewBudget(0), SpillThreshold: 1 << 20,
+			Encoder: enc,
+			Emit: func(m *format.Member, w io.WriterTo) error {
+				got = emittedMember{size: m.Size, length: m.Length, chunkSize: m.ChunkSize, chunks: m.Chunks}
+				var buf bytes.Buffer
+				if w != nil {
+					if _, err := w.WriteTo(&buf); err != nil {
+						return err
+					}
+				}
+				got.payload = buf.Bytes()
+				return nil
+			},
+		}
+		if sealed {
+			// One key for both runs, so that the sealed bytes can be equal.
+			cfg.NewSealer = func(m *format.Member) (*crypt.MemberSealer, error) {
+				return crypt.NewMemberSealer(bytes.Repeat([]byte{1}, 32), 5)
+			}
+		}
+		b := New(cfg)
+		b.Start()
+		m := format.Member{Path: "f", ID: 5}
+		if viaBytes {
+			if err := b.ReserveChunk(); err != nil {
+				t.Fatal(err)
+			}
+			err = b.AddBytes(m, d, nil)
+		} else {
+			err = b.AddFile(m, bytes.NewReader(d), nil)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Finish(); err != nil {
+			t.Fatal(err)
+		}
+		if n := cfg.Budget.InUse(); n != 0 {
+			t.Errorf("%d bytes of budget still held", n)
+		}
+		return got
+	}
+	for _, sealed := range []bool{false, true} {
+		for _, n := range []int{1, 700, chunk} {
+			d := bytes.Repeat([]byte("abcdefgh"), n/8+1)[:n]
+			want, got := run(sealed, d, false), run(sealed, d, true)
+			if got.size != want.size || got.length != want.length || got.chunkSize != want.chunkSize ||
+				!bytes.Equal(got.payload, want.payload) || len(got.chunks) != 1 || len(want.chunks) != 1 || got.chunks[0] != want.chunks[0] {
+				t.Errorf("sealed=%v, %d bytes: AddBytes gave %+v, AddFile gave %+v", sealed, n, got, want)
+			}
+			if got.size != uint64(n) {
+				t.Errorf("sealed=%v, %d bytes: size %d", sealed, n, got.size)
+			}
+		}
+	}
+}
+
+// TestAddBytesRefusesWhatItCannotTake: empty data, or more than a chunk. The
+// budget that ReserveChunk took comes back.
+func TestAddBytesRefusesWhatItCannotTake(t *testing.T) {
+	budget := NewBudget(0)
+	b := New(Config{
+		Workers: 1, ChunkSize: 16, Budget: budget, SpillThreshold: 1 << 20, Stored: true,
+		Emit: func(*format.Member, io.WriterTo) error { return nil },
+	})
+	b.Start()
+	for _, n := range []int{0, 17} {
+		if err := b.ReserveChunk(); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.AddBytes(format.Member{Path: "f"}, make([]byte, n), nil); err == nil {
+			t.Errorf("AddBytes of %d bytes: no error", n)
+		}
+	}
+	if err := b.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if n := budget.InUse(); n != 0 {
+		t.Errorf("%d bytes of budget still held", n)
+	}
+}
+
+// TestAddBytesFailures: a member whose sealer fails, then a run that stops
+// because Emit fails. AddBytes and ReserveChunk give ErrStopped, and no budget
+// stays held.
+func TestAddBytesFailures(t *testing.T) {
+	errSeal := errors.New("no key")
+	errEmit := errors.New("disk full")
+	budget := NewBudget(0)
+	b := New(Config{
+		Workers: 2, ChunkSize: 64, Budget: budget, SpillThreshold: 1 << 20, Stored: true,
+		NewSealer: func(m *format.Member) (*crypt.MemberSealer, error) {
+			if m.Path == "bad" {
+				return nil, errSeal
+			}
+			return crypt.NewMemberSealer(bytes.Repeat([]byte{1}, 32), m.ID)
+		},
+		Emit: func(*format.Member, io.WriterTo) error { return errEmit },
+	})
+	b.Start()
+	data := []byte("content")
+
+	if err := b.ReserveChunk(); err != nil {
+		t.Fatal(err)
+	}
+	err := b.AddBytes(format.Member{Path: "bad"}, data, nil)
+	if !errors.Is(err, errSeal) || errors.Is(err, ErrStopped) {
+		t.Fatalf("a member that cannot be sealed: %v, want its own error", err)
+	}
+
+	// One chunk is taken now, and held while the run stops.
+	if err := b.ReserveChunk(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ReserveChunk(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.AddBytes(format.Member{Path: "good", ID: 1}, data, nil); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); b.Stopped() == nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the run did not stop")
+		}
+	}
+	if err := b.AddBytes(format.Member{Path: "late", ID: 2}, data, nil); !errors.Is(err, ErrStopped) || !errors.Is(err, errEmit) {
+		t.Errorf("AddBytes after the stop: %v, want ErrStopped and the error of the run", err)
+	}
+	if err := b.ReserveChunk(); !errors.Is(err, ErrStopped) {
+		t.Errorf("ReserveChunk after the stop: %v, want ErrStopped", err)
+	}
+	if err := b.Finish(); !errors.Is(err, errEmit) {
+		t.Errorf("Finish: %v, want the error of Emit", err)
+	}
+	if n := budget.InUse(); n != 0 {
+		t.Errorf("%d bytes of budget still held", n)
 	}
 }

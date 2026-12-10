@@ -2424,7 +2424,14 @@ must have the size of its owner. Thus a file with a size that no owner has is
 compressed at once, with no extra read. A file with the size of an owner is
 read and hashed before it goes to the workers. If its payload is in the map,
 it becomes a reference, and nothing is compressed.</div>
-<div class="par">BLAKE3 is much faster than any codec, so the extra read costs little. Two
+<div class="par">BLAKE3 is much faster than any codec, so the extra hash costs little. A file
+whose payload is not more than one chunk, and not more than 1 MiB, and that
+has no holes, is read one time, into a buffer. The buffer stays for the run
+and is not part of the budget, so it must stay small. The same bytes are
+hashed, looked up, and, if they are not in the map, sent to the workers. A
+larger file, and a file with holes, is read two times: once to hash it, and
+again to store it. The read is not longer than the size that the walk saw. If the file has become shorter, the
+bytes read give its size and it is stored in full, with no look-up. Two
 copies that one run adds at the same time fall back to the rule of the
 emitter.</div>
 <div class="par"><b>The owner is always a member with a blob.</b> A reference never names
@@ -3533,9 +3540,10 @@ sockets too. This is the one type that is skipped, not refused.</div>
 <div class="par">    It finds hardlinks by <tt class="code">(dev, ino)</tt>: the first name of an inode stores the
     content, and later names point to it. It finds holes with <tt class="code">SEEK_DATA</tt> and
     <tt class="code">SEEK_HOLE</tt>, and reads only the data segments.</div>
-<div class="par">    A file with the size of stored content is hashed first. If the archive
-    holds its content, it becomes a reference and goes to the emitter with no
-    payload (<a href = "#identical-content-m11">§4.3</a>). With <tt class="code">-Z zstd:train</tt>, a walk of the same paths comes first,
+<div class="par">    A file with the size of stored content is hashed first. When it is one
+    chunk or less, 1 MiB or less, and has no holes, the same read gives the
+    hash and the chunk. If the archive holds its content, it becomes a reference and goes
+    to the emitter with no payload (<a href = "#identical-content-m11">§4.3</a>). With <tt class="code">-Z zstd:train</tt>, a walk of the same paths comes first,
     to take the samples of the dictionary (<a href = "#dictionaries-m10">§4.2</a>).</div>
 <div class="par">    It reads each regular file in order, one chunk at a time, and sends the
     chunks to the workers. It holds each chunk back until it knows if

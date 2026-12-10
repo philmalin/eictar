@@ -96,6 +96,12 @@ type firstChunkDigest struct {
 	left int
 }
 
+// Reset starts a new member: create reuses one hasher for all its files.
+func (h *firstChunkDigest) Reset() {
+	h.Hash.Reset()
+	h.left = 4096
+}
+
 func (h *firstChunkDigest) Write(p []byte) (int, error) {
 	n := min(len(p), h.left)
 	h.left -= n

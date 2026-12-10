@@ -45,6 +45,14 @@ type capturer struct {
 	updateMode string                    // newer, different or digest (-u)
 	tombstones map[uint64]bool           // members this generation replaces
 
+	// hasher and scratch are kept from one file to the next: the digest of
+	// the content, reset for each file, and the buffer that a small file is
+	// read into. submitFile runs on one goroutine, and AddFile and AddBytes
+	// finish with both before they return (the digest is summed, the bytes
+	// are copied).
+	hasher  hash.Hash
+	scratch []byte
+
 	// newHash makes the digest of -u --update-mode=digest: keyed with the
 	// archive's keys when it is encrypted.
 	newHash func() hash.Hash
@@ -274,6 +282,20 @@ func (c *capturer) submitFile(m format.Member, e entry) error {
 	// A file with the size of stored content can be a copy of it: hash it
 	// first, and share that content instead of compressing it again
 	// (doc/design.eml 4.3).
+	//
+	// A dense file of one chunk or less, and of smallReadMax bytes at most, is
+	// read once, into a buffer, and the same bytes are hashed, looked up and,
+	// on a miss, stored. A larger or sparse file is read twice.
+	// hasSize is false for an empty file, which submitSmall does not take.
+	if !sparse && payload <= uint64(min(c.b.ChunkSize(), smallReadMax)) && c.w.dedup.hasSize(payload) {
+		if err := c.submitSmall(m, e, f, payload); err != nil {
+			return err
+		}
+		if linked {
+			c.firstLink[key] = m.ID
+		}
+		return nil
+	}
 	if c.w.dedup.hasSize(payload) {
 		shared, err := c.shareIfCopy(m, e, reader(), payload)
 		if err != nil || shared {
@@ -284,7 +306,7 @@ func (c *capturer) submitFile(m format.Member, e entry) error {
 		}
 	}
 
-	if err := c.b.AddFile(m, countReader(reader(), c.progress), c.w.newDigest()); err != nil {
+	if err := c.b.AddFile(m, countReader(reader(), c.progress), c.digest()); err != nil {
 		return fmt.Errorf("%s: %w", e.Src, err)
 	}
 	// Only a member that was recorded can be a hardlink target. Set before a
@@ -295,12 +317,96 @@ func (c *capturer) submitFile(m format.Member, e entry) error {
 	return nil
 }
 
+// digest gives the hasher of the next file: the one of the last file, reset.
+// A hasher costs 16 KiB, and a file is too small to pay for that.
+func (c *capturer) digest() hash.Hash {
+	if c.hasher == nil {
+		c.hasher = c.w.newDigest()
+	} else {
+		c.hasher.Reset()
+	}
+	return c.hasher
+}
+
+// smallReadMax is the largest file that submitFile reads once. The buffer that
+// holds it is kept for the run and is not part of the budget, so it must stay
+// small, whatever --chunk-size is. The gain is for files of a few KiB: in a
+// larger file the second read costs little next to the work on the data.
+const smallReadMax = 1 << 20
+
+// copyBufSize is the size of the buffer that io.CopyBuffer gets.
+const copyBufSize = 32 << 10
+
+// buffer gives n bytes of the buffer that the capturer keeps from one file to
+// the next. It is at least copyBufSize long, so that it also serves
+// io.CopyBuffer.
+func (c *capturer) buffer(n int) []byte {
+	if len(c.scratch) < n {
+		c.scratch = make([]byte, max(n, copyBufSize))
+	}
+	return c.scratch[:n]
+}
+
+// submitSmall records a dense file of one chunk or less whose size is the size
+// of stored content. It reads the file once: the bytes are hashed, looked up
+// in the dedup table, and on a miss handed to the pipeline as they are
+// (doc/design.eml 4.3).
+//
+// The read is limited to the size that the walk saw, as the two passes of
+// shareIfCopy and AddFile were: a file that grew is cut at that size. A file
+// that shrank gives the bytes that it has, its size is the number of bytes
+// read, and it is not looked up (it is stored in full), as before.
+func (c *capturer) submitSmall(m format.Member, e entry, f srcFile, payload uint64) error {
+	// The budget of the chunk is taken before the read, as AddFile does.
+	if err := c.b.ReserveChunk(); err != nil {
+		return err
+	}
+	buf := c.buffer(int(payload))
+	n, err := io.ReadFull(io.NewSectionReader(f, 0, int64(payload)), buf)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		c.b.ReleaseChunk()
+		return fmt.Errorf("reading %s: %w", e.Src, err)
+	}
+	data := buf[:n]
+	if c.progress != nil {
+		c.progress.Advance(int64(n))
+	}
+	if n == 0 { // it was emptied since the walk
+		c.b.ReleaseChunk()
+		if err := c.b.AddFile(m, bytes.NewReader(nil), c.digest()); err != nil {
+			return fmt.Errorf("%s: %w", e.Src, err)
+		}
+		return nil
+	}
+
+	h := c.digest()
+	h.Write(data)
+	m.Digest = h.Sum(nil)
+	m.Size = uint64(n)
+	if uint64(n) == payload {
+		owner, err := c.w.dedup.usable(&m)
+		if err != nil {
+			if c.warn != nil {
+				c.warn("%s: the archive's copy of this content is damaged (%v); storing the file in full", e.Src, err)
+			}
+		} else if owner != 0 {
+			c.b.ReleaseChunk()
+			share(&m, owner)
+			return c.b.AddMeta(m)
+		}
+	}
+	if err := c.b.AddBytes(m, data, m.Digest); err != nil {
+		return fmt.Errorf("%s: %w", e.Src, err)
+	}
+	return nil
+}
+
 // shareIfCopy hashes a file's payload, and when the archive holds that
 // content, records the member as sharing it. An old owner whose blob fails its
 // check is reported, and the file is then stored in full.
 func (c *capturer) shareIfCopy(m format.Member, e entry, src io.Reader, payload uint64) (bool, error) {
-	h := c.w.newDigest()
-	n, err := io.Copy(h, src)
+	h := c.digest()
+	n, err := io.CopyBuffer(h, src, c.buffer(copyBufSize))
 	if err != nil {
 		return false, fmt.Errorf("reading %s: %w", e.Src, err)
 	}

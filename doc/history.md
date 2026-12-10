@@ -956,6 +956,20 @@ but no version of eictar writes one.
 
 **After v1.1.5, not yet in a release.**
 
+- A file of one chunk or less (and 1 MiB or less), with the size of stored
+  content, is read and hashed one time (v1.1.5 review, E6). Before, a file with the size of stored
+  content was read into a hasher, and read again into a second one when its
+  content was not in the archive. Each pass also made a 32 KiB copy buffer and
+  a 16 KiB BLAKE3 hasher. Now the capturer reads the file into a buffer that
+  it keeps, hashes it, looks it up, and on a miss gives the bytes and the
+  digest to the pipeline (`Builder.AddBytes`). It also keeps one hasher and
+  one copy buffer for all files. A larger file, and a file with holes, is
+  still read two times. The archive is the same, byte for byte, for the same
+  input. For 100 000 unique files of 3000 bytes (create, 3 runs): `-Z none -j 1`
+  2.6-3.0 s to 1.3-1.6 s, `-Z zstd:level=3` 1.8-2.0 s to 1.2-1.4 s, default
+  settings 2.3-2.4 s to 1.6-1.7 s (with `--no-dedup`: 1.5 s). For 100 000
+  small text files with many copies, default settings: 1.6-1.8 s to 1.2 s.
+  Files of 256 MiB (two-pass path): no change.
 - `--keep-going` stops at once when the run stops (v1.1.5 review, D3). When
   the archive could not be written (disk full, `ulimit -f`, EIO, or too many
   members), each file after it also got the error of the run, with its own

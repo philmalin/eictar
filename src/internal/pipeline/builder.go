@@ -238,57 +238,12 @@ func (b *Builder) AddFile(m format.Member, r io.Reader, digest io.Writer) error 
 			n, b.cfg.MaxElements, format.ErrIndexTooLarge)
 	}
 
-	mb := &memberBuild{
-		m:       m,
-		spool:   NewSpool(b.cfg.Budget, b.cfg.SpillThreshold, b.cfg.SpillDir),
-		pending: map[int][]byte{},
-		// The reader holds one claim of its own until it has submitted every
-		// chunk. Without it, a pool that finishes the chunks submitted so far
-		// would see the count reach zero and emit a member that is still
-		// being read.
-		left: 1,
+	mb, err := b.newMemberBuild(m)
+	if err != nil {
+		return err
 	}
-	mb.m.ChunkSize = uint32(b.cfg.ChunkSize)
-
-	if b.cfg.NewSealer != nil {
-		sealer, err := b.cfg.NewSealer(&mb.m)
-		if err != nil {
-			mb.close()
-			return err
-		}
-		mb.sealer = sealer
-	}
-
 	submit := func(index int, plain []byte, final bool) error {
-		mb.mu.Lock()
-		mb.left++
-		mb.mu.Unlock()
-
-		// A select picks at random when both cases are ready. Without this
-		// test first, a member read while the build failed could have all
-		// its later chunks accepted: its AddFile then returned no error, and
-		// it was emitted after the failure.
-		select {
-		case <-b.stop:
-			b.cfg.Budget.Release(int64(b.cfg.ChunkSize))
-			mb.close()
-			return &stoppedError{b.Err()}
-		default:
-		}
-		select {
-		case b.chunks <- chunkJob{
-			member: mb, index: index, final: final,
-			plain: plain, held: int64(b.cfg.ChunkSize),
-		}:
-			return nil
-		case <-b.stop:
-			// The run is failing. This member will never be emitted, so
-			// nothing downstream will close its spool: do it here, or the
-			// spill file's descriptor is held until the process exits.
-			b.cfg.Budget.Release(int64(b.cfg.ChunkSize))
-			mb.close()
-			return &stoppedError{b.Err()}
-		}
+		return b.submit(mb, index, plain, final)
 	}
 
 	// One chunk is always held back, because a chunk cannot be sealed until
@@ -411,6 +366,118 @@ func (b *Builder) AddFile(m format.Member, r io.Reader, digest io.Writer) error 
 	// The digest covers the whole plaintext and reading is done here, on this
 	// goroutine, so it is complete before the reader drops its claim.
 	mb.m.Digest = sum(digest)
+	mb.release(b.done)
+	return nil
+}
+
+// newMemberBuild makes the build of a member with content: its spool and its
+// sealer. The reader holds one claim of its own until it has submitted every
+// chunk. Without it, a pool that finishes the chunks submitted so far would
+// see the count reach zero and emit a member that is still being read.
+func (b *Builder) newMemberBuild(m format.Member) (*memberBuild, error) {
+	mb := &memberBuild{
+		m:       m,
+		spool:   NewSpool(b.cfg.Budget, b.cfg.SpillThreshold, b.cfg.SpillDir),
+		pending: map[int][]byte{},
+		left:    1,
+	}
+	mb.m.ChunkSize = uint32(b.cfg.ChunkSize)
+
+	if b.cfg.NewSealer != nil {
+		sealer, err := b.cfg.NewSealer(&mb.m)
+		if err != nil {
+			mb.close()
+			return nil, err
+		}
+		mb.sealer = sealer
+	}
+	return mb, nil
+}
+
+// submit hands one chunk of mb to the pool. It owns the chunk's budget
+// (ChunkSize) from here on: the worker releases it, or submit does when the
+// run has stopped.
+func (b *Builder) submit(mb *memberBuild, index int, plain []byte, final bool) error {
+	mb.mu.Lock()
+	mb.left++
+	mb.mu.Unlock()
+
+	// A select picks at random when both cases are ready. Without this
+	// test first, a member read while the build failed could have all
+	// its later chunks accepted: its AddFile then returned no error, and
+	// it was emitted after the failure.
+	select {
+	case <-b.stop:
+		b.cfg.Budget.Release(int64(b.cfg.ChunkSize))
+		mb.close()
+		return &stoppedError{b.Err()}
+	default:
+	}
+	select {
+	case b.chunks <- chunkJob{
+		member: mb, index: index, final: final,
+		plain: plain, held: int64(b.cfg.ChunkSize),
+	}:
+		return nil
+	case <-b.stop:
+		// The run is failing. This member will never be emitted, so
+		// nothing downstream will close its spool: do it here, or the
+		// spill file's descriptor is held until the process exits.
+		b.cfg.Budget.Release(int64(b.cfg.ChunkSize))
+		mb.close()
+		return &stoppedError{b.Err()}
+	}
+}
+
+// ChunkSize is the plaintext bytes per chunk: the most that AddBytes takes.
+func (b *Builder) ChunkSize() int { return b.cfg.ChunkSize }
+
+// ReserveChunk takes the budget of one chunk, for a caller that reads a small
+// file itself and then calls AddBytes. Taken before the read, as AddFile
+// takes it, it keeps the memory in flight bounded. The caller must then call
+// AddBytes, or ReleaseChunk. It fails when the run has stopped, taking
+// nothing.
+//
+// Waiting for the budget is safe here: the caller holds no spool, and what
+// holds budget now is released without the caller.
+func (b *Builder) ReserveChunk() error {
+	if err := b.Stopped(); err != nil {
+		return err
+	}
+	b.cfg.Budget.Acquire(int64(b.cfg.ChunkSize))
+	return nil
+}
+
+// ReleaseChunk gives back the budget that ReserveChunk took, when the caller
+// does not call AddBytes.
+func (b *Builder) ReleaseChunk() { b.cfg.Budget.Release(int64(b.cfg.ChunkSize)) }
+
+// AddBytes records a member whose whole content is data, with its digest
+// already computed: the same member as AddFile makes for a file of one
+// chunk, without a second read or a second hash. data must not be empty and
+// must not be longer than ChunkSize. It is copied, so the caller may reuse
+// it at once. The member's size is len(data).
+//
+// The caller has called ReserveChunk. AddBytes takes over that budget, and
+// releases it on every path, an error included.
+func (b *Builder) AddBytes(m format.Member, data, digest []byte) error {
+	// A run that stopped since ReserveChunk is found by submit.
+	if len(data) == 0 || len(data) > b.cfg.ChunkSize {
+		b.ReleaseChunk()
+		return fmt.Errorf("AddBytes: %d bytes is not between 1 and the chunk size %d", len(data), b.cfg.ChunkSize)
+	}
+	mb, err := b.newMemberBuild(m)
+	if err != nil {
+		b.ReleaseChunk()
+		return err
+	}
+	mb.m.Size = uint64(len(data))
+	mb.chunks = 1
+	mb.m.Digest = digest
+	// A short chunk is copied out at its own size, as AddFile does.
+	if err := b.submit(mb, 0, append([]byte(nil), data...), true); err != nil {
+		return err
+	}
 	mb.release(b.done)
 	return nil
 }
