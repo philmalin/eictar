@@ -60,6 +60,15 @@ var (
 	mknod        = meta.Mknod
 	setLinkTimes = meta.SetLinkTimes
 	setXattr     = meta.SetXattr
+
+	// The calls on the private directory of a node (stage_unix.go).
+	symlinkAt = meta.Symlink
+	lchownAt  = meta.Lchown
+	chmodAt   = meta.Chmodat
+	mkdirAt   = meta.Mkdirat
+	openDirAt = meta.OpenDirNoFollow
+	renameAt  = meta.Renameat
+	unlinkAt  = meta.Unlinkat
 )
 
 // openDest opens the destination of an extraction. Only the fault tests

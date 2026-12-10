@@ -75,6 +75,75 @@ func Lchown(dir *os.File, name string, uid, gid uint32) error {
 	return unix.Fchownat(int(dir.Fd()), name, int(uid), int(gid), unix.AT_SYMLINK_NOFOLLOW)
 }
 
+// The calls below are for the private directory of an extraction
+// (doc/design.eml 7.7): a node is made in a directory that only the
+// extraction can change, given its metadata there, and then renamed into
+// place. Each call works on the descriptor of a directory, with names of one
+// component.
+
+// Symlink makes a symbolic link name to target inside dir.
+func Symlink(dir *os.File, target, name string) error {
+	if err := oneComponent(name); err != nil {
+		return err
+	}
+	return unix.Symlinkat(target, int(dir.Fd()), name)
+}
+
+// Mkdirat makes the directory name inside dir.
+func Mkdirat(dir *os.File, name string, mode uint32) error {
+	if err := oneComponent(name); err != nil {
+		return err
+	}
+	return unix.Mkdirat(int(dir.Fd()), name, mode&0o7777)
+}
+
+// OpenDirNoFollow opens the directory name inside dir, and fails if name is
+// a symbolic link or not a directory.
+func OpenDirNoFollow(dir *os.File, name string) (*os.File, error) {
+	if err := oneComponent(name); err != nil {
+		return nil, err
+	}
+	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, &os.PathError{Op: "openat", Path: name, Err: err}
+	}
+	return os.NewFile(uintptr(fd), name), nil
+}
+
+// Chmodat sets the mode of name inside dir. It follows a symbolic link, so
+// the caller uses it where no link can be.
+func Chmodat(dir *os.File, name string, mode uint32) error {
+	if err := oneComponent(name); err != nil {
+		return err
+	}
+	return unix.Fchmodat(int(dir.Fd()), name, mode&0o7777, 0)
+}
+
+// Renameat renames oldName inside oldDir to newName inside newDir, and
+// replaces what is at newName.
+func Renameat(oldDir *os.File, oldName string, newDir *os.File, newName string) error {
+	if err := oneComponent(oldName); err != nil {
+		return err
+	}
+	if err := oneComponent(newName); err != nil {
+		return err
+	}
+	return unix.Renameat(int(oldDir.Fd()), oldName, int(newDir.Fd()), newName)
+}
+
+// Unlinkat removes name inside dir: a directory with dirToo, a file or a
+// link without it.
+func Unlinkat(dir *os.File, name string, dirToo bool) error {
+	if err := oneComponent(name); err != nil {
+		return err
+	}
+	flags := 0
+	if dirToo {
+		flags = unix.AT_REMOVEDIR
+	}
+	return unix.Unlinkat(int(dir.Fd()), name, flags)
+}
+
 // oneComponent refuses anything but a single, ordinary path component. The
 // *at calls resolve name against dir, so a slash or a ".." would step out of
 // the directory os.Root vouched for.

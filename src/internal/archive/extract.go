@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
@@ -445,69 +444,27 @@ func (x *extraction) clearForReplace(m *format.Member) (bool, error) {
 	return false, nil
 }
 
-// writeSpecial creates a pipe or a device node and applies its metadata.
+// writeSpecial creates a pipe or a device node and applies its metadata. On a
+// UNIX-like platform, it does so in a private directory and then renames the
+// node into place (stage_unix.go). Elsewhere, no node of this type can be
+// made, and the member is skipped (stage_other.go).
 func (x *extraction) writeSpecial(m *format.Member, create func(dir *os.File, base string) error) (bool, error) {
 	if skip, err := x.clearForReplace(m); err != nil || skip {
 		return skip, err
 	}
-	dir, base, err := x.parent(m)
-	if err != nil {
-		return false, err
-	}
-	defer dir.Close()
-
-	if err := create(dir.file(), base); err != nil {
-		if errors.Is(err, meta.ErrUnsupported) {
-			// Only a call on a directory descriptor is safe from a planted
-			// link, and this platform has none for this node type
-			// (doc/design.eml 15.1).
-			return false, &errSkipped{reason: fmt.Sprintf("%s: a %s cannot be created safely on this platform; skipped", m.Path, m.Type)}
-		}
-		return false, fmt.Errorf("creating %s: %w", m.Path, err)
-	}
-	if err := x.applyOwner(m, func(uid, gid int) error { return x.root.Lchown(m.Path, uid, gid) }); err != nil {
-		return false, err
-	}
-	if err := x.root.Chmod(m.Path, x.mode(m)); err != nil {
-		return false, fmt.Errorf("setting mode of %s: %w", m.Path, err)
-	}
-	return false, x.applyTimes(m)
+	return x.placeNode(m, false, create)
 }
 
 // writeSymlink recreates a link, target verbatim, and restores the link's own
-// owner and times without touching what it points at. On Windows, the / of
-// the stored target becomes \, the separator that Windows resolves.
+// owner and times without touching what it points at. On a UNIX-like
+// platform, the link is made in a private directory, and renamed into place
+// after its metadata is set (stage_unix.go). Windows sets it by name
+// (stage_other.go).
 func (x *extraction) writeSymlink(m *format.Member) (bool, error) {
 	if skip, err := x.clearForReplace(m); err != nil || skip {
 		return skip, err
 	}
-	if dir := path.Dir(m.Path); dir != "." {
-		if err := x.root.MkdirAll(dir, 0o700); err != nil {
-			return false, unsafeOrRaw(x.root, m, err)
-		}
-	}
-	if err := x.root.Symlink(filepath.FromSlash(m.LinkTarget), m.Path); err != nil {
-		return false, unsafeOrRaw(x.root, m, err)
-	}
-
-	if err := x.applyOwner(m, func(uid, gid int) error { return x.root.Lchown(m.Path, uid, gid) }); err != nil {
-		return false, err
-	}
-
-	// os.Root.Chtimes follows the link and would retime its target. The
-	// no-follow call works on the parent directory's descriptor instead.
-	dir, base, err := x.parent(m)
-	if err != nil {
-		return false, err
-	}
-	defer dir.Close()
-	if err := setLinkTimes(dir.file(), base, x.atime(m), m.MTimeNanos); err != nil {
-		if errors.Is(err, meta.ErrUnsupported) {
-			return false, nil
-		}
-		return false, fmt.Errorf("setting times of %s: %w", m.Path, err)
-	}
-	return false, nil
+	return x.placeSymlink(m)
 }
 
 // extractFiles writes regular files in parallel.

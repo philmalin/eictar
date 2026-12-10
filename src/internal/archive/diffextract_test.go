@@ -172,6 +172,9 @@ type twistFile struct {
 	twist string
 }
 
+// Symlink is the call that a platform without the private directory makes
+// (stage_other.go); the others make a link through symlinkAt, which
+// TestDiffExtractOfALink twists.
 func (d twistDest) Symlink(oldname, newname string) error {
 	if d.twist == "link" && !strings.HasPrefix(newname, "probe") {
 		oldname += "x"
@@ -526,7 +529,8 @@ func TestDiffExtractFaultsAreNeverSilent(t *testing.T) {
 // that withDest wraps.
 var destOps = []string{"mkdir", "open", "openroot", "create", "lstat", "lchown", "chmod", "chtimes",
 	"symlink", "readlink", "link", "remove", "rename", "close", "write", "truncate", "chown",
-	"mkfifo", "mknod", "setlinktimes", "setxattr"}
+	"mkfifo", "mknod", "setlinktimes", "setxattr",
+	"symlinkat", "lchownat", "chmodat", "mkdirat", "opendirat", "renameat"}
 
 // A scratch directory that cannot be removed is an error of the run.
 func TestDiffExtractOfAScratchThatStays(t *testing.T) {
@@ -660,7 +664,14 @@ func TestDiffExtractOfALink(t *testing.T) {
 	tree := diffFixture(t)
 	archivePath := diffArchive(t, tree, "tree/link")
 	t.Run("target", func(t *testing.T) {
+		// A fault of extraction: a link with another target. The probe makes
+		// its link by name, not through symlinkAt.
 		twistScratch(t, "link")
+		saved := symlinkAt
+		t.Cleanup(func() { symlinkAt = saved })
+		symlinkAt = func(dir *os.File, target, name string) error {
+			return saved(dir, target+"x", name)
+		}
 		res, err := diffExtract(t, archivePath, tree.Root, DiffConfig{})
 		if got, want := foundX(res), []string{"tree/link link extracted"}; err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%q, %v; want %q", got, err, want)

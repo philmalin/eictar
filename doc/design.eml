@@ -1528,8 +1528,10 @@ Three rules apply to links:
     {b:The reader restores the times of a link with {C:utimensat} and
     {C:AT_SYMLINK_NOFOLLOW}.} {C:Chtimes} and {C:os.Root.Chtimes} follow the link. On
     a link, they change the time of the file that the link points to, without
-    an error. The no-follow call works on the descriptor of the parent
-    directory, which comes from {C:os.Root}, with a single name component.
+    an error. The no-follow call works on the descriptor of a directory with a
+    single name component. On Windows, that directory is the parent, from
+    {C:os.Root}. On the Unix systems, it is the private directory of the link
+    ({ref t=#metadata-extraction:§7.7}).
   }
   {item:
     {b:Extraction never goes through a link.} A crafted archive can create
@@ -1638,8 +1640,40 @@ file. The other links to the same target then link to that first copy, so
 that the names stay one file.
 
 {b:Pipes and devices are created with {C:mkfifoat} and {C:mknodat}.} Each call
-uses a descriptor of the parent directory from {C:os.Root}, and a single name
-component. A link in the path cannot redirect them.
+uses the descriptor of the private directory of the node (see below), which
+is made in a directory from {C:os.Root}, and a single name component. A link
+in the path cannot redirect them.
+
+{b:A pipe, a device and a symbolic link are made in a private directory.} The
+calls that set the owner, the mode and the times of such a node name it in
+its directory, because the node cannot be opened for them. Another user who
+owns that directory could swap the node for a hard link to a file that they
+cannot change, between the creation and one of the calls. The call would then
+change that file ({C:fs.protected_hardlinks} on Linux refuses such a link, but
+the BSDs and macOS do not, and Linux can have it off). Thus extraction first
+makes a directory of mode 0700 with a random name in the directory of the
+node ({C:mkdirat}), and opens it with {C:O_NOFOLLOW} and {C:O_DIRECTORY}. It
+requires that the user of the extraction owns it, and that its mode gives
+nothing to the group or to others. Another user can rename the new
+directory and put one of their own at its name, but they cannot make one
+that this user owns. They also cannot give this user a directory that
+others can write, as the owner of a directory that this user owns can.
+So the check refuses the swap with exit 3, for root and for any other user.
+A user who is not root is at risk too: with no protection of hard links,
+alice could link a file of bob at the name of the node that bob extracts into
+a directory that alice can write. A system that cannot make a pipe or a
+device node skips it at once, with no private directory. Extraction
+makes the node in that directory, sets the owner ({C:fchownat}), the mode
+({C:fchmodat}, which a link does not need) and the times ({C:utimensat}, with
+{C:AT_SYMLINK_NOFOLLOW}) through its descriptor, and then renames the node to
+its name ({C:renameat}). Nobody else can change the entries of the directory,
+also after a rename of the directory itself, because each call goes through
+the descriptor. Then the empty directory is removed. If an error or a
+swap of the directory by name leaves it, it stays empty, and extraction does
+not report it. A signal does not remove it, as it does not remove the
+temporary file of a regular member. On Windows and the other systems, there is
+no private directory: a pipe or a device node cannot be made, and extraction
+sets the metadata of a link by name, as before.
 
 {b:Holes stay holes.} The reader writes each data segment at its offset, and
 then extends the file to its logical size with {C:ftruncate}. That creates the

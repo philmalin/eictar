@@ -989,3 +989,18 @@ but no version of eictar writes one.
   gap was a key of a struct that is an array or a map: the decoder parses it
   in full before it drops it, and the walk did not count it. The walk now
   refuses such a key. No format change.
+- Security fix, found by the v1.1.5 code review, with the threat model of
+  finding 14 (Security_Audit_Pass_2.eml): root extracts into a tree where
+  other users own directories. A pipe, a device node and a symbolic link got
+  their owner, mode and times by name, after the node was made. The owner of
+  the directory could swap the node for a hard link to another file on the
+  same file system, between the two calls. Then the owner, the mode and the
+  times of that file were set. A system with `fs.protected_hardlinks` set to 1, as
+  Linux has by default, refuses such a link, but the BSDs and macOS do not.
+  Now the node is made in a private directory of mode 0700 in its own
+  directory, given its owner, mode and times there through the descriptor of
+  that directory, and renamed into place. A private directory that is not
+  owned by the user of the extraction, or that others can use, is refused,
+  with exit 3. A platform that cannot make a pipe or a device node skips it
+  at once, with no private directory. Windows sets the metadata of a link by
+  name, as before (design.eml §7.7).

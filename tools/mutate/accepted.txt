@@ -306,12 +306,11 @@ src/internal/archive/extract.go: extraction.extractNode: operator: == → !=
 	Needs root. A device node can be made only by root.
 	TestDeviceNodesNeedAsking, in the CI job as root, makes a character
 	device and requires its type.
-src/internal/archive/extract.go: extraction.writeSpecial: if false: err != nil → false #3
-	Needs root. Only an owner that root restores can fail here.
+src/internal/archive/stage_unix.go: extraction.placeNode: if false: err != nil → false #4
+	Needs root. Only an owner that root restores can fail here (the owner of
+	a pipe, a device node or a link).
 	TestExtractFaultsAreNeverSilent, as root, restores the owners and makes
 	each lchown fail.
-src/internal/archive/extract.go: extraction.writeSymlink: if false: err != nil → false #3
-	Needs root. See the entry for writeSpecial above.
 src/internal/archive/extract.go: extraction.finishDir: if false: err == nil → false
 	Needs root. The owner of a directory: TestOwnershipRestoredAsRoot, in
 	the CI job as root, restores one.

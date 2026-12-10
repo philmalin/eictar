@@ -201,6 +201,17 @@ review refused the swap in 3 runs of 3, and bob's files did not change. A
 hardlink still links by its paths after a check of both directories, so a
 swap in that time can move it, but only inside the destination.
 
+A gap of the same threat model was found after v1.1.5 by the code review: a
+pipe, a device node and a symbolic link got their owner, mode and times by
+name, so the owner of the directory could swap the node for a hard link to
+another file of the same file system, and extraction changed that file. It is
+fixed after v1.1.5: such a node is made and given its metadata in a private
+directory, and renamed into place (design
+{ref t=design.html#metadata-extraction:§7.7}).
+{C:TestStagedNodeIsNotSwappedForAHardLink} tests it, and
+{C:TestStageThatIsNotOurs} and {C:TestStageThatOthersCanWrite} the check of the
+private directory.
+
 {section 2 nc bid=finding-15: Finding 15. A race between the check of -f and its resolution (medium)}
 
 {b:Where:} {C:createTarget} in {C bc=/._:src/internal/archive/writer.go}

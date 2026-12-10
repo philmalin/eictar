@@ -274,6 +274,57 @@ func withDest(ff *faultFS, open *openSet, fn func() (Stats, error)) (Stats, erro
 		}
 		return xattr(f, name, value)
 	}
+
+	// The calls on the private directory of a node (stage_unix.go).
+	symlink, lchown, chmod, mkdir, openDir, rename, unlink := symlinkAt, lchownAt, chmodAt, mkdirAt, openDirAt, renameAt, unlinkAt
+	defer func() {
+		symlinkAt, lchownAt, chmodAt, mkdirAt, openDirAt, renameAt, unlinkAt = symlink, lchown, chmod, mkdir, openDir, rename, unlink
+	}()
+	symlinkAt = func(dir *os.File, target, name string) error {
+		if err := ff.step("symlinkat", name); err != nil {
+			return err
+		}
+		return symlink(dir, target, name)
+	}
+	lchownAt = func(dir *os.File, name string, uid, gid uint32) error {
+		if err := ff.step("lchownat", name); err != nil {
+			return err
+		}
+		return lchown(dir, name, uid, gid)
+	}
+	chmodAt = func(dir *os.File, name string, mode uint32) error {
+		if err := ff.step("chmodat", name); err != nil {
+			return err
+		}
+		return chmod(dir, name, mode)
+	}
+	mkdirAt = func(dir *os.File, name string, mode uint32) error {
+		if err := ff.step("mkdirat", name); err != nil {
+			return err
+		}
+		return mkdir(dir, name, mode)
+	}
+	openDirAt = func(dir *os.File, name string) (*os.File, error) {
+		if err := ff.step("opendirat", name); err != nil {
+			return nil, err
+		}
+		return openDir(dir, name)
+	}
+	renameAt = func(oldDir *os.File, oldName string, newDir *os.File, newName string) error {
+		if err := ff.step("renameat", oldName); err != nil {
+			return err
+		}
+		return rename(oldDir, oldName, newDir, newName)
+	}
+	// The removal of the private directory after the node is in place is not
+	// reported (stage.remove): a run can ignore its failure.
+	unlinkAt = func(dir *os.File, name string, dirToo bool) error {
+		if err := ff.step("remove", name); err != nil {
+			ff.setHarmless()
+			return err
+		}
+		return unlink(dir, name, dirToo)
+	}
 	return fn()
 }
 

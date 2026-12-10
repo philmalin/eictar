@@ -3291,8 +3291,10 @@ earlier member of the archive wrote, but only inside the destination.</div>
     <b>The reader restores the times of a link with <tt class="code">utimensat</tt> and
     <tt class="code">AT_SYMLINK_NOFOLLOW</tt>.</b> <tt class="code">Chtimes</tt> and <tt class="code">os.Root.Chtimes</tt> follow the link. On
     a link, they change the time of the file that the link points to, without
-    an error. The no-follow call works on the descriptor of the parent
-    directory, which comes from <tt class="code">os.Root</tt>, with a single name component.
+    an error. The no-follow call works on the descriptor of a directory with a
+    single name component. On Windows, that directory is the parent, from
+    <tt class="code">os.Root</tt>. On the Unix systems, it is the private directory of the link
+    (<a href = "#metadata-extraction">§7.7</a>).
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
@@ -3473,8 +3475,39 @@ content of the target. Thus a request for one name of a file always gives the
 file. The other links to the same target then link to that first copy, so
 that the names stay one file.</div>
 <div class="par"><b>Pipes and devices are created with <tt class="code">mkfifoat</tt> and <tt class="code">mknodat</tt>.</b> Each call
-uses a descriptor of the parent directory from <tt class="code">os.Root</tt>, and a single name
-component. A link in the path cannot redirect them.</div>
+uses the descriptor of the private directory of the node (see below), which
+is made in a directory from <tt class="code">os.Root</tt>, and a single name component. A link
+in the path cannot redirect them.</div>
+<div class="par"><b>A pipe, a device and a symbolic link are made in a private directory.</b> The
+calls that set the owner, the mode and the times of such a node name it in
+its directory, because the node cannot be opened for them. Another user who
+owns that directory could swap the node for a hard link to a file that they
+cannot change, between the creation and one of the calls. The call would then
+change that file (<tt class="code">fs.protected_hardlinks</tt> on Linux refuses such a link, but
+the BSDs and macOS do not, and Linux can have it off). Thus extraction first
+makes a directory of mode 0700 with a random name in the directory of the
+node (<tt class="code">mkdirat</tt>), and opens it with <tt class="code">O_NOFOLLOW</tt> and <tt class="code">O_DIRECTORY</tt>. It
+requires that the user of the extraction owns it, and that its mode gives
+nothing to the group or to others. Another user can rename the new
+directory and put one of their own at its name, but they cannot make one
+that this user owns. They also cannot give this user a directory that
+others can write, as the owner of a directory that this user owns can.
+So the check refuses the swap with exit 3, for root and for any other user.
+A user who is not root is at risk too: with no protection of hard links,
+alice could link a file of bob at the name of the node that bob extracts into
+a directory that alice can write. A system that cannot make a pipe or a
+device node skips it at once, with no private directory. Extraction
+makes the node in that directory, sets the owner (<tt class="code">fchownat</tt>), the mode
+(<tt class="code">fchmodat</tt>, which a link does not need) and the times (<tt class="code">utimensat</tt>, with
+<tt class="code">AT_SYMLINK_NOFOLLOW</tt>) through its descriptor, and then renames the node to
+its name (<tt class="code">renameat</tt>). Nobody else can change the entries of the directory,
+also after a rename of the directory itself, because each call goes through
+the descriptor. Then the empty directory is removed. If an error or a
+swap of the directory by name leaves it, it stays empty, and extraction does
+not report it. A signal does not remove it, as it does not remove the
+temporary file of a regular member. On Windows and the other systems, there is
+no private directory: a pipe or a device node cannot be made, and extraction
+sets the metadata of a link by name, as before.</div>
 <div class="par"><b>Holes stay holes.</b> The reader writes each data segment at its offset, and
 then extends the file to its logical size with <tt class="code">ftruncate</tt>. That creates the
 holes without writes. With <tt class="code">-O</tt>, the reader writes the holes as zeroes,
