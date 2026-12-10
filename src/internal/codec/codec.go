@@ -132,9 +132,10 @@ func NewEncoder(name string, p Params, concurrency int) (Encoder, error) {
 
 // EncoderOptions are what an encoder needs beyond its parameters.
 type EncoderOptions struct {
-	// Concurrency is how many Encode calls may run at once. The encoder
-	// keeps a state for each, and a caller over the number waits. The
-	// writer bounds it by memory (doc/design.eml 8.2).
+	// Concurrency is how many Encode calls may run at once. 0 means 1. The encoder
+	// makes a state for a call when none is free, up to the number, and a
+	// caller over the number waits. The writer bounds it by memory
+	// (doc/design.eml 8.2).
 	Concurrency int
 	// Dict is a dictionary (doc/design.eml 4.2), or nil. Only a codec that
 	// has dictionaries takes one.
@@ -184,6 +185,20 @@ func (l *limited) Encode(dst, src []byte) ([]byte, error) {
 	return l.Encoder.Encode(dst, src)
 }
 
+// EncoderStates is the number of states that the encoder keeps for its calls
+// to come, which stay in the heap until it is closed: the library encoders
+// that a zstd encoder has made. It is 0 for a codec that allocates for each
+// call (doc/design.eml 8.2).
+func EncoderStates(e Encoder) int {
+	if l, ok := e.(*limited); ok {
+		e = l.Encoder
+	}
+	if z, ok := e.(interface{ made() int }); ok {
+		return z.made()
+	}
+	return 0
+}
+
 // windowFactory is a codec with a parameter that sets how much history a
 // match can reach back to: the window of zstd, the dictionary of xz.
 type windowFactory interface {
@@ -227,14 +242,15 @@ type optionsFactory interface {
 // memoryFactory is a codec that knows the memory of one Encode call in
 // progress: its state and its buffers.
 type memoryFactory interface {
-	encodeMemory(p Params, maxChunk int) (int64, error)
+	encodeMemory(p Params, maxChunk int, dict bool) (int64, error)
 }
 
 // EncodeMemory estimates the bytes that one Encode call in progress holds,
-// for chunks of at most maxChunk bytes. The writer divides its memory by it
-// to bound the calls that run at once (doc/design.eml 8.2). The estimates
-// come from measurements, and they are rounded up.
-func EncodeMemory(name string, p Params, maxChunk int) (int64, error) {
+// for chunks of at most maxChunk bytes, and with a dictionary when dict is
+// true. The writer divides its memory by it to bound the calls that run at
+// once (doc/design.eml 8.2). The estimates come from measurements, and they
+// are rounded up.
+func EncodeMemory(name string, p Params, maxChunk int, dict bool) (int64, error) {
 	f, err := Lookup(name)
 	if err != nil {
 		return 0, err
@@ -243,7 +259,7 @@ func EncodeMemory(name string, p Params, maxChunk int) (int64, error) {
 		return 0, err
 	}
 	if mf, ok := f.(memoryFactory); ok {
-		return mf.encodeMemory(p, maxChunk)
+		return mf.encodeMemory(p, maxChunk, dict)
 	}
 	// An input and an output buffer, and a little state.
 	return 2*int64(maxChunk) + 1<<20, nil

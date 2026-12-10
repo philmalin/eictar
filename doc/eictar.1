@@ -700,7 +700,15 @@ rounded down, and at least 1.
 .TP
 .BI \-\-memory\-limit " size"
 The memory for data in flight. The default comes from the size of the
-machine.
+machine. When the program writes an archive, the size also counts the
+compression states: they use up to half of it, and the data has the rest.
+The size does not bound the index, which grows with the number of files: with
+a small size and very many files, the program uses more than the size.
+The program also sets the soft memory limit of the Go runtime while it
+writes, unless
+.B GOMEMLIMIT
+is set. Without this option, it sets that limit from the default size for
+data and the states.
 The number of workers that decode is limited by this size and the chunk
 size in the archive. With this option, the program also sets the soft
 memory limit of the Go runtime while those workers run, unless
@@ -860,8 +868,9 @@ and
 make the same archive. The default, 12, is the best speed: about 5% smaller
 than level 3, and about 3 times slower to create. Extraction is as fast at
 every level. The best speed holds about 44 MB of memory for each worker that
-compresses at the same time. The program runs no more of them than fit in a
-sixteenth of the RAM, or in half of
+compresses at the same time, and about 80 MB with a dictionary. The program
+makes such a state only when a worker needs one, and no more of them than fit
+in a sixteenth of the RAM, or in half of
 .BR \-\-memory\-limit .
 .IP
 .B train

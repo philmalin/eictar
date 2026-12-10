@@ -192,8 +192,8 @@ func TestByNameRefusals(t *testing.T) {
 		name string
 		err  error
 	}{
-		{"EncodeMemory", func() error { _, err := EncodeMemory("nope", nil, 1); return err }()},
-		{"EncodeMemory, params", func() error { _, err := EncodeMemory("zstd", bad, 1); return err }()},
+		{"EncodeMemory", func() error { _, err := EncodeMemory("nope", nil, 1, false); return err }()},
+		{"EncodeMemory, params", func() error { _, err := EncodeMemory("zstd", bad, 1, false); return err }()},
 		{"TrainSize", func() error { _, err := TrainSize("nope", nil); return err }()},
 		{"TrainSize, params", func() error { _, err := TrainSize("zstd", bad); return err }()},
 		{"TrainDict", func() error { _, err := TrainDict("nope", nil, nil, 4096, 1<<15); return err }()},
@@ -203,9 +203,9 @@ func TestByNameRefusals(t *testing.T) {
 		{"WindowBeyondChunk, params", func() error { _, _, err := WindowBeyondChunk("zstd", bad, 1); return err }()},
 		{"WindowBeyondChunk, long", func() error { _, _, err := WindowBeyondChunk("zstd", Params{"long": "x"}, 1); return err }()},
 		{"WindowBeyondChunk, preset", func() error { _, _, err := WindowBeyondChunk("xz", Params{"preset": "x"}, 1); return err }()},
-		{"EncodeMemory, xz preset", func() error { _, err := EncodeMemory("xz", Params{"preset": "x"}, 1); return err }()},
-		{"EncodeMemory, zstd level", func() error { _, err := EncodeMemory("zstd", Params{"level": "x"}, 1); return err }()},
-		{"EncodeMemory, zstd long", func() error { _, err := EncodeMemory("zstd", Params{"long": "x"}, 1); return err }()},
+		{"EncodeMemory, xz preset", func() error { _, err := EncodeMemory("xz", Params{"preset": "x"}, 1, false); return err }()},
+		{"EncodeMemory, zstd level", func() error { _, err := EncodeMemory("zstd", Params{"level": "x"}, 1, false); return err }()},
+		{"EncodeMemory, zstd long", func() error { _, err := EncodeMemory("zstd", Params{"long": "x"}, 1, false); return err }()},
 		{"xz preset", func() error { _, err := NewEncoder("xz", Params{"preset": "x"}, 1); return err }()},
 		{"zstd long", func() error { _, err := NewEncoder("zstd", Params{"long": "x"}, 1); return err }()},
 		{"flate, unknown", func() error { _, err := NewEncoder("flate", Params{"x": "1"}, 1); return err }()},
@@ -282,16 +282,16 @@ func TestEncodeMemoryEdges(t *testing.T) {
 		want  int64
 	}{
 		{"zstd", Params{"level": "1"}, 4 * mib, 1*mib + 2*4*mib},
-		{"zstd", Params{"level": "3"}, 4 * mib, 2*mib + 2*4*mib},
-		{"zstd", Params{"level": "7"}, 4 * mib, 5*mib + 2*4*mib},
+		{"zstd", Params{"level": "3"}, 4 * mib, 4*mib + 2*4*mib},
+		{"zstd", Params{"level": "7"}, 4 * mib, 7*mib + 2*4*mib},
 		{"zstd", Params{"level": "19"}, 0, 36*mib + 2*8*mib},
-		{"zstd", Params{"level": "3", "long": "27"}, 4 * mib, 2*mib + 2*4*mib},
+		{"zstd", Params{"level": "3", "long": "27"}, 4 * mib, 4*mib + 2*4*mib},
 		{"xz", nil, 0, 7*8*mib + 2*mib},
 		{"s2", nil, 4 * mib, 2*4*mib + mib},
 		{"s2", nil, 64 << 10, 2*mib + mib},
 		{"flate", nil, 4 * mib, 4*mib + 2*mib},
 	} {
-		if got, err := EncodeMemory(tc.name, tc.p, tc.chunk); err != nil || got != tc.want {
+		if got, err := EncodeMemory(tc.name, tc.p, tc.chunk, false); err != nil || got != tc.want {
 			t.Errorf("%s %v, chunk %d: %d, %v; want %d", tc.name, tc.p, tc.chunk, got, err, tc.want)
 		}
 	}

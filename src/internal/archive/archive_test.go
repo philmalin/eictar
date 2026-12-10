@@ -2260,7 +2260,7 @@ func TestEncoderSlotsFitTheMemory(t *testing.T) {
 		{"a memory limit", zstd12, 32, 1 << 30, 64 << 30, 11},    // 512 MiB / 44 MiB
 		{"RAM not known", zstd12, 32, 0, 0, 5},                   // 256 MiB
 		{"a tiny machine", zstd12, 32, 0, 256 << 20, 1},          // never fewer than 1
-		{"level 3", Options{Codec: "zstd", Params: codec.Params{"level": "3"}}, 32, 0, 4 << 30, 25},
+		{"level 3", Options{Codec: "zstd", Params: codec.Params{"level": "3"}}, 32, 0, 4 << 30, 21},
 		{"none", Options{}, 32, 0, 1 << 30, 32},
 		{"a bad spec", Options{Codec: "zstd", Params: codec.Params{"level": "99"}}, 8, 0, 1 << 30, 8},
 	} {

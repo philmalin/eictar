@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/klauspost/compress/dict"
 	"github.com/klauspost/compress/zstd"
@@ -98,13 +100,11 @@ func (f zstdFactory) newEncoderWith(p Params, o EncoderOptions) (Encoder, error)
 
 	opts := []zstd.EOption{
 		zstd.WithEncoderLevel(zstd.EncoderLevelFromZstd(level)),
-		// This is not a request for codec-internal threads. The library keeps
-		// a pool of encoder states sized by this number and EncodeAll takes
-		// one per call, so a shared encoder built with 1 serialises every
-		// caller: the worker pool runs, and only one worker compresses at a
-		// time. It must match the number of goroutines that will share it
-		// (doc/design.eml 8.2).
-		zstd.WithEncoderConcurrency(concurrency),
+		// Each library encoder is built with one state, and zstdEncoder
+		// makes them as workers need them (doc/design.eml 8.2). With a
+		// concurrency of N, the library makes all N states at the first
+		// call, and a create of one small file held 24 of them.
+		zstd.WithEncoderConcurrency(1),
 	}
 	resolved := map[string]any{"level": level}
 	window := 0 // the library's own, for the level
@@ -123,11 +123,21 @@ func (f zstdFactory) newEncoderWith(p Params, o EncoderOptions) (Encoder, error)
 		opts = append(opts, zstd.WithEncoderDict(dictionary))
 	}
 
-	enc, err := zstd.NewWriter(nil, opts...)
+	// The first encoder is built now, to refuse bad options here. It holds
+	// no state until its first call.
+	first, err := zstd.NewWriter(nil, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("zstd encoder: %w", err)
 	}
-	return &zstdEncoder{enc: enc, resolved: resolved}, nil
+	statesMade.Add(1)
+	return &zstdEncoder{
+		opts:     opts,
+		tokens:   make(chan struct{}, max(1, concurrency)),
+		used:     map[*zstd.Encoder]bool{},
+		all:      []*zstd.Encoder{first},
+		free:     []*zstd.Encoder{first},
+		resolved: resolved,
+	}, nil
 }
 
 func (f zstdFactory) NewDecoder(maxPlain int) (Decoder, error) {
@@ -159,18 +169,95 @@ func (zstdFactory) newDictDecoder(maxPlain int, dictionary []byte) (Decoder, err
 	return &zstdDecoder{dec: dec, maxPlain: maxPlain}, nil
 }
 
+// statesMade counts the library encoders that zstdEncoders have made, each
+// with at most one state. A test reads it with EncodersMade.
+var statesMade atomic.Int64
+
+// EncodersMade is the number of zstd library encoders made so far, in this
+// process. Each holds at most one state, and none until its first call. It
+// tells a test that states are made on demand.
+func EncodersMade() int64 { return statesMade.Load() }
+
+// zstdEncoder is a pool of library encoders, each with one state, of at most
+// cap(tokens). The pool makes an encoder when a call finds none free, so the
+// states exist only for the calls that run at the same time. The output does
+// not depend on which encoder takes a call: EncodeAll starts each frame
+// from a reset state.
 type zstdEncoder struct {
-	enc      *zstd.Encoder
+	opts     []zstd.EOption
+	tokens   chan struct{} // one for each call in progress
 	resolved map[string]any
+
+	mu     sync.Mutex
+	all    []*zstd.Encoder // every encoder made, to close
+	free   []*zstd.Encoder
+	used   map[*zstd.Encoder]bool // encoders that took a call: only they hold a state
+	closed bool
 }
 
-// Encode is safe for concurrent use: EncodeAll is stateless across calls.
+// take returns a free encoder, or makes one.
+func (z *zstdEncoder) take() (*zstd.Encoder, error) {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	if z.closed {
+		return nil, errors.New("zstd: the encoder is closed")
+	}
+	if n := len(z.free); n > 0 {
+		e := z.free[n-1]
+		z.free = z.free[:n-1]
+		z.used[e] = true
+		return e, nil
+	}
+	e, err := zstd.NewWriter(nil, z.opts...)
+	if err != nil {
+		return nil, fmt.Errorf("zstd encoder: %w", err)
+	}
+	statesMade.Add(1)
+	z.all = append(z.all, e)
+	z.used[e] = true
+	return e, nil
+}
+
+func (z *zstdEncoder) put(e *zstd.Encoder) {
+	z.mu.Lock()
+	z.free = append(z.free, e)
+	z.mu.Unlock()
+}
+
+// Encode is safe for concurrent use: EncodeAll is stateless across calls. A
+// call over the concurrency waits.
 func (z *zstdEncoder) Encode(dst, src []byte) ([]byte, error) {
-	return z.enc.EncodeAll(src, dst), nil
+	z.tokens <- struct{}{}
+	defer func() { <-z.tokens }()
+	e, err := z.take()
+	if err != nil {
+		return nil, err
+	}
+	defer z.put(e)
+	return e.EncodeAll(src, dst), nil
+}
+
+// made is the number of library encoders that have taken a call. A new one
+// holds no state until then.
+func (z *zstdEncoder) made() int {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return len(z.used)
 }
 
 func (z *zstdEncoder) Resolved() map[string]any { return z.resolved }
-func (z *zstdEncoder) Close() error             { return z.enc.Close() }
+
+func (z *zstdEncoder) Close() error {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	z.closed = true
+	var errs []error
+	for _, e := range z.all {
+		errs = append(errs, e.Close())
+	}
+	z.all, z.free, z.used = nil, nil, nil
+	return errors.Join(errs...)
+}
 
 type zstdDecoder struct {
 	dec      *zstd.Decoder
@@ -282,8 +369,14 @@ func zstdLevelWindow(level int) int {
 
 // encodeMemory is what one encoder state holds, from measurements: a base for
 // each speed of the library, and two buffers of the window (doc/design.eml
-// 8.2). At level 12 with 4 MiB chunks, it is 44 MB.
-func (zstdFactory) encodeMemory(p Params, maxChunk int) (int64, error) {
+// 8.2). At level 12 with 4 MiB chunks, it is 44 MB. The heap of a state with
+// 4 MiB chunks, after two calls, was 8.7 MiB at the fastest speed, 11.3 MiB at
+// the default, 14.1 MiB at the better, and 43.9 MiB at the best, and the
+// bases are those numbers less the two windows, rounded up. With a dictionary,
+// the library keeps tables for it beside the tables of the state, and the
+// heap grew by 0.5, 1.5, 4.4 and 35 MB (a dictionary of 64 KiB or 1 MiB, the
+// same growth for both). The extra is that, rounded up.
+func (zstdFactory) encodeMemory(p Params, maxChunk int, dict bool) (int64, error) {
 	level, err := intParam(p, "level", zstdLevelDefault, zstdLevelMin, zstdLevelMax)
 	if err != nil {
 		return 0, err
@@ -296,12 +389,21 @@ func (zstdFactory) encodeMemory(p Params, maxChunk int) (int64, error) {
 	if _, ok := p["long"]; ok {
 		window = 1 << long
 	}
+	speed := zstd.EncoderLevelFromZstd(level)
 	base := map[zstd.EncoderLevel]int64{
 		zstd.SpeedFastest:           1 << 20,
-		zstd.SpeedDefault:           2 << 20,
-		zstd.SpeedBetterCompression: 5 << 20,
+		zstd.SpeedDefault:           4 << 20,
+		zstd.SpeedBetterCompression: 7 << 20,
 		zstd.SpeedBestCompression:   36 << 20,
-	}[zstd.EncoderLevelFromZstd(level)]
+	}[speed]
+	if dict {
+		base += map[zstd.EncoderLevel]int64{
+			zstd.SpeedFastest:           1 << 20,
+			zstd.SpeedDefault:           2 << 20,
+			zstd.SpeedBetterCompression: 5 << 20,
+			zstd.SpeedBestCompression:   36 << 20,
+		}[speed]
+	}
 	return base + 2*int64(zstdWindow(window, level, maxChunk)), nil
 }
 

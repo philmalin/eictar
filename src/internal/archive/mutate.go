@@ -695,10 +695,21 @@ func recompressBlobs(r *Reader, w *Writer, keep []format.Member, rc *RecompressC
 	}
 	enc = w.enc
 
+	states := w.statesMemory()
+	budget := budgetFor(rc.MemoryLimit, workers, chunkSize, states)
+	// The decode of the old members, one at a time, adds its buffers.
+	olds := make([]*format.Member, len(keep))
+	for i := range keep {
+		olds[i] = &keep[i]
+	}
+	decode := r.workerMemory(olds, func(*format.Member) *format.Member { return nil })
+	update, restore := limitHeapFollowing(budget+states+decode, w.statesHeld)
+	defer restore()
+
 	builder := pipeline.New(pipeline.Config{
 		Workers:        workers,
 		ChunkSize:      chunkSize,
-		Budget:         pipeline.NewBudget(budgetFor(rc.MemoryLimit, workers, chunkSize)),
+		Budget:         pipeline.NewBudget(budget),
 		SpillThreshold: spill,
 		SpillDir:       filepath.Dir(tmpPath),
 		Encoder:        enc,
@@ -715,6 +726,7 @@ func recompressBlobs(r *Reader, w *Writer, keep []format.Member, rc *RecompressC
 	var addErr error
 	for i := range keep {
 		m := keep[i]
+		update()
 		// A member that shares content stays a sharer: its owner keeps its
 		// id, and is encoded again below (doc/design.eml 4.3).
 		if !m.Type.HasPayload() || m.Data != 0 {

@@ -133,7 +133,7 @@ func (d *xzDecoder) Close() error { return nil }
 // encodeMemory is what one Encode call holds, from measurements: about 7
 // times its dictionary, which is the chunk at most (doc/design.eml 8.2). At
 // 4 MiB chunks, it is 30 MB.
-func (xzFactory) encodeMemory(p Params, maxChunk int) (int64, error) {
+func (xzFactory) encodeMemory(p Params, maxChunk int, _ bool) (int64, error) {
 	preset, err := intParam(p, "preset", xzPresetDefault, xzPresetMin, xzPresetMax)
 	if err != nil {
 		return 0, err

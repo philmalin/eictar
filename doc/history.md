@@ -956,6 +956,31 @@ but no version of eictar writes one.
 
 **After v1.1.5, not yet in a release.**
 
+- A create, an append and `--recompress` keep their memory within the budget
+  (v1.1.5 review, efficiency E2 and E3). The zstd encoder made all its
+  states at the first call, so a create of one small file with 24 workers made
+  24 states of 42 MB. It now makes a state only when a worker needs one: it
+  is a pool of library encoders with one state each, and the frames are the
+  same as before (a test compares them, with and without a dictionary).
+  `--memory-limit` now counts the states: they use up to half of it, and the
+  data has the rest, at least two chunks. These runs also set the soft memory
+  limit of the Go runtime, as extraction does, unless `GOMEMLIMIT` is set. The
+  limit follows the live heap, read once for each 1024 members, because the
+  index and the table of dedup grow with the files, and a limit that they
+  pass makes the collector run all the time (300000 empty files with
+  `--memory-limit 64M`: 57 s of CPU, not 4 s). The limit bounds the data in
+  flight and the states, not the index. On a machine with 32 CPUs, a create of
+  100000 files of 3000 bytes went from 2.2 GB to 1.4 GB, and of one file of
+  1 GiB of text from 1.9 GB to 1.3 GB. With `--memory-limit 512M`, it went
+  from 0.81 GB to 0.53 GB, and with `--memory-limit 256M` from 0.59 GB to
+  0.30 GB, in the same time. A limit close to one state plus two chunks costs
+  time: 3 files of 300 MB of random data with `--memory-limit 64M` took 25%
+  to 30% more wall time and 45% to 60% more CPU, with a third of the memory. The estimate of a zstd state counts the tables of
+  a dictionary (80 MB at the best speed, not 44 MB), and the heap that was
+  measured for the default and the better speeds (12 and 15 MiB). The README
+  gave a quarter of the RAM as the default memory for data, but it is the
+  smaller of that and 4 chunks for each worker (design.eml §8.1). The states
+  are in design.eml §8.2. No format change.
 - The test, gate, mutate and fuzz runs have a limit on their memory. Most
   tests create archives with one worker for each `GOMAXPROCS`, and each worker
   holds a zstd state of about 42 MB, so `make gate` filled the 62 GB of the

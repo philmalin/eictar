@@ -1067,14 +1067,83 @@ func limitHeap(limit int64, workers int, perWorker int64) (restore func()) {
 	if limit <= 0 || os.Getenv("GOMEMLIMIT") != "" {
 		return func() {}
 	}
-	// The free pages go back to the OS first: Argon2id leaves 256 MiB or
-	// more of them, and the runtime counts them as in use until then.
+	prev := setMemoryLimit(memoryInUse() + max(limit, int64(workers)*perWorker))
+	return func() { setMemoryLimit(prev) }
+}
+
+// memoryInUse is the memory that the runtime holds and has not given back to
+// the system. The free pages go back to the OS first: Argon2id leaves 256 MiB
+// or more of them, and the runtime counts them as in use until then.
+func memoryInUse() int64 {
 	debug.FreeOSMemory()
 	s := []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"}}
 	metrics.Read(s)
-	inUse := int64(s[0].Value.Uint64() - s[1].Value.Uint64())
-	prev := setMemoryLimit(inUse + max(limit, int64(workers)*perWorker))
-	return func() { setMemoryLimit(prev) }
+	return int64(s[0].Value.Uint64() - s[1].Value.Uint64())
+}
+
+// followEvery is how many calls of the update of limitHeapFollowing make one
+// reading of the live heap. A test sets it to 1.
+var followEvery = 1024
+
+// liveHeap reads the live heap, in bytes, or false when the runtime has no
+// such metric. A test replaces it.
+var liveHeap = func() (int64, bool) {
+	sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+	metrics.Read(sample)
+	if sample[0].Value.Kind() != metrics.KindUint64 {
+		return 0, false
+	}
+	return int64(sample[0].Value.Uint64()), true
+}
+
+// limitHeapFollowing is limitHeap for a run that grows its own data: the
+// index of a create has a member for each file, and the table of dedup an
+// entry for each content. The limit is the memory in use at the start plus
+// headroom, as for limitHeap, and update raises it to the live heap plus
+// headroom when the live heap has grown past that. Then the buffers and the
+// states always have headroom above what is live. A limit that the live heap
+// has passed makes the collector run all the time: 300000 empty files with
+// --memory-limit 64M took 6.3 s and 57 s of CPU, not 2.5 s and 4 s.
+//
+// held is the memory of the states that are made already (nil: none). They
+// are in the live heap, so update does not count them again in the
+// headroom: with 24 states of 42 MB, the limit would be 1 GB above what a
+// create needs. The limit does not go down. update reads the live heap once
+// in followEvery calls, so a caller can call it for each member. A caller
+// calls update from one goroutine only. restore sets the limit back. With no
+// headroom, or with GOMEMLIMIT set, both do nothing. The limit has a quarter
+// more than headroom, at most 64 MiB, for what the budget does not count.
+func limitHeapFollowing(headroom int64, held func() int64) (update, restore func()) {
+	if headroom <= 0 || os.Getenv("GOMEMLIMIT") != "" {
+		return func() {}, func() {}
+	}
+	// A quarter more than the buffers and the states hold, but at most
+	// 64 MiB: the output of the encoders, the spool and the readers are
+	// outside the budget, and a limit that is just what they need makes the
+	// collector run often.
+	base := headroom
+	headroom += min(headroom/4, 64<<20)
+	cur := memoryInUse() + headroom
+	prev := setMemoryLimit(cur)
+	calls := 0
+	update = func() {
+		if calls++; calls%followEvery != 0 {
+			return
+		}
+		live, ok := liveHeap()
+		if !ok {
+			return
+		}
+		want := live + headroom
+		if held != nil {
+			want -= min(held(), base)
+		}
+		if want > cur {
+			cur = want
+			setMemoryLimit(cur)
+		}
+	}
+	return update, func() { setMemoryLimit(prev) }
 }
 
 // boundByMemory limits the worker count by perWorker, what each worker

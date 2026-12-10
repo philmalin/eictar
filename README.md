@@ -102,7 +102,7 @@ With no options, eictar uses these defaults:
 | compression | zstd at level 12 |
 | chunk size | 4 MiB |
 | workers (`-j`) | three quarters of the CPUs, rounded down, at least 1 |
-| memory for data in flight | a quarter of the RAM |
+| memory for data in flight | the smaller of a quarter of the RAM and 4 chunks for each worker |
 | identical files | stored one time (`--no-dedup` turns this off) |
 | encryption | off |
 | extraction | replaces existing files, and restores permissions (less the umask) and times, not owners |

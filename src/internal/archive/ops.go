@@ -156,10 +156,15 @@ func addPaths(w *Writer, cfg CreateConfig, workers int, prepare func(*capturer))
 	// only after Finish has waited for it.
 	var emitted Stats
 
+	states := w.statesMemory()
+	budget := budgetFor(cfg.MemoryLimit, workers, w.chunkSize, states)
+	update, restore := limitHeapFollowing(budget+states, w.statesHeld)
+	defer restore()
+
 	builder := pipeline.New(pipeline.Config{
 		Workers:        workers,
 		ChunkSize:      w.chunkSize,
-		Budget:         pipeline.NewBudget(budgetFor(cfg.MemoryLimit, workers, w.chunkSize)),
+		Budget:         pipeline.NewBudget(budget),
 		SpillThreshold: spill,
 		SpillDir:       filepath.Dir(cfg.Archive),
 		Encoder:        w.Encoder(),
@@ -170,6 +175,7 @@ func addPaths(w *Writer, cfg CreateConfig, workers int, prepare func(*capturer))
 			if err := w.AppendMember(m, payload); err != nil {
 				return err
 			}
+			update()
 			emitted.Members++
 			if m.Type.HasPayload() {
 				emitted.Bytes += m.Size
@@ -425,15 +431,18 @@ func checkAffordableOn(p crypt.KDFParams, ram int64) error {
 // but no more than the memory holds (doc/design.eml 8.2). One state of zstd at
 // its best speed holds 44 MB, and one at long=27 held 300 MB before the
 // window was capped at the chunk. With 32 workers, that was more than the
-// machines of CI had. Workers above the number wait for a free state.
+// machines of CI had. Workers above the number wait for a free state. The
+// encoder makes a state only when a call needs one, so the number is a bound,
+// not what a small create holds.
 func encoderSlots(opts Options, workers int, limit int64) int {
 	return encoderSlotsOn(opts, workers, limit, totalMemory())
 }
 
-// encoderSlotsOn is encoderSlots for a given amount of RAM, so that the rule
-// can be tested without a small machine. The states may use half of
-// --memory-limit when it is given, and a sixteenth of the RAM when not.
-func encoderSlotsOn(opts Options, workers int, limit, ram int64) int {
+// encoderMemory is what one encoder state holds for the options: the estimate
+// of the codec, with the tables of a dictionary when the parameters ask for
+// one. It is 0 when the codec does not know, and when the spec is bad (the
+// encoder reports that when it is built).
+func encoderMemory(opts Options) int64 {
 	name := opts.Codec
 	if name == "" {
 		name = "none"
@@ -442,8 +451,23 @@ func encoderSlotsOn(opts Options, workers int, limit, ram int64) int {
 	if chunk <= 0 {
 		chunk = DefaultChunkSize
 	}
-	per, err := codec.EncodeMemory(name, opts.Params, chunk)
-	if err != nil || per <= 0 {
+	train, err := codec.TrainSize(name, opts.Params)
+	if err != nil {
+		return 0
+	}
+	per, err := codec.EncodeMemory(name, opts.Params, chunk, train != 0)
+	if err != nil {
+		return 0
+	}
+	return per
+}
+
+// encoderSlotsOn is encoderSlots for a given amount of RAM, so that the rule
+// can be tested without a small machine. The states may use half of
+// --memory-limit when it is given, and a sixteenth of the RAM when not.
+func encoderSlotsOn(opts Options, workers int, limit, ram int64) int {
+	per := encoderMemory(opts)
+	if per <= 0 {
 		return max(1, workers) // a bad spec is reported when the encoder is built
 	}
 	budget := ram / 16
@@ -456,20 +480,22 @@ func encoderSlotsOn(opts Options, workers int, limit, ram int64) int {
 	return min(max(1, workers), max(1, int(budget/per)))
 }
 
-// budgetFor sizes the in-flight memory allowance.
+// budgetFor sizes the in-flight memory allowance. states is the memory of
+// the encoder states, which --memory-limit counts too.
 //
 // The design asks for the smaller of a quarter of RAM and a few chunks per
 // worker (doc/design.eml 8.1). The second term is what actually binds on a large
-// machine, and the first is what keeps a small one usable.
-func budgetFor(limit int64, workers, chunkSize int) int64 {
-	return budgetForOn(limit, workers, chunkSize, totalMemory())
+// machine, and the first is what keeps a small one usable. With a limit, the
+// data has what is left of it after the states, but two chunks at least.
+func budgetFor(limit int64, workers, chunkSize int, states int64) int64 {
+	return budgetForOn(limit, workers, chunkSize, totalMemory(), states)
 }
 
 // budgetForOn is budgetFor for a given amount of RAM, so that the rule can
 // be tested without a small machine. ram is 0 when it is not known.
-func budgetForOn(limit int64, workers, chunkSize int, ram int64) int64 {
+func budgetForOn(limit int64, workers, chunkSize int, ram, states int64) int64 {
 	if limit > 0 {
-		return limit
+		return max(limit-states, 2*int64(chunkSize))
 	}
 	byWorkers := int64(workers) * 4 * int64(chunkSize)
 	if ram > 0 {

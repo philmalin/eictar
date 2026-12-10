@@ -45,4 +45,4 @@ func (noneCodec) Resolved() map[string]any { return nil }
 func (noneCodec) Close() error             { return nil }
 
 // encodeMemory is zero: none keeps its input as it is.
-func (noneFactory) encodeMemory(Params, int) (int64, error) { return 0, nil }
+func (noneFactory) encodeMemory(Params, int, bool) (int64, error) { return 0, nil }

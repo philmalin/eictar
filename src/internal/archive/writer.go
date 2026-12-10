@@ -748,3 +748,16 @@ func (w *Writer) checkPath(stored string) error {
 	}
 	return nil
 }
+
+// statesMemory is what all the states of the writer's encoder hold at most:
+// the slots, each with the estimate for one state (with the dictionary when
+// the parameters ask for one).
+func (w *Writer) statesMemory() int64 {
+	return int64(w.concurrency) * encoderMemory(Options{Codec: w.codecName, Params: w.params, ChunkSize: w.chunkSize})
+}
+
+// statesHeld is what the states of the writer's encoder that exist hold.
+// They are in the live heap, so the soft limit does not count them twice.
+func (w *Writer) statesHeld() int64 {
+	return int64(codec.EncoderStates(w.enc)) * encoderMemory(Options{Codec: w.codecName, Params: w.params, ChunkSize: w.chunkSize})
+}

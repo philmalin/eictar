@@ -265,7 +265,7 @@ func TestBudgetFor(t *testing.T) {
 		{"RAM at four times the workers", 0, 128 << 20, 32 << 20},
 		{"little RAM", 0, 64 << 20, 16 << 20},
 	} {
-		if got := budgetForOn(tc.limit, 8, chunk, tc.ram); got != tc.want {
+		if got := budgetForOn(tc.limit, 8, chunk, tc.ram, 0); got != tc.want {
 			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)
 		}
 	}

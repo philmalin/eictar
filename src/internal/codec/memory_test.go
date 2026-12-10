@@ -2,11 +2,14 @@ package codec
 
 import (
 	"bytes"
+	"fmt"
 	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 // TestZstdWindowFitsTheChunk: a window larger than a chunk holds nothing, so
@@ -60,17 +63,17 @@ func TestEncodeMemory(t *testing.T) {
 		want int64
 	}{
 		{"zstd", nil, 44 << 20},                  // level 12: 36 MB and two 4 MiB windows
-		{"zstd", Params{"level": "3"}, 10 << 20}, // 2 MB and two windows
+		{"zstd", Params{"level": "3"}, 12 << 20}, // 4 MB and two windows
 		{"zstd", Params{"long": "27"}, 44 << 20}, // the window capped at the chunk
 		{"xz", nil, 7*chunk + 2<<20},             // 30 MB
 		{"none", nil, 0},
 	} {
-		got, err := EncodeMemory(tc.name, tc.p, chunk)
+		got, err := EncodeMemory(tc.name, tc.p, chunk, false)
 		if err != nil || got != tc.want {
 			t.Errorf("%s %v: %d, %v; want %d", tc.name, tc.p, got, err, tc.want)
 		}
 	}
-	if got, _ := EncodeMemory("zstd", Params{"long": "27"}, 128<<20); got != 36<<20+2<<27 {
+	if got, _ := EncodeMemory("zstd", Params{"long": "27"}, 128<<20, false); got != 36<<20+2<<27 {
 		t.Errorf("long=27 with 128 MiB chunks: %d", got)
 	}
 }
@@ -180,5 +183,170 @@ func TestDecodeMemory(t *testing.T) {
 	}
 	if got := DecodeMemory("nope", 1<<30); got != defaultDecodeMemory {
 		t.Errorf("an unknown codec: %d, want the default", got)
+	}
+}
+
+// TestZstdMakesStatesOnDemand: the library makes every state at the first
+// call, so a create of one small file held 24 of them (1 GB). The encoder
+// makes a state when a call finds none free: one for calls in turn, and no
+// more than the concurrency for calls at the same time.
+func TestZstdMakesStatesOnDemand(t *testing.T) {
+	src := bytes.Repeat([]byte("states on demand. "), 5000)
+	enc, err := NewEncoderWith("zstd", nil, EncoderOptions{Concurrency: 8, MaxChunk: len(src)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enc.Close()
+	start := EncodersMade()
+	for range 5 {
+		if _, err := enc.Encode(nil, src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := EncodersMade() - start; got > 0 {
+		t.Errorf("5 calls in turn made %d more states, want 0 (the first is made with the encoder)", got)
+	}
+
+	var wg sync.WaitGroup
+	for range 32 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 20 {
+				enc.Encode(nil, src)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := EncodersMade() - start; got > 7 {
+		t.Errorf("32 callers on a concurrency of 8 made %d more states, want at most 7", got)
+	}
+
+	if _, err := enc.Encode(nil, src); err != nil {
+		t.Fatal(err)
+	}
+	enc.Close()
+	if _, err := enc.Encode(nil, src); err == nil {
+		t.Error("a call after Close was accepted")
+	}
+}
+
+// TestZstdPoolGivesTheLibraryFrames: the pool of encoders gives the same
+// bytes as one library encoder that holds all the states, which is what the
+// codec built before. With and without a dictionary, for each speed.
+func TestZstdPoolGivesTheLibraryFrames(t *testing.T) {
+	const chunk = 256 << 10
+	var chunks [][]byte
+	for i := range 6 {
+		var b bytes.Buffer
+		for j := 0; b.Len() < chunk; j++ {
+			fmt.Fprintf(&b, "line %d of chunk %d: the quick brown fox %d\n", j, i, j*j%97)
+		}
+		chunks = append(chunks, b.Bytes()[:chunk])
+	}
+	var samples [][]byte
+	for _, c := range chunks {
+		for o := 0; o+2000 <= len(c); o += 7000 {
+			samples = append(samples, c[o:o+2000])
+		}
+	}
+	for _, level := range []int{1, 3, 7, 12} {
+		p := Params{"level": fmt.Sprint(level)}
+		dict, err := TrainDict("zstd", p, samples, 16<<10, 99)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range [][]byte{nil, dict} {
+			opts := []zstd.EOption{
+				zstd.WithEncoderLevel(zstd.EncoderLevelFromZstd(level)),
+				zstd.WithEncoderConcurrency(4),
+				zstd.WithWindowSize(zstdWindow(0, level, chunk)),
+			}
+			if d != nil {
+				opts = append(opts, zstd.WithEncoderDict(d))
+			}
+			ref, err := zstd.NewWriter(nil, opts...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			enc, err := NewEncoderWith("zstd", p, EncoderOptions{Concurrency: 4, Dict: d, MaxChunk: chunk})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([][]byte, len(chunks))
+			var wg sync.WaitGroup
+			for i := range chunks {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					got[i], _ = enc.Encode(nil, chunks[i])
+				}()
+			}
+			wg.Wait()
+			for i, c := range chunks {
+				if want := ref.EncodeAll(c, nil); !bytes.Equal(got[i], want) {
+					t.Errorf("level %d, dictionary %v, chunk %d: %d bytes differ from the library's %d", level, d != nil, i, len(got[i]), len(want))
+				}
+			}
+			enc.Close()
+			ref.Close()
+		}
+	}
+}
+
+// TestEncodeMemoryDictionary: the library keeps tables for a dictionary beside
+// those of a state, and the estimate counts them for each speed.
+func TestEncodeMemoryDictionary(t *testing.T) {
+	const mib = 1 << 20
+	for _, tc := range []struct {
+		level string
+		want  int64
+	}{
+		{"1", 2*mib + 2*4*mib},
+		{"3", 6*mib + 2*4*mib},
+		{"7", 12*mib + 2*4*mib},
+		{"12", 72*mib + 2*4*mib},
+	} {
+		got, err := EncodeMemory("zstd", Params{"level": tc.level}, 4*mib, true)
+		if err != nil || got != tc.want {
+			t.Errorf("level %s with a dictionary: %d, %v; want %d", tc.level, got, err, tc.want)
+		}
+	}
+	if got, _ := EncodeMemory("xz", nil, 4*mib, true); got != 7*4*mib+2*mib {
+		t.Errorf("xz with a dictionary flag: %d, want the same as without", got)
+	}
+}
+
+// TestEncoderStates: a zstd encoder reports the states that it has made, and
+// a codec that allocates for each call reports none.
+func TestEncoderStates(t *testing.T) {
+	src := bytes.Repeat([]byte("x"), 1000)
+	enc, _ := NewEncoderWith("zstd", nil, EncoderOptions{Concurrency: 4, MaxChunk: len(src)})
+	defer enc.Close()
+	if got := EncoderStates(enc); got != 0 {
+		t.Errorf("a new encoder has %d states, want 0: it holds none before its first call", got)
+	}
+	enc.Encode(nil, src)
+	if got := EncoderStates(enc); got != 1 {
+		t.Errorf("after one call, %d states, want 1", got)
+	}
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 20 {
+				enc.Encode(nil, src)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := EncoderStates(enc); got < 1 || got > 4 {
+		t.Errorf("%d states, want 1 to 4", got)
+	}
+	xz, _ := NewEncoderWith("xz", nil, EncoderOptions{Concurrency: 4})
+	defer xz.Close()
+	if got := EncoderStates(xz); got != 0 {
+		t.Errorf("xz has %d states, want 0", got)
 	}
 }

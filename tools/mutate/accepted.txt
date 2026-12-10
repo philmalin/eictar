@@ -718,10 +718,16 @@ src/internal/archive/ops.go: newWrappedKeys: if false: err != nil → false #2
 src/internal/archive/ops.go: newWrappedKeys: if false: err != nil → false #3
 	Equivalent. Wrap fails only when crypto/rand.Read does, or for the
 	parameters, which Validate passed.
-src/internal/archive/ops.go: encoderSlotsOn: if false: name == "" → false
+src/internal/archive/ops.go: encoderMemory: if false: name == "" → false
 	Equivalent. The codec none needs no memory for its state, so the slots
 	are the workers. With the empty name, EncodeMemory fails, and the
 	slots are the workers too.
+src/internal/archive/ops.go: encoderMemory: if false: err != nil → false
+	Equivalent. For a bad train value, TrainSize fails and EncodeMemory
+	succeeds, so the memory is not 0. But NewEncoderWith refuses the spec
+	before the slot count matters.
+src/internal/archive/ops.go: encoderMemory: if false: err != nil → false #2
+	Equivalent. EncodeMemory gives 0 with its error.
 src/internal/archive/ops.go: budgetForOn: operator: < → <=
 	Equivalent. When the two are equal, either one is the budget.
 src/internal/archive/ops.go: ListArchive: operator: < → <=
@@ -924,6 +930,9 @@ src/internal/codec/xz.go: xzEncoder.Encode: if false: err != nil → false #3
 src/internal/codec/xz.go: xzDecoder.Decode: if false: err != nil → false
 	Equivalent. NewReader2 reads nothing, and its dictionary is at least
 	MinDictCap, so it cannot fail. The read finds a bad stream.
+src/internal/codec/zstd.go: zstdEncoder.take: if false: err != nil → false
+	Equivalent. The options are those that the first encoder was built
+	with, and NewWriter accepted them.
 src/internal/codec/zstd.go: zstdFactory.newEncoderWith: if false: err != nil → false #3
 	Equivalent. With a value of long that is not a number, intParam gives 0,
 	and the window is 1 << 0, one byte. The library refuses a window below

@@ -3594,6 +3594,39 @@ not known, the default is <tt class="code">j × 4 × chunk_size</tt>. The reader
 reserves one chunk of budget before each read. The worker releases the
 reservation when it has handed the chunk to the spool.</div>
 </div>
+<div class="par">For a create, an append and <tt class="code">--recompress</tt>, <tt class="code">--memory-limit</tt> counts the
+encoder states too (<a href = "#shared-encoder">§8.2</a>). The states can use half of
+the limit, and the budget for data is the rest: the limit less the memory of
+the states, and at least two chunks. For example, <tt class="code">--memory-limit 512M</tt>
+with zstd at level 12 gives 5 states of 44 MB, and a budget of about 290 MiB.
+Before, the states were outside the limit: <tt class="code">--memory-limit 512M</tt> used
+0.81 GB, and <tt class="code">--memory-limit 256M</tt> used 0.59 GB. Without
+<tt class="code">--memory-limit</tt>, the budget stays as above. The limit bounds the data in
+flight and the encoder states, not the index: the index and the table of
+dedup grow with the number of files, and they are outside it. A limit
+close to one state plus two chunks costs time, because the data in flight is
+small and the collector runs often: 3 files of 300 MB of random data with
+<tt class="code">--memory-limit 64M</tt> took 25% to 30% more wall time and 45% to 60% more CPU
+than before, and the process used a third of the memory.</div>
+<div class="par"><b>The soft memory limit of a create.</b> While the pipeline of a create, an
+append or <tt class="code">--recompress</tt> runs, the program sets the soft memory limit of the
+Go runtime. At the start, the limit is the memory in use, plus the budget, plus
+the memory of the states, plus a quarter of those two (at most 64 MiB) for
+the output of the encoders and the readers, which the budget does not count.
+<tt class="code">--recompress</tt> adds the buffers of the decode of one member. With
+<tt class="code">--memory-limit</tt>, the budget and the states together are the limit.
+Without a soft limit, the heap grows to twice its live size before a
+collection, and a create of 100000 small files had a peak of 2.2 GB with
+1.4 GB live.</div>
+<div class="par">The limit follows the live heap. The index and the table of dedup grow with
+each member, and a limit that the live heap passes makes the collector run
+all the time: 300000 empty files with <tt class="code">--memory-limit 64M</tt> took 6.3 s and
+57 s of CPU, against 2.5 s and 4 s with no soft limit. Thus once for each 1024
+members, the program reads the live heap (<tt class="code">/gc/heap/live:bytes</tt>), and it
+raises the limit to the live heap plus the same headroom, less the states
+that are made already, because they are in the live heap. The limit never
+goes down. When <tt class="code">GOMEMLIMIT</tt> is set, it has priority, as for the decode
+(<a href = "#parallel-extraction">§8.3</a>).</div>
 <div class="par">Four rules prevent deadlock:</div>
 <ul>
   <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;">
@@ -3637,7 +3670,15 @@ a stopped one.</div>
 there are.</b> The setting looks like a codec thread count, but it is not.
 The zstd encoder of klauspost keeps a pool of states for its callers. The
 size of the pool comes from <tt class="code">WithEncoderConcurrency</tt>. <tt class="code">EncodeAll</tt> holds one
-state for the whole call.</div>
+state for the whole call. The library makes all the states of the pool at the
+first call, so a create of one small file with 24 workers made 24 states
+of 42 MB. Thus the zstd encoder of eictar is a pool of its own: library
+encoders that each have one state, and it makes one only when a call finds none
+free, up to the number of slots that the memory holds (below), and at most the
+number of workers. The frames do not change: <tt class="code">EncodeAll</tt>
+starts each frame from a reset state, and a test compares the frames of the
+pool with those of one library encoder, with and without a dictionary. The
+states stay until the encoder is closed.</div>
 </div>
 <div class="par">An encoder with a pool of 1, shared by many workers, is correct and free of
 races, but it is fully serial. The workers
@@ -3655,8 +3696,17 @@ compression holds approximately 30 MB. With 32 workers, that is more than
 memory at the default level.</div>
 <div class="par">Thus each codec estimates the memory of one compression in progress. The
 writer makes no more states than fit in one sixteenth of the RAM. When
-<tt class="code">--memory-limit</tt> is given, the states can use half of it. There is always at
+<tt class="code">--memory-limit</tt> is given, the states can use half of it, and the budget for
+data is the rest (<a href = "#memory-budget">§8.1</a>). There is always at
 least one state. The workers above the number wait for a free state.</div>
+<div class="par">The estimate of a state of zstd comes from the heap of a state after two
+calls, with 4 MiB chunks: 9 MiB at the fastest speed, 12 MiB at the default
+speed, 15 MiB at the better speed, and 44 MiB at the best speed.</div>
+<div class="par">With a dictionary, the library keeps tables for it beside the tables of each
+state. A state of zstd at its best speed then holds approximately 80 MB, not
+44 MB, and the estimate counts them: the extra is 1 MiB at the fastest speed,
+2 MiB at the default speed, 5 MiB at the better speed, and 36 MiB at the best
+speed (measured: 0.5, 1.5, 4.4 and 35 MB).</div>
 <div class="par"><b>zstd caps its window at the chunk size</b>, rounded up to a power of 2. No
 match reaches back past the start of its chunk (<a href = "#member-payloads-chunks-compression">§4</a>), so a larger window
 holds nothing, but the library allocates it. At <tt class="code">long=27</tt>, each state held
