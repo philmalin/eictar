@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/philmalin/eictar/src/internal/codec"
 	"github.com/philmalin/eictar/src/internal/crypt"
@@ -58,6 +59,14 @@ type Reader struct {
 	// lock.
 	decMu    sync.Mutex
 	decoders map[decoderKey][]codec.Decoder
+
+	// bufHeld is the capacity, in bytes, of the chunk buffers that the
+	// decode workers and helpers hold: those of the decoder sets, and the
+	// spare ones of a slotPool. It changes when a buffer is made, grows, or
+	// is left to the collector, and not for each chunk. limitHeap reads it to
+	// tell the live heap that is buffers from the live heap that grows with
+	// the number of members.
+	bufHeld  atomic.Int64
 	decClose bool
 }
 
@@ -494,14 +503,14 @@ func (r *Reader) writeMember(m *format.Member, dst io.Writer, set *decoderSet, o
 	}
 	// A decoder that returned an error is closed, not used again: nothing
 	// says what state the error left it in.
-	decodeFailed := false
+	mc := &memberCopy{r: r, m: m, chunkSize: chunkSize, payload: payload, key: key, dec: dec, set: set, onRaw: onRaw}
 	defer func() {
 		switch {
 		case set != nil && !set.holds(key, dec):
 			dec.Close()
-		case decodeFailed && set != nil:
+		case mc.decodeFailed && set != nil:
 			set.drop(key)
-		case decodeFailed:
+		case mc.decodeFailed:
 			dec.Close()
 		case set == nil:
 			r.giveDecoder(key, dec)
@@ -530,82 +539,18 @@ func (r *Reader) writeMember(m *format.Member, dst io.Writer, set *decoderSet, o
 	}
 
 	hasher := newDigest(r.keys)
-	out := io.MultiWriter(dst, hasher)
+	mc.sealer = sealer
+	mc.out = io.MultiWriter(dst, hasher)
 
-	var (
-		off       = int64(m.Offset)
-		remaining = payload
-		raw       []byte // the chunk as it sits on disk
-		plain     []byte // the decode destination; must never alias raw
-	)
-	// A worker uses its two buffers again for each member. A new pair for
-	// each member left the old pair to the collector, and the heap held
-	// twice what the workers need (doc/Security_Audit_Pass_2.eml,
-	// finding 24).
-	if set != nil {
-		raw, plain = set.raw, set.plain
-		defer func() { set.raw, set.plain = raw, plain }()
+	var remaining uint64
+	if set != nil && set.pool != nil && onRaw == nil && len(m.Chunks) > 1 {
+		remaining, err = mc.parallel()
+	} else {
+		remaining, err = mc.serial()
 	}
-	for i, onDisk := range m.Chunks {
-		plainSize := uint64(chunkSize)
-		if remaining < plainSize {
-			plainSize = remaining
-		}
-		if plainSize == 0 {
-			return fmt.Errorf("%w: member %q has %d chunks but only %d bytes of content",
-				format.ErrCorruptIndex, m.Path, len(m.Chunks), payload)
-		}
-
-		if cap(raw) < int(onDisk) {
-			raw = make([]byte, onDisk)
-		}
-		raw = raw[:onDisk]
-		if _, err := r.f.ReadAt(raw, off); err != nil {
-			return fmt.Errorf("%s: reading chunk %d of %q: %w", r.path, i, m.Path, err)
-		}
-		if onRaw != nil {
-			onRaw(raw)
-		}
-
-		// Unseal first: everything below works on the compressed form, and
-		// the tag covers exactly what was written. The chunk is opened in
-		// place, so a worker holds two buffers, not three
-		// (doc/Security_Audit_Pass_2.eml, finding 24). raw is read again for
-		// the next chunk.
-		encoded := raw
-		if sealer != nil {
-			final := i == len(m.Chunks)-1
-			encoded, err = sealer.Open(raw[:0], raw, uint64(i), final)
-			if err != nil {
-				return fmt.Errorf("%s: member %q: %w", r.path, m.Path, err)
-			}
-		}
-
-		// A chunk that compression would have grown is stored as plaintext.
-		// Compressed chunks are always strictly shorter than their plaintext,
-		// so equality here is unambiguous (doc/design.eml 4.1). Under
-		// encryption the comparison is against the encoded form, which is why
-		// it is made after unsealing rather than against the on-disk length.
-		content := encoded
-		if uint64(len(encoded)) != plainSize {
-			plain, err = dec.Decode(plain[:0], encoded, int(plainSize))
-			if err != nil {
-				decodeFailed = true
-				// The codec's own error says what it found; the sentinel says
-				// that this is damage, not I/O (exit 3, doc/design.eml 10.7).
-				return fmt.Errorf("%w: chunk %d of %q: %v", format.ErrCorruptData, i, m.Path, err)
-			}
-			content = plain
-		}
-
-		if _, err := out.Write(content); err != nil {
-			return fmt.Errorf("writing %q: %w", m.Path, err)
-		}
-
-		off += int64(onDisk)
-		remaining -= plainSize
+	if err != nil {
+		return err
 	}
-
 	if remaining != 0 {
 		return fmt.Errorf("%w: member %q carries %d bytes but its chunks cover %d",
 			format.ErrCorruptIndex, m.Path, payload, payload-remaining)
@@ -617,6 +562,143 @@ func (r *Reader) writeMember(m *format.Member, dst io.Writer, set *decoderSet, o
 		}
 	}
 	return nil
+}
+
+// memberCopy is the work of writeMember on the chunks of one member: read,
+// unseal and decode each one, and write the content to out in order.
+type memberCopy struct {
+	r         *Reader
+	m         *format.Member
+	chunkSize int
+	payload   uint64
+	key       decoderKey
+	dec       codec.Decoder
+	sealer    *crypt.MemberSealer // nil when the member is not sealed
+	out       io.Writer
+	set       *decoderSet // nil, or the buffers of the caller
+	onRaw     func([]byte)
+	// decodeFailed is set when dec returned an error: it is not used again.
+	decodeFailed bool
+}
+
+// chunkJob is where a chunk is, and how much content it holds.
+type chunkJob struct {
+	off       int64
+	onDisk    uint64
+	plainSize uint64
+}
+
+// decodeChunk reads chunk i at c, unseals it and decodes it. The content is
+// in raw or in plain, whichever the chunk was stored in, so it is valid until
+// the buffers are used again. It returns the buffers, which can have grown.
+// failed is true when dec returned an error.
+func (mc *memberCopy) decodeChunk(i int, c chunkJob, dec codec.Decoder, raw, plain []byte) (content, newRaw, newPlain []byte, failed bool, err error) {
+	before := cap(raw) + cap(plain)
+	content, newRaw, newPlain, failed, err = mc.decodeChunkInto(i, c, dec, raw, plain)
+	if grown := cap(newRaw) + cap(newPlain) - before; grown != 0 {
+		mc.r.bufHeld.Add(int64(grown))
+	}
+	return content, newRaw, newPlain, failed, err
+}
+
+// decodeChunkInto is decodeChunk without the count of the held buffers.
+func (mc *memberCopy) decodeChunkInto(i int, c chunkJob, dec codec.Decoder, raw, plain []byte) (content, newRaw, newPlain []byte, failed bool, err error) {
+	r, m := mc.r, mc.m
+	if cap(raw) < int(c.onDisk) {
+		raw = make([]byte, c.onDisk)
+	}
+	raw = raw[:c.onDisk]
+	if _, err := r.f.ReadAt(raw, c.off); err != nil {
+		return nil, raw, plain, false, fmt.Errorf("%s: reading chunk %d of %q: %w", r.path, i, m.Path, err)
+	}
+	if mc.onRaw != nil {
+		mc.onRaw(raw)
+	}
+
+	// Unseal first: everything below works on the compressed form, and
+	// the tag covers exactly what was written. The chunk is opened in
+	// place, so a worker holds two buffers, not three
+	// (doc/Security_Audit_Pass_2.eml, finding 24). raw is read again for
+	// the next chunk.
+	encoded := raw
+	if mc.sealer != nil {
+		final := i == len(m.Chunks)-1
+		encoded, err = mc.sealer.Open(raw[:0], raw, uint64(i), final)
+		if err != nil {
+			return nil, raw, plain, false, fmt.Errorf("%s: member %q: %w", r.path, m.Path, err)
+		}
+	}
+
+	// A chunk that compression would have grown is stored as plaintext.
+	// Compressed chunks are always strictly shorter than their plaintext,
+	// so equality here is unambiguous (doc/design.eml 4.1). Under
+	// encryption the comparison is against the encoded form, which is why
+	// it is made after unsealing rather than against the on-disk length.
+	if uint64(len(encoded)) == c.plainSize {
+		return encoded, raw, plain, false, nil
+	}
+	plain, err = dec.Decode(plain[:0], encoded, int(c.plainSize))
+	if err != nil {
+		// The codec's own error says what it found; the sentinel says
+		// that this is damage, not I/O (exit 3, doc/design.eml 10.7).
+		return nil, raw, plain, true, fmt.Errorf("%w: chunk %d of %q: %v", format.ErrCorruptData, i, m.Path, err)
+	}
+	return plain, raw, plain, false, nil
+}
+
+// plan returns the chunks that the table describes, and how much of the
+// payload they leave. A chunk with no content to cover ends the plan, with
+// the error that the chunk gets when it is reached.
+func (mc *memberCopy) plan() (jobs []chunkJob, remaining uint64, err error) {
+	m := mc.m
+	off, remaining := int64(m.Offset), mc.payload
+	jobs = make([]chunkJob, 0, len(m.Chunks))
+	for _, onDisk := range m.Chunks {
+		plainSize := min(uint64(mc.chunkSize), remaining)
+		if plainSize == 0 {
+			return jobs, remaining, fmt.Errorf("%w: member %q has %d chunks but only %d bytes of content",
+				format.ErrCorruptIndex, m.Path, len(m.Chunks), mc.payload)
+		}
+		jobs = append(jobs, chunkJob{off, uint64(onDisk), plainSize})
+		off += int64(onDisk)
+		remaining -= plainSize
+	}
+	return jobs, remaining, nil
+}
+
+// serial writes the chunks one after the other, on this goroutine.
+func (mc *memberCopy) serial() (remaining uint64, err error) {
+	var raw, plain []byte
+	// A worker uses its two buffers again for each member. A new pair for
+	// each member left the old pair to the collector, and the heap held
+	// twice what the workers need (doc/Security_Audit_Pass_2.eml,
+	// finding 24).
+	if mc.set != nil {
+		raw, plain = mc.set.raw, mc.set.plain
+		defer func() { mc.set.raw, mc.set.plain = raw, plain }()
+	} else {
+		// No set keeps them: they go to the collector at the end.
+		defer func() { mc.r.bufHeld.Add(-int64(cap(raw) + cap(plain))) }()
+	}
+	jobs, remaining, planErr := mc.plan()
+	for i, c := range jobs {
+		var content []byte
+		var failed bool
+		content, raw, plain, failed, err = mc.decodeChunk(i, c, mc.dec, raw, plain)
+		if failed {
+			mc.decodeFailed = true
+		}
+		if err != nil {
+			return 0, err
+		}
+		if _, err := mc.out.Write(content); err != nil {
+			return 0, fmt.Errorf("writing %q: %w", mc.m.Path, err)
+		}
+	}
+	if planErr != nil {
+		return 0, planErr
+	}
+	return remaining, nil
 }
 
 // Owner returns the member whose blob holds m's content: m itself, or the
@@ -709,6 +791,10 @@ type decoderSet struct {
 	// raw and plain are the buffers of writeMember: the chunk as read, and
 	// the chunk as decoded.
 	raw, plain []byte
+	// pool, when set, lets writeMember decode the chunks of a member with
+	// helpers on the free slots of the run (slotPool). The goroutine of the
+	// set holds one slot.
+	pool *slotPool
 }
 
 func (r *Reader) newDecoderSet() *decoderSet {
@@ -746,9 +832,19 @@ func (s *decoderSet) drop(key decoderKey) {
 	}
 }
 
-// close closes every decoder of the set.
+// close closes every decoder of the set. A set with a pool gives its buffers
+// to the pool in release; one without leaves them to the collector.
 func (s *decoderSet) close() {
 	for key := range s.dec {
 		s.drop(key)
 	}
+	if s.pool == nil {
+		s.dropBuffers()
+	}
+}
+
+// dropBuffers leaves the buffers of the set to the collector.
+func (s *decoderSet) dropBuffers() {
+	s.r.bufHeld.Add(-int64(cap(s.raw) + cap(s.plain)))
+	s.raw, s.plain = nil, nil
 }

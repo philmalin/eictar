@@ -112,7 +112,7 @@ func encryptBlobs(r *Reader, w *Writer, keep []format.Member, ec *EncryptArchive
 		}
 		results[pos[m]] = passA{keyed: keyed.Sum(nil), raw: raw.Sum(nil)}
 		return nil
-	}, func(_ *format.Member, err error) {
+	}, false, func(_ *format.Member, err error) {
 		if firstErr == nil {
 			firstErr = err
 		}

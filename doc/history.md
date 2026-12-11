@@ -997,6 +997,32 @@ but no version of eictar writes one.
   extracted tree is the same. The order in which the files are written, and
   so the order of the messages (with `-v` or `--keep-going`), now follows the
   directories. No format change.
+- Extraction, extraction to stdout and `--verify` decode the chunks of one
+  large member on several goroutines (v1.1.5 review, E8). Before, each member
+  was decoded on one goroutine, so a few large members used few CPUs, and
+  extracting or verifying them took much longer than creating them. Now a
+  run has as many slots as the memory bound allows workers. A worker holds
+  one, and gives it back when it has no more work. A member of several chunks takes the free slots for
+  helpers, which decode the chunks ahead while the member's own goroutine
+  writes them in order. The memory bound is the same (slots times the cost of
+  one worker), the error for a bad chunk is the same as before, and members
+  of one chunk do not change. No format change.
+- A decode with no `--memory-limit` sets a soft memory limit too (v1.1.5
+  review, E8). With helpers on the free slots, one large member can use all
+  the slots, and with no soft limit the heap grew to about twice its live
+  size. Now extraction, extraction to stdout, `--verify`, `--diff-extract` and
+  `--encrypt-archive` set the limit to the memory in use plus what the workers
+  need, plus a headroom of a quarter of that, at least 64 MiB. The limit
+  follows the live heap: while the run goes, it is raised to the live heap
+  plus a headroom, which is the larger of a quarter of what the workers need
+  and what is live beyond the chunk buffers that the workers hold now. The
+  reader counts those buffers as they are made, grow or go to the collector.
+  What the workers need is only an estimate from the largest chunk, and
+  workers of small files hold much less. A fixed limit made the collector run
+  all the time when the data of the run grew, as for `--diff-extract` of very
+  many files. The peak memory of large members is lower, and the collector
+  runs more often, so a run of many members uses somewhat more CPU time.
+  `GOMEMLIMIT` still has priority. No format change.
 - `--keep-going` stops at once when the run stops (v1.1.5 review, D3). When
   the archive could not be written (disk full, `ulimit -f`, EIO, or too many
   members), each file after it also got the error of the run, with its own

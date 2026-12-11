@@ -48,7 +48,8 @@ type ExtractConfig struct {
 	// ErrNotEncrypted.
 	RequireEncryption bool
 	// Workers is the number of extracting goroutines; 0 means GOMAXPROCS.
-	// Extraction to stdout ignores it: the output is one ordered stream.
+	// Extraction to stdout writes one ordered stream, with the workers
+	// decoding the chunks of a member ahead of the writer.
 	Workers int
 	// MemoryLimit bounds what extraction may allocate; 0 takes a quarter of
 	// RAM. It caps the worker count against the archive's chunk size.
@@ -481,20 +482,25 @@ func (x *extraction) writeSymlink(m *format.Member) (bool, error) {
 // concurrent use, so there is no shared file offset and no lock on the hot
 // path.
 func (x *extraction) extractFiles(files []*format.Member) error {
-	workers := x.cfg.Workers
-	if workers < 1 {
-		workers = runtime.GOMAXPROCS(0)
+	slots := x.cfg.Workers
+	if slots < 1 {
+		slots = runtime.GOMAXPROCS(0)
 	}
-	workers = min(workers, len(files))
 	// The copy is made before limitHeap reads the heap, so that the limit
 	// counts it.
 	files = sortByDirectory(files)
 	per := x.r.workerMemory(files, x.r.Owner)
-	workers = boundByMemory(workers, per, x.cfg.MemoryLimit)
-	if workers < 1 {
+	slots = boundByMemory(slots, per, x.cfg.MemoryLimit)
+	if slots < 1 || len(files) == 0 {
 		return nil
 	}
-	defer limitHeap(x.cfg.MemoryLimit, workers, per)()
+	updateHeap, restoreHeap := limitHeap(x.cfg.MemoryLimit, slots, per, x.r.bufHeld.Load)
+	defer restoreHeap()
+	// A worker holds a slot. The slots that no worker holds go to the members
+	// of several chunks, which decode their chunks with them (slotPool).
+	workers := min(slots, len(files))
+	pool := newRunPool(&x.r.bufHeld, slots, slots-workers)
+	defer pool.drain()
 
 	var (
 		wg       sync.WaitGroup
@@ -509,6 +515,8 @@ func (x *extraction) extractFiles(files []*format.Member) error {
 		go func() {
 			defer wg.Done()
 			w := x.newFileWorker()
+			w.set.pool = pool
+			defer pool.release(w.set)
 			defer w.close()
 			for batch := range jobs {
 				for _, m := range batch {
@@ -533,6 +541,7 @@ func (x *extraction) extractFiles(files []*format.Member) error {
 		if stop.Load() {
 			break
 		}
+		updateHeap()
 		jobs <- job
 	}
 	close(jobs)
@@ -1086,6 +1095,34 @@ func (h *holeExpander) zeroTo(end uint64) error {
 // writes its target's content; a sparse member writes its holes as zeroes.
 func extractToStdout(r *Reader, members []format.Member, byID map[uint64]*format.Member, cfg ExtractConfig) (Stats, error) {
 	var stats Stats
+
+	// The members come one after the other, so the main goroutine holds one
+	// slot, and the members of several chunks decode their chunks with the
+	// others (slotPool).
+	slots := cfg.Workers
+	if slots < 1 {
+		slots = runtime.GOMAXPROCS(0)
+	}
+	var withContent []*format.Member
+	for i := range members {
+		m := &members[i]
+		if m.Type == format.TypeHardlink {
+			m = byID[m.HardlinkTo]
+		}
+		if m != nil && m.Type.HasPayload() {
+			withContent = append(withContent, m)
+		}
+	}
+	per := r.workerMemory(withContent, r.Owner)
+	slots = boundByMemory(slots, per, cfg.MemoryLimit)
+	updateHeap, restoreHeap := limitHeap(cfg.MemoryLimit, slots, per, r.bufHeld.Load)
+	defer restoreHeap()
+	set := r.newDecoderSet()
+	defer set.close()
+	set.pool = newRunPool(&r.bufHeld, slots, slots-1)
+	defer set.pool.drain()
+	defer set.dropBuffers()
+
 	for i := range members {
 		m := &members[i]
 		content := m
@@ -1098,15 +1135,16 @@ func extractToStdout(r *Reader, members []format.Member, byID map[uint64]*format
 			continue
 		}
 
+		updateHeap()
 		var err error
 		progress := progressOf(cfg.Reporter)
 		if len(content.Sparse) > 0 {
 			h := &holeExpander{w: cfg.ToStdout, segs: content.Sparse, size: content.Size}
-			if err = r.WriteMember(content, countWriter(h, progress)); err == nil {
+			if err = r.writeMember(content, countWriter(h, progress), set, nil); err == nil {
 				err = h.Finish()
 			}
 		} else {
-			err = r.WriteMember(content, countWriter(cfg.ToStdout, progress))
+			err = r.writeMember(content, countWriter(cfg.ToStdout, progress), set, nil)
 		}
 		if err != nil {
 			stats.Failed++
@@ -1156,8 +1194,7 @@ var setMemoryLimit = debug.SetMemoryLimit
 
 // limitHeap sets the soft memory limit of the Go runtime for a decode by
 // workers workers that each hold perWorker bytes, and returns the function
-// that sets the limit back. It does so only when the caller gave a limit, and
-// GOMEMLIMIT does not set one.
+// that sets the limit back. It does nothing when GOMEMLIMIT sets a limit.
 //
 // With no soft limit, the runtime lets the heap grow to twice its live size
 // before it collects. A decode makes buffers of the chunk size, and xz makes a
@@ -1167,12 +1204,61 @@ var setMemoryLimit = debug.SetMemoryLimit
 // workers need: the limit, or more when one worker needs more. A soft limit
 // of the bare --memory-limit would make the collector run all the time for an
 // archive whose index alone is near it.
-func limitHeap(limit int64, workers int, perWorker int64) (restore func()) {
-	if limit <= 0 || os.Getenv("GOMEMLIMIT") != "" {
-		return func() {}
+//
+// With no --memory-limit, the soft limit is the memory in use at the start,
+// what the workers need, and a headroom (decodeHeadroom). The live heap of a
+// run can grow while it runs: the index of a decode, or the data of
+// --diff-extract, has an entry for each member. A limit that the live heap
+// has passed makes the collector run all the time (see limitHeapFollowing).
+// So update, which the caller calls from one goroutine only, raises the limit
+// to the live heap plus the headroom. It reads the live heap once in
+// decodeFollowEvery calls, and the limit does not go down. held returns the
+// bytes of the chunk buffers that the workers hold now (Reader.bufHeld). They
+// are in the live heap, so the headroom counts only what is live beyond them.
+// With --memory-limit, update does nothing: that limit is fixed.
+func limitHeap(limit int64, workers int, perWorker int64, held func() int64) (update, restore func()) {
+	if os.Getenv("GOMEMLIMIT") != "" {
+		return func() {}, func() {}
 	}
-	prev := setMemoryLimit(memoryInUse() + max(limit, int64(workers)*perWorker))
-	return func() { setMemoryLimit(prev) }
+	need := int64(workers) * perWorker
+	if limit > 0 {
+		prev := setMemoryLimit(memoryInUse() + max(limit, need))
+		return func() {}, func() { setMemoryLimit(prev) }
+	}
+	cur := memoryInUse() + need + decodeHeadroom(need, 0, 0)
+	prev := setMemoryLimit(cur)
+	calls := 0
+	update = func() {
+		if calls++; calls%decodeFollowEvery != 0 {
+			return
+		}
+		live, ok := liveHeap()
+		if !ok {
+			return
+		}
+		if want := live + decodeHeadroom(need, live, held()); want > cur {
+			cur = want
+			setMemoryLimit(cur)
+		}
+	}
+	return update, func() { setMemoryLimit(prev) }
+}
+
+// decodeFollowEvery is how many calls of the update of limitHeap make one
+// reading of the live heap. A test sets it to 1.
+var decodeFollowEvery = 16
+
+// decodeHeadroom is the room that the soft limit of a decode with no
+// --memory-limit has above the live heap, or above the start for live 0. The
+// chunk buffers of the workers have a fixed size and are used again, so they
+// need a quarter of what the workers need (need). The data that grows with
+// the number of members is what is live beyond the buffers that are held
+// (held), and it has as much room as it holds, as the runtime gives with no
+// soft limit: less made the collector run more often, and took more CPU.
+// The estimate need is not used for that, because it comes from the largest
+// chunk, and workers of small files hold much less. At least 64 MiB.
+func decodeHeadroom(need, live, held int64) int64 {
+	return max(need/4, live-held, 64<<20)
 }
 
 // memoryInUse is the memory that the runtime holds and has not given back to

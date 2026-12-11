@@ -364,6 +364,8 @@ type differ struct {
 	// restoreHeap sets back the soft memory limit that the workers of
 	// --diff-extract set (limitHeap).
 	restoreHeap func()
+	// updateHeap raises that limit while the walk grows the data of the run.
+	updateHeap func()
 
 	// mu guards what the workers share with the walk.
 	mu       sync.Mutex
@@ -457,7 +459,7 @@ func (d *differ) workerMemory() int64 {
 func (d *differ) startWorkers() {
 	workers := d.workers()
 	if d.scratch != nil {
-		d.restoreHeap = limitHeap(d.cfg.MemoryLimit, workers, d.workerMemory())
+		d.updateHeap, d.restoreHeap = limitHeap(d.cfg.MemoryLimit, workers, d.workerMemory(), d.r.bufHeld.Load)
 	}
 	d.jobs = make(chan contentJob, workers)
 	newHash := func() hash.Hash { return newDigest(d.r.keys) }
@@ -658,6 +660,9 @@ func (d *differ) visit(e entry) error {
 	sameType := len(diffs) == 0 || diffs[0].Kind != DiffType
 	if m.Type == format.TypeHardlink && sameType {
 		d.links = append(d.links, linkCheck{m: m, info: e.Info})
+	}
+	if d.updateHeap != nil {
+		d.updateHeap()
 	}
 	if content != nil {
 		d.jobs <- contentJob{content: content, e: e, f: f, m: m, extract: d.extracts(m), found: found}

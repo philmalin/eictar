@@ -1964,17 +1964,60 @@ known. One worker is always allowed. Thus an archive with large chunks can
 still take the use above the budget: with xz and chunks of 256 MiB, one
 worker holds about 770 MiB.
 
+{b:One large member, several workers.} A member of several chunks does not
+need one worker for all of them. The run has as many slots as the memory
+bound allows workers, and one slot costs what one worker costs. A file
+worker, a {C:--verify} worker, or the main goroutine of extraction to stdout
+holds one slot while it works, and gives it back when it has no more work. When
+a member has more than one chunk, the goroutine that decodes it takes the
+free slots, without waiting, and starts a helper for each. A helper has a
+decoder and two buffers of its own, and takes the next chunk that no one has
+taken. The goroutine that owns the member writes the content of the chunks in
+order, to the file or the stream and to the digest, as before. It takes more
+free slots while the member runs, so the last large member of a run gets the
+slots of the workers that finished. Each helper gives its slot back when it
+ends, and every helper has ended when the member is done. With no free slot,
+the member is decoded on one goroutine, as before. This applies to extraction,
+extraction to stdout and {C:--verify}. It does not apply to the decode that
+feeds a compressor ({C:--compact}, {C:-u}), which is parallel already, nor to
+{C:--encrypt-archive}, which needs the chunks as they are on disk, in order.
+
+Every goroutine of a member holds at most one chunk that is decoded and not
+yet written, and it does not take another chunk until that one is written.
+So the chunks held are at most the slots of the member, and the memory stays at
+the number of slots times what one costs. The error is the one that the
+decode on one goroutine gives: for the first chunk that fails, after the
+chunks before it are written and none after it. A decoder that fails is not
+used again. A digest that does not match is still found, and a write that
+fails stops the helpers.
+
 {b:The soft memory limit.} The Go runtime lets the heap grow to twice its
-live size before it collects. With {C:--memory-limit}, the workers of
-extraction, {C:--verify}, {C:--diff-extract} and {C:--encrypt-archive} set
-the soft memory limit of the runtime while they run. The limit is the
-memory in use at the start, which holds the index, plus the budget, or plus
-what the workers need when one worker needs more. A soft limit of the budget
-alone would make the collector run all the time when the index alone is
-near the budget. When {C:GOMEMLIMIT} is set, it has priority. Before these
-rules, {C:--verify --memory-limit 512M} used up to 1.35 GB on an archive with
-chunks of 256 MiB ({C:Security_Audit_Pass_2.eml}, finding 24). Now it uses
-823 MB with xz, and 291 MB with zstd.
+live size before it collects. The workers of extraction, extraction to stdout,
+{C:--verify}, {C:--diff-extract} and {C:--encrypt-archive} set the soft memory
+limit of the runtime while they run. The limit is the memory in use at the
+start, which holds the index, plus the budget, or plus what the workers need
+when one worker needs more. A soft limit of the budget alone would make the
+collector run all the time when the index alone is near the budget. With no
+{C:--memory-limit}, the limit is the memory in use at the start, plus what the
+workers need, plus a headroom of a quarter of that, and at least 64 MiB. The
+chunk buffers of the workers have a fixed size and are used again, so that
+headroom is enough for them. The live heap can grow while the run goes,
+because the index and the data of {C:--diff-extract} have an entry for each
+member. A limit that the live heap has passed makes the collector run all the
+time. So the run raises the limit, now and then, to the live heap plus a
+headroom. The headroom is the larger of three: a quarter of what the workers
+need, what is live beyond the chunk buffers that the workers and helpers hold
+now, and 64 MiB. The program counts those buffers as they are made, grow or
+go to the collector, not for each chunk. It does not use what the workers
+need for this, because that comes from the largest chunk, and workers of
+small files hold much less. The limit does not go down. With
+{C:--memory-limit}, the limit does not change. So a run of large members stays
+near what its workers need, and a run with many members has about as much
+room as its data holds. The collector then runs more often than with no soft
+limit, and the CPU time is a little more. When {C:GOMEMLIMIT} is set, it has
+priority. Before these rules, {C:--verify --memory-limit 512M} used up to
+1.35 GB on an archive with chunks of 256 MiB ({C:Security_Audit_Pass_2.eml},
+finding 24). Now it uses 823 MB with xz, and 291 MB with zstd.
 
 {b:Decoders are used again.} A new zstd decoder costs more than the decode
 of a small file. With a dictionary it costs much more, because each new
@@ -1982,11 +2025,14 @@ decoder parses the dictionary. Thus the reader keeps the decoders that no
 member is using, by codec, chunk size and dictionary. A caller takes one for
 a member and gives it back after. A list never holds more decoders than
 there are callers at one time, and closing the reader closes them. The
-workers of {C:--verify} do not use this shared pool: its lock made them wait
-for each other. Each worker keeps its own set of decoders, one for each
-codec, chunk size and dictionary, with no lock. A decoder keeps no state
-from one chunk to the next, so no state goes from one member to the next. A
-decoder that returns an error is closed, not used again.
+workers of extraction and {C:--verify} do not use this shared pool for their
+own members: its lock made them wait for each other. Each worker keeps its
+own set of decoders, one for each codec, chunk size and dictionary, with no
+lock. The helpers of a large member (above) take their decoders from the
+shared pool, and give them back to it. The lock costs little, because a
+helper takes a decoder once for a member of several chunks. A decoder keeps
+no state from one chunk to the next, so no state goes from one member to the
+next. A decoder that returns an error is closed, not used again.
 
 The codec, the chunk size and the dictionary come from the index. Thus a
 hostile archive can give each member a kind of decoder of its own, for
@@ -1994,7 +2040,11 @@ example a chunk size of its own. Each idle decoder keeps its tables, and its
 dictionary. The pool and each set keep at most 16 kinds. A decoder of a
 further kind is closed after its member, as each decoder was before the
 pool. A real archive has a few kinds: one for each catalog entry and chunk
-size that it uses (Security_Audit.eml, finding 10).
+size that it uses (Security_Audit.eml, finding 10). The idle decoders of the
+helpers stay in the pool until the reader closes. For each kind, there are at
+most as many as the helpers that ran at one time: one less than the slots.
+The slot count does not include them. The bound of 16 kinds still holds for
+the pool, so a hostile index cannot raise the number of idle decoders.
 
 {C:BenchmarkDecoderSetup} (package {C:codec}) decodes one small file. A new
 zstd decoder takes about 5 µs, and a decoder used again takes 1.4 µs: 0.26

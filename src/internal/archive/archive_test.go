@@ -2372,9 +2372,9 @@ func TestASealedChunkIsOpenedInPlace(t *testing.T) {
 
 // checkSoftLimit runs a decode with --memory-limit and without, and checks
 // the soft memory limits that it sets: with it, one of at least the limit
-// while the workers run, and then the one before. Without it, none. A set
-// GOMEMLIMIT stops the soft limit, so the test clears it (the gate sets it
-// for the mutation runs).
+// while the workers run, and then the one before. Without it, one too, and
+// then the one before. A set GOMEMLIMIT stops the soft limit, so the test
+// clears it (the gate sets it for the mutation runs).
 func checkSoftLimit(t *testing.T, name string, run func(limit int64) error) {
 	t.Helper()
 	t.Setenv("GOMEMLIMIT", "")
@@ -2393,8 +2393,8 @@ func checkSoftLimit(t *testing.T, name string, run func(limit int64) error) {
 		t.Errorf("%s: soft limits %v, want one of at least %d, then the one before", name, calls, limit)
 	}
 	calls = nil
-	if err := run(0); err != nil || len(calls) != 0 {
-		t.Errorf("%s with no limit: soft limits %v, %v; want none", name, calls, err)
+	if err := run(0); err != nil || len(calls) != 2 || calls[1] != 12345 {
+		t.Errorf("%s with no limit: soft limits %v, %v; want one, then the one before", name, calls, err)
 	}
 }
 
@@ -2402,8 +2402,8 @@ func checkSoftLimit(t *testing.T, name string, run func(limit int64) error) {
 // --verify set the soft memory limit of the Go runtime while their workers
 // run, and set it back after. With no soft limit, the heap grew to twice what
 // the workers held before a collection (doc/Security_Audit_Pass_2.eml,
-// finding 24). With no --memory-limit, or with GOMEMLIMIT set, the limit does
-// not change. TestDiffExtractSetsASoftMemoryLimit is the test for
+// finding 24). With no --memory-limit, they set one too. With GOMEMLIMIT set,
+// the limit does not change. TestDiffExtractSetsASoftMemoryLimit is the test for
 // --diff-extract.
 func TestDecodesSetASoftMemoryLimit(t *testing.T) {
 	path := mkArchive(t, mutTree(t), false, "t")
@@ -2455,7 +2455,7 @@ func TestLimitHeapCountsWhatIsInUse(t *testing.T) {
 
 	// The workers need far more than the limit, and than this process holds.
 	const limit, workers, perWorker = 64 << 20, 4, 1 << 40
-	restore := limitHeap(limit, workers, perWorker)
+	_, restore := limitHeap(limit, workers, perWorker, noneHeld)
 	s := []metrics.Sample{{Name: "/memory/classes/total:bytes"}}
 	metrics.Read(s)
 	total := int64(s[0].Value.Uint64())
@@ -2467,6 +2467,154 @@ func TestLimitHeapCountsWhatIsInUse(t *testing.T) {
 		t.Errorf("soft limit %d: %d bytes in use beyond what the workers need, want more than 0 and less than the %d bytes that the runtime holds",
 			calls[0], inUse, total)
 	}
+}
+
+// TestLimitHeapWithNoMemoryLimit: with no --memory-limit, the soft limit is
+// the memory in use, what the workers need, and a headroom of a quarter of
+// that, or 64 MiB when that is more. GOMEMLIMIT stops it. The limit before
+// comes back.
+func TestLimitHeapWithNoMemoryLimit(t *testing.T) {
+	var calls []int64
+	saved := setMemoryLimit
+	defer func() { setMemoryLimit = saved }()
+	setMemoryLimit = func(n int64) int64 {
+		calls = append(calls, n)
+		return 12345
+	}
+	t.Setenv("GOMEMLIMIT", "")
+	for _, tc := range []struct{ need, extra int64 }{
+		{1 << 40, 1 << 38},
+		{8 << 20, 64 << 20},
+	} {
+		calls = nil
+		_, restore := limitHeap(0, 4, tc.need/4, noneHeld)
+		restore()
+		if len(calls) != 2 || calls[1] != 12345 {
+			t.Fatalf("need %d: soft limits %v, want two, the second 12345", tc.need, calls)
+		}
+		// The memory in use is a few MiB to some tens of MiB here.
+		if extra := calls[0] - tc.need; extra < tc.extra || extra > tc.extra+(256<<20) {
+			t.Errorf("need %d: soft limit %d, want the need, the headroom %d and the memory in use", tc.need, calls[0], tc.extra)
+		}
+	}
+
+	calls = nil
+	t.Setenv("GOMEMLIMIT", "1GiB")
+	_, restore := limitHeap(0, 4, 1<<20, noneHeld)
+	restore()
+	if len(calls) != 0 {
+		t.Errorf("with GOMEMLIMIT: soft limits %v, want none", calls)
+	}
+}
+
+// noneHeld is the held function of a run that holds no buffers.
+func noneHeld() int64 { return 0 }
+
+// TestLimitHeapOfADecodeFollowsTheLiveHeap: with no --memory-limit, update raises the
+// soft limit to the live heap plus headroom (a quarter of what the workers need,
+// or what is live beyond that, at least 64 MiB) when the live heap is past the limit, and never lowers it. A
+// fixed limit made the collector run all the time when the data of the run
+// grew. With --memory-limit, or with GOMEMLIMIT, update does nothing.
+func TestLimitHeapOfADecodeFollowsTheLiveHeap(t *testing.T) {
+	var calls []int64
+	savedSet, savedLive, savedEvery := setMemoryLimit, liveHeap, decodeFollowEvery
+	defer func() { setMemoryLimit, liveHeap, decodeFollowEvery = savedSet, savedLive, savedEvery }()
+	setMemoryLimit = func(n int64) int64 {
+		calls = append(calls, n)
+		return 12345
+	}
+	decodeFollowEvery = 1
+	live := int64(8 << 30)
+	liveHeap = func() (int64, bool) { return live, true }
+	t.Setenv("GOMEMLIMIT", "")
+
+	update, restore := limitHeap(0, 2, 1<<20, noneHeld)
+	update()
+	if want := 2 * live; len(calls) != 2 || calls[1] != want {
+		t.Fatalf("soft limits %v, want a second one of %d", calls, want)
+	}
+	live = 1 << 30
+	update() // the live heap went down: the limit stays
+	live = 16 << 30
+	update()
+	if want := 2 * live; len(calls) != 3 || calls[2] != want {
+		t.Errorf("soft limits %v, want a third one of %d", calls, want)
+	}
+	restore()
+	if len(calls) != 4 || calls[3] != 12345 {
+		t.Errorf("soft limits %v, want the old limit at the end", calls)
+	}
+
+	// The workers hold large buffers, and the live heap is little more than
+	// them: the limit is a quarter of what they need above it, not as much
+	// as the live heap is.
+	calls = nil
+	const need = 1 << 30
+	live = need + 100<<20
+	update, restore = limitHeap(0, 2, need/2, func() int64 { return need })
+	update()
+	restore()
+	if want := live + need/4; len(calls) != 3 || calls[1] != want {
+		t.Errorf("large buffers held: soft limits %v, want a second one of %d", calls, want)
+	}
+
+	// The workers hold small buffers (small files, though the estimate is
+	// large): the rest of the live heap is data that grows, and has as much
+	// room as it holds. need - live would count it as buffers.
+	calls = nil
+	const small = 1 << 20
+	update, restore = limitHeap(0, 2, need/2, func() int64 { return small })
+	update()
+	restore()
+	if want := 2*live - small; len(calls) != 3 || calls[1] != want {
+		t.Errorf("small buffers held: soft limits %v, want a second one of %d", calls, want)
+	}
+
+	calls = nil
+	update, restore = limitHeap(64<<20, 2, 1<<20, noneHeld)
+	update()
+	restore()
+	if len(calls) != 2 {
+		t.Errorf("with --memory-limit: soft limits %v, want two", calls)
+	}
+}
+
+// TestDecodesFollowTheLiveHeap: extraction, --verify and extraction to stdout
+// call update while they run, so a live heap past the limit raises it.
+// TestDiffExtractFollowsTheLiveHeap is the test for --diff-extract.
+func TestDecodesFollowTheLiveHeap(t *testing.T) {
+	path := mkArchive(t, mutTree(t), false, "t")
+	savedSet, savedLive, savedEvery := setMemoryLimit, liveHeap, decodeFollowEvery
+	defer func() { setMemoryLimit, liveHeap, decodeFollowEvery = savedSet, savedLive, savedEvery }()
+	var calls []int64
+	setMemoryLimit = func(n int64) int64 {
+		calls = append(calls, n)
+		return 12345
+	}
+	decodeFollowEvery = 1
+	const live = 100 << 30
+	liveHeap = func() (int64, bool) { return live, true }
+	t.Setenv("GOMEMLIMIT", "")
+	raised := func(name string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		found := false
+		for _, n := range calls {
+			found = found || n >= live
+		}
+		if !found {
+			t.Errorf("%s: soft limits %v, want one above the live heap %d", name, calls, int64(live))
+		}
+		calls = nil
+	}
+	_, err := Extract(ExtractConfig{Archive: path, Destination: t.TempDir()})
+	raised("extract", err)
+	_, err = VerifyArchive(VerifyConfig{Archive: path})
+	raised("verify", err)
+	_, err = Extract(ExtractConfig{Archive: path, ToStdout: io.Discard})
+	raised("stdout", err)
 }
 
 // TestAWorkerUsesItsBuffersAgain: a worker decodes each member into the

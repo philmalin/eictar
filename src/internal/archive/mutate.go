@@ -790,24 +790,29 @@ func decodeInParallel(r *Reader, work []*format.Member, workers int, memoryLimit
 	progress Progress, report func(*format.Member, error)) {
 	decodeInParallelWith(r, work, workers, memoryLimit, func(m *format.Member, set *decoderSet) error {
 		return r.writeMember(m, countWriter(io.Discard, progress), set, nil)
-	}, report)
+	}, true, report)
 }
 
 // decodeInParallelWith is decodeInParallel with the work for each member
-// given as decode, which a worker calls with its own decoders.
+// given as decode, which a worker calls with its own decoders. With share,
+// decode is writeMember with no onRaw, and the members of several chunks use
+// the slots that no worker holds (slotPool).
 func decodeInParallelWith(r *Reader, work []*format.Member, workers int, memoryLimit int64,
-	decode func(*format.Member, *decoderSet) error, report func(*format.Member, error)) {
+	decode func(*format.Member, *decoderSet) error, share bool, report func(*format.Member, error)) {
 	if workers < 1 {
 		workers = runtime.GOMAXPROCS(0)
 	}
-	workers = min(workers, len(work))
-	if workers < 1 {
+	if !share {
+		workers = min(workers, len(work))
+	}
+	if workers < 1 || len(work) == 0 {
 		return
 	}
 	// The members of work hold their own blobs, so each is its own owner.
 	per := r.workerMemory(work, func(*format.Member) *format.Member { return nil })
-	workers = boundByMemory(workers, per, memoryLimit)
-	defer limitHeap(memoryLimit, workers, per)()
+	slots := boundByMemory(workers, per, memoryLimit)
+	updateHeap, restoreHeap := limitHeap(memoryLimit, slots, per, r.bufHeld.Load)
+	defer restoreHeap()
 
 	// starts[b] is the first member of batch b; the last entry is len(work).
 	starts := []int{0}
@@ -821,6 +826,12 @@ func decodeInParallelWith(r *Reader, work []*format.Member, workers int, memoryL
 	}
 	starts = append(starts, len(work))
 	batches := len(starts) - 1
+	workers = min(slots, batches)
+	var pool *slotPool
+	if share {
+		pool = newRunPool(&r.bufHeld, slots, slots-workers)
+		defer pool.drain()
+	}
 
 	type outcome struct {
 		batch int
@@ -829,11 +840,15 @@ func decodeInParallelWith(r *Reader, work []*format.Member, workers int, memoryL
 	var next atomic.Int64
 	results := make(chan outcome, workers)
 	var wg sync.WaitGroup
-	for range min(workers, batches) {
+	for range workers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			set := r.newDecoderSet()
+			set.pool = pool
+			if pool != nil {
+				defer pool.release(set)
+			}
 			defer set.close()
 			for {
 				b := int(next.Add(1) - 1)
@@ -856,6 +871,7 @@ func decodeInParallelWith(r *Reader, work []*format.Member, workers int, memoryL
 	pending := map[int][]error{}
 	reported := 0
 	for o := range results {
+		updateHeap()
 		pending[o.batch] = o.errs
 		for {
 			errs, ok := pending[reported]

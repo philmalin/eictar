@@ -1017,3 +1017,31 @@ func TestDiffExtractSetsASoftMemoryLimit(t *testing.T) {
 		return err
 	})
 }
+
+// TestDiffExtractFollowsTheLiveHeap: with no --memory-limit, --diff-extract
+// raises the soft memory limit while it walks when the live heap is past it.
+// A fixed limit made the collector run all the time for 400000 files.
+func TestDiffExtractFollowsTheLiveHeap(t *testing.T) {
+	tree := mutTree(t)
+	path := mkArchive(t, tree, false, "t")
+	savedSet, savedLive, savedEvery := setMemoryLimit, liveHeap, decodeFollowEvery
+	defer func() { setMemoryLimit, liveHeap, decodeFollowEvery = savedSet, savedLive, savedEvery }()
+	var calls []int64
+	setMemoryLimit = func(n int64) int64 {
+		calls = append(calls, n)
+		return 12345
+	}
+	decodeFollowEvery = 1
+	const live = 100 << 30
+	liveHeap = func() (int64, bool) { return live, true }
+	t.Setenv("GOMEMLIMIT", "")
+	if _, err := diffExtract(t, path, tree.Root, DiffConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range calls {
+		if n >= live {
+			return
+		}
+	}
+	t.Errorf("soft limits %v, want one above the live heap %d", calls, int64(live))
+}
