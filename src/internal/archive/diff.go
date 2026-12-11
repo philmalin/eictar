@@ -445,7 +445,8 @@ func (d *differ) workers() int {
 	return boundByMemory(workers, d.workerMemory(), d.cfg.MemoryLimit)
 }
 
-// workerMemory is what one worker of --diff-extract holds at most.
+// workerMemory is what one worker of --diff-extract holds at most: what it
+// decodes with, and its two compare buffers.
 func (d *differ) workerMemory() int64 {
 	var files []*format.Member
 	for _, m := range d.want {
@@ -453,7 +454,7 @@ func (d *differ) workerMemory() int64 {
 			files = append(files, c)
 		}
 	}
-	return d.r.workerMemory(files, d.r.Owner)
+	return d.r.workerMemory(files, d.r.Owner) + 2*compareBlock
 }
 
 func (d *differ) startWorkers() {
@@ -468,6 +469,7 @@ func (d *differ) startWorkers() {
 		go func() {
 			defer d.wg.Done()
 			var fw *fileWorker
+			var cmp compareBuffers
 			if d.scratch != nil {
 				fw = d.scratch.x.newFileWorker()
 				defer fw.close()
@@ -478,7 +480,7 @@ func (d *differ) startWorkers() {
 					continue // drain
 				}
 				if job.extract {
-					d.extractFile(fw, job)
+					d.extractFile(fw, &cmp, job)
 					job.f.Close()
 					if d.progress != nil {
 						d.progress.Advance(int64(job.content.Size))

@@ -579,20 +579,49 @@ func TestCompareContent(t *testing.T) {
 		{"a longer copy after a block", block, append(append([]byte(nil), block...), 'x'), compareBlock},
 		{"a shorter copy in the second block", two, two[:compareBlock+3], compareBlock + 3},
 	} {
-		got, err := compareContent(bytes.NewReader(tc.src), bytes.NewReader(tc.cp), "src")
-		if err != nil || got != tc.want {
-			t.Errorf("%s: %d, %v; want %d", tc.name, got, err, tc.want)
+		// The size of the source, a size that is too small, one that is
+		// too big, and none: the result must not depend on the hint.
+		for _, size := range []int64{int64(len(tc.src)), 0, int64(len(tc.src)) + compareBlock, -1} {
+			got, err := compareContent(bytes.NewReader(tc.src), bytes.NewReader(tc.cp), "src", size, &compareBuffers{})
+			if err != nil || got != tc.want {
+				t.Errorf("%s, size %d: %d, %v; want %d", tc.name, size, got, err, tc.want)
+			}
 		}
 	}
 
 	bad := &errorReader{err: syscall.EIO}
-	if _, err := compareContent(bad, bytes.NewReader(nil), "src"); !errors.Is(err, syscall.EIO) ||
+	if _, err := compareContent(bad, bytes.NewReader(nil), "src", 0, &compareBuffers{}); !errors.Is(err, syscall.EIO) ||
 		!strings.Contains(err.Error(), "reading src") {
 		t.Errorf("a source that cannot be read: %v", err)
 	}
-	if _, err := compareContent(bytes.NewReader(nil), bad, "src"); !errors.Is(err, syscall.EIO) ||
+	if _, err := compareContent(bytes.NewReader(nil), bad, "src", 0, &compareBuffers{}); !errors.Is(err, syscall.EIO) ||
 		!strings.Contains(err.Error(), "the copy of src") {
 		t.Errorf("a copy that cannot be read: %v", err)
+	}
+}
+
+// TestCompareContentKeepsItsBuffers fails if a comparison allocates its
+// blocks for each file: a worker makes them once and uses them for all.
+func TestCompareContentKeepsItsBuffers(t *testing.T) {
+	small := bytes.Repeat([]byte{'a'}, 100)
+	other := append(append([]byte(nil), small...), 'x')[1:]
+	var buf compareBuffers
+	compare := func(a, b []byte) {
+		if _, err := compareContent(bytes.NewReader(a), bytes.NewReader(b), "src", int64(len(a)), &buf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	compare(small, small) // the first file makes the blocks
+	got := testing.AllocsPerRun(100, func() {
+		compare(small, small)
+		compare(small, other)
+	})
+	// Two readers are made for each call, and nothing else.
+	if got > 4 {
+		t.Errorf("%v allocations for two comparisons of small files; the blocks are not kept", got)
+	}
+	if n := len(buf.a) + len(buf.b); n > 4*len(small) {
+		t.Errorf("a file of %d bytes got blocks of %d bytes in all", len(small), n)
 	}
 }
 
@@ -970,14 +999,15 @@ func TestDiffExtractWorkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	// Each worker holds two chunks, and what its decoder holds.
+	// Each worker holds two chunks, what its decoder holds, and its two
+	// compare buffers.
 	var name string
 	for i := range r.index.Members {
 		if m := &r.index.Members[i]; m.Type.HasPayload() && len(m.Chunks) > 0 {
 			name, _ = r.CodecName(m)
 		}
 	}
-	per := 2*4096 + codec.DecodeMemory(name, 4096)
+	per := 2*4096 + codec.DecodeMemory(name, 4096) + 2*compareBlock
 	d := &differ{cfg: DiffConfig{Workers: 8, MemoryLimit: 3 * per}, r: r,
 		want: map[string]*format.Member{}, byID: map[uint64]*format.Member{}}
 	for i := range r.index.Members {

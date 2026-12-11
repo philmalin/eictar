@@ -1023,6 +1023,13 @@ but no version of eictar writes one.
   many files. The peak memory of large members is lower, and the collector
   runs more often, so a run of many members uses somewhat more CPU time.
   `GOMEMLIMIT` still has priority. No format change.
+- `--diff-extract` of many small files uses much less CPU time (v1.1.5
+  review, T11 and T12). The byte comparison made two large blocks for each
+  file, so the collector ran all the time and used most of the CPU time of the
+  run. Now each worker makes its two blocks one time and uses them for every
+  file. A block is only as large as the file needs, up to the block size. The
+  worker memory that the memory bound and the soft limit count includes the
+  two blocks. What the run reports is the same. No format change.
 - `--keep-going` stops at once when the run stops (v1.1.5 review, D3). When
   the archive could not be written (disk full, `ulimit -f`, EIO, or too many
   members), each file after it also got the error of the run, with its own

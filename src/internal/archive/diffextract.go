@@ -36,6 +36,22 @@ var ErrScratchInTree = errors.New("the scratch directory would be in the compare
 // compareBlock is the size of the blocks of the byte comparison.
 const compareBlock = 1 << 20
 
+// compareBuffers are the two blocks that one worker compares with. A worker
+// allocates them at the first file that needs them and keeps them for the
+// others, so a run allocates them once for each worker, not once for each
+// file. They grow to what a file needs, up to compareBlock each.
+type compareBuffers struct {
+	a, b []byte
+}
+
+// blocks gives the two buffers, n bytes each.
+func (c *compareBuffers) blocks(n int) (a, b []byte) {
+	if cap(c.a) < n {
+		c.a, c.b = make([]byte, n), make([]byte, n)
+	}
+	return c.a[:n], c.b[:n]
+}
+
 // scratch is the scratch directory of one --diff-extract.
 type scratch struct {
 	dir string      // its path
@@ -304,7 +320,7 @@ func (d *differ) failCopy(path string, err error) {
 // content into the scratch directory, compares the copy with the file that
 // the walk opened, and removes the copy. The digest of the file is compared
 // with the member's as well, as --diff compares it.
-func (d *differ) extractFile(w *fileWorker, job contentJob) {
+func (d *differ) extractFile(w *fileWorker, cmp *compareBuffers, job contentJob) {
 	s := d.scratch
 	path := job.e.Stored
 	name := s.name()
@@ -342,13 +358,13 @@ func (d *differ) extractFile(w *fileWorker, job contentJob) {
 		var at int64
 		if len(job.content.Sparse) == 0 {
 			h := newDigest(d.r.keys)
-			at, err = compareContent(io.TeeReader(job.f, h), cp.file(), job.e.Src)
+			at, err = compareContent(io.TeeReader(job.f, h), cp.file(), job.e.Src, size, cmp)
 			sameDigest = bytes.Equal(h.Sum(nil), job.content.Digest)
 		} else {
 			newHash := func() hash.Hash { return newDigest(d.r.keys) }
 			sameDigest, err = sameContentOf(job.content, job.f, job.e, newHash)
 			if err == nil {
-				at, err = compareContent(io.NewSectionReader(job.f, 0, size), cp.file(), job.e.Src)
+				at, err = compareContent(io.NewSectionReader(job.f, 0, size), cp.file(), job.e.Src, size, cmp)
 			}
 		}
 		if err != nil {
@@ -378,10 +394,16 @@ func (d *differ) extractFile(w *fileWorker, job contentJob) {
 
 // compareContent reads src and cp to their ends, and returns the offset of
 // the first byte that differs, or -1. A shorter one differs at its end.
-// name is the path of src, for an error.
-func compareContent(src, cp io.Reader, name string) (int64, error) {
-	a := make([]byte, compareBlock)
-	b := make([]byte, compareBlock)
+// name is the path of src, for an error. size is what the content should
+// be: a block is one byte more than size, up to compareBlock, so that a small
+// file reads and compares only its own bytes. A wrong size is safe: it only
+// changes the number of reads. buf gives the blocks.
+func compareContent(src, cp io.Reader, name string, size int64, buf *compareBuffers) (int64, error) {
+	block := compareBlock
+	if size >= 0 && size < compareBlock {
+		block = int(size) + 1
+	}
+	a, b := buf.blocks(block)
 	var off int64
 	for {
 		na, errA := io.ReadFull(src, a)
@@ -399,7 +421,7 @@ func compareContent(src, cp io.Reader, name string) (int64, error) {
 		if na != nb {
 			return off + int64(n), nil
 		}
-		if na < compareBlock {
+		if na < block {
 			return -1, nil
 		}
 		off += int64(na)
