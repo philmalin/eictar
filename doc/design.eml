@@ -1911,11 +1911,21 @@ Extraction has four phases:
     on which worker wins.
   }
   {item:
-    {b:Files}, across N workers. The workers take the files in batches of
-    consecutive files in path order: at most 32 files, or 1 MiB of content.
-    Thus the files of one directory mostly go to one worker. Each worker reads
-    its own byte ranges with {C:pread}, and has its own decoders (below). There
-    is no shared file offset and no lock.
+    {b:Files}, across N workers. The files of one directory go to one worker,
+    as one job. Path order does not keep a directory together ({C:a/b.txt},
+    {C:a/b/c}, {C:a/c.txt}), so the program sorts a copy of the list of files
+    by their parent directory. The sort is stable, so the files of a directory
+    keep their order. The jobs are runs of that list. A directory that alone
+    holds more than 1/N of the files, or of the bytes, is cut into parts of
+    about 1/(4N) of them, and the parts go to different workers. Consecutive
+    small directories are packed into one job of at most 32 files or 1 MiB of
+    content. Thus the workers mostly do not wait for each other on the lock
+    that the kernel takes on a directory for each create and rename. Only the
+    parts of a split directory still contend. One channel operation serves a
+    whole job. The files are written in the order of the directories, so the
+    order of the messages follows it. Each worker reads its own byte ranges
+    with {C:pread}, and has its own decoders (below). There is no shared file
+    offset and no lock.
 
     Each worker keeps open the directory that it writes into, as an
     {C:os.Root} of its own, opened through the destination's root. An operation
@@ -2002,8 +2012,8 @@ a new reader for each call. s2 has almost no setup. {C:BenchmarkSmallFiles}
 
 The batches of {C:--verify} are in {ref t=#verify-info:§9.4}. Extraction of small files spent its
 time in the lookups of paths, so the decoders gained it little. With the
-directory roots and the batches above, and a set of decoders for each
-worker, it changed as follows (the same benchmark, {C:-j 24}):
+directory roots and the batches of consecutive files that extraction used then,
+and a set of decoders for each worker, it changed as follows (the same benchmark, {C:-j 24}):
 
 {stable col=3 header sb b== i=3% w=94%:
 | Extract | Before | After |

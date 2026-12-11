@@ -3730,11 +3730,21 @@ is not in v1. For this reason it is not in <a href = "#general-options">§10.4</
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
-    <b>Files</b>, across N workers. The workers take the files in batches of
-    consecutive files in path order: at most 32 files, or 1 MiB of content.
-    Thus the files of one directory mostly go to one worker. Each worker reads
-    its own byte ranges with <tt class="code">pread</tt>, and has its own decoders (below). There
-    is no shared file offset and no lock.</div>
+    <b>Files</b>, across N workers. The files of one directory go to one worker,
+    as one job. Path order does not keep a directory together (<tt class="code">a/b.txt</tt>,
+    <tt class="code">a/b/c</tt>, <tt class="code">a/c.txt</tt>), so the program sorts a copy of the list of files
+    by their parent directory. The sort is stable, so the files of a directory
+    keep their order. The jobs are runs of that list. A directory that alone
+    holds more than 1/N of the files, or of the bytes, is cut into parts of
+    about 1/(4N) of them, and the parts go to different workers. Consecutive
+    small directories are packed into one job of at most 32 files or 1 MiB of
+    content. Thus the workers mostly do not wait for each other on the lock
+    that the kernel takes on a directory for each create and rename. Only the
+    parts of a split directory still contend. One channel operation serves a
+    whole job. The files are written in the order of the directories, so the
+    order of the messages follows it. Each worker reads its own byte ranges
+    with <tt class="code">pread</tt>, and has its own decoders (below). There is no shared file
+    offset and no lock.</div>
 <div class="par">    Each worker keeps open the directory that it writes into, as an
     <tt class="code">os.Root</tt> of its own, opened through the destination's root. An operation
     through the destination's root resolves the whole path, one component at
@@ -3861,8 +3871,8 @@ a new reader for each call. s2 has almost no setup. <tt class="code">BenchmarkSm
 </table>
 <div class="par">The batches of <tt class="code">--verify</tt> are in <a href = "#verify-info">§9.4</a>. Extraction of small files spent its
 time in the lookups of paths, so the decoders gained it little. With the
-directory roots and the batches above, and a set of decoders for each
-worker, it changed as follows (the same benchmark, <tt class="code">-j 24</tt>):</div>
+directory roots and the batches of consecutive files that extraction used then,
+and a set of decoders for each worker, it changed as follows (the same benchmark, <tt class="code">-j 24</tt>):</div>
 <table style="width : 94%;margin-left : 3%;border-top:2px solid #777777;border-bottom:2px solid #777777;">
 <thead style="border-bottom:2px solid #777777;;">
 <td class="thead" style="padding: 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;vertical-align:middle;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Extract </div>

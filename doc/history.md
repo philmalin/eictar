@@ -985,6 +985,18 @@ but no version of eictar writes one.
   settings 2.3-2.4 s to 1.6-1.7 s (with `--no-dedup`: 1.5 s). For 100 000
   small text files with many copies, default settings: 1.6-1.8 s to 1.2 s.
   Files of 256 MiB (two-pass path): no change.
+- Extraction gives the files of one directory to one worker (v1.1.5 review,
+  E7). Before, batches of 32 consecutive files went to any free worker, so
+  all the workers created and renamed files in one directory, and the kernel
+  lock of that directory made them wait. Now the files are sorted by their
+  parent directory, and a directory is one job. A directory that alone holds
+  more than 1/N of the files or of the bytes is cut into parts of about
+  1/(4N) of them, which go to different workers. Consecutive small
+  directories are packed into one job of at most 32 files or 1 MiB. Extraction
+  of many small files in many directories is faster with more workers. The
+  extracted tree is the same. The order in which the files are written, and
+  so the order of the messages (with `-v` or `--keep-going`), now follows the
+  directories. No format change.
 - `--keep-going` stops at once when the run stops (v1.1.5 review, D3). When
   the archive could not be written (disk full, `ulimit -f`, EIO, or too many
   members), each file after it also got the error of the run, with its own

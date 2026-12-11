@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"os"
 	"path"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -469,18 +471,24 @@ func (x *extraction) writeSymlink(m *format.Member) (bool, error) {
 
 // extractFiles writes regular files in parallel.
 //
-// The workers take the files in batches of consecutive files, in path order,
-// so that the files of one directory mostly go to one worker, and one
-// channel operation serves many small files. Every worker reads its own byte
-// ranges with ReadAt, and writes through a directory that it opened from the
-// shared os.Root; both are safe for concurrent use, so there is no shared
-// file offset and no lock on the hot path.
+// The files of one directory go to one worker (sortByDirectory, directoryJobs),
+// so that the workers mostly do not contend on the lock that the kernel takes
+// on a directory for each create and rename. Only the parts of a split
+// directory still do. One channel operation serves a whole job: a
+// directory, a pack of small directories, or one part of a large directory.
+// Every worker reads its own byte ranges with ReadAt, and writes through a
+// directory that it opened from the shared os.Root; both are safe for
+// concurrent use, so there is no shared file offset and no lock on the hot
+// path.
 func (x *extraction) extractFiles(files []*format.Member) error {
 	workers := x.cfg.Workers
 	if workers < 1 {
 		workers = runtime.GOMAXPROCS(0)
 	}
 	workers = min(workers, len(files))
+	// The copy is made before limitHeap reads the heap, so that the limit
+	// counts it.
+	files = sortByDirectory(files)
 	per := x.r.workerMemory(files, x.r.Owner)
 	workers = boundByMemory(workers, per, x.cfg.MemoryLimit)
 	if workers < 1 {
@@ -521,27 +529,123 @@ func (x *extraction) extractFiles(files []*format.Member) error {
 		}()
 	}
 
-	for start := 0; start < len(files) && !stop.Load(); {
-		end, size := start, uint64(0)
-		for end < len(files) && end-start < extractBatchFiles && size < extractBatchBytes {
-			size += files[end].Size
-			end++
+	for job := range directoryJobs(files, workers) {
+		if stop.Load() {
+			break
 		}
-		jobs <- files[start:end]
-		start = end
+		jobs <- job
 	}
 	close(jobs)
 	wg.Wait()
 	return firstErr
 }
 
-// The size of a batch of extractFiles: enough files that the channel costs
-// little and a worker stays in one directory, and little enough content that
-// the work stays balanced.
+// The limits of a job that holds small directories: enough files that the
+// channel costs little, and little enough content that the work stays
+// balanced.
 const (
-	extractBatchFiles = 32
-	extractBatchBytes = 1 << 20
+	packFiles = 32
+	packBytes = 1 << 20
 )
+
+// splitParts is how many parts of a directory that is split go to each
+// worker, about. More parts balance the load better, and fewer keep the
+// workers from contending on the directory.
+const splitParts = 4
+
+// dirOf is the parent directory of a path, without a copy.
+func dirOf(p string) string {
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		return p[:i]
+	}
+	return ""
+}
+
+// sortByDirectory returns a copy of files in which the files of one
+// directory are together, in their old order. The sorted order of paths does
+// not keep a directory together (a/b.txt, a/b/c, a/c.txt).
+func sortByDirectory(files []*format.Member) []*format.Member {
+	sorted := slices.Clone(files)
+	slices.SortStableFunc(sorted, func(a, b *format.Member) int {
+		return strings.Compare(dirOf(a.Path), dirOf(b.Path))
+	})
+	return sorted
+}
+
+// directoryJobs cuts files, as sortByDirectory returns them, into jobs of
+// sub-slices of it, for workers:
+//   - A directory that holds more than 1/workers of the files, or of the
+//     bytes, is cut into parts of about 1/(splitParts*workers) of them.
+//   - Other directories are one job each, or consecutive ones are packed into
+//     one job of at most packFiles files and packBytes bytes (and of at most a
+//     part, so that a small run still has a job for each worker).
+func directoryJobs(files []*format.Member, workers int) iter.Seq[[]*format.Member] {
+	return func(yield func([]*format.Member) bool) {
+		var total uint64
+		for _, m := range files {
+			total += m.Size
+		}
+		n, w := uint64(len(files)), uint64(max(workers, 1))
+		partFiles := max(1, int((n+splitParts*w-1)/(splitParts*w)))
+		partBytes := max(1, (total+splitParts*w-1)/(splitParts*w))
+		packLimitFiles := min(packFiles, partFiles)
+		packLimitBytes := min(packBytes, partBytes)
+
+		packStart := 0 // the start of the job that is being packed
+		var packSize uint64
+		for i := 0; i < len(files); {
+			dir := dirOf(files[i].Path)
+			end, size := i, uint64(0)
+			for end < len(files) && dirOf(files[end].Path) == dir {
+				size += files[end].Size
+				end++
+			}
+			count := end - i
+			switch {
+			case uint64(count)*w > n || size*w > total:
+				// Large: flush what is packed, then cut it into parts.
+				if packStart < i && !yield(files[packStart:i:i]) {
+					return
+				}
+				start, psize := i, uint64(0)
+				for k := i; k < end; k++ {
+					psize += files[k].Size
+					if k+1-start >= partFiles || psize >= partBytes {
+						if !yield(files[start : k+1 : k+1]) {
+							return
+						}
+						start, psize = k+1, 0
+					}
+				}
+				if start < end && !yield(files[start:end:end]) {
+					return
+				}
+				packStart, packSize = end, 0
+			case count > packLimitFiles || size > packLimitBytes:
+				// Too big to pack, small enough to keep whole.
+				if packStart < i && !yield(files[packStart:i:i]) {
+					return
+				}
+				if !yield(files[i:end:end]) {
+					return
+				}
+				packStart, packSize = end, 0
+			default:
+				if i-packStart+count > packLimitFiles || packSize+size > packLimitBytes {
+					if !yield(files[packStart:i:i]) {
+						return
+					}
+					packStart, packSize = i, 0
+				}
+				packSize += size
+			}
+			i = end
+		}
+		if packStart < len(files) {
+			yield(files[packStart:])
+		}
+	}
+}
 
 // fileWorker is what one goroutine keeps while it writes regular files: the
 // directory it writes into, open as an os.Root of its own, and its decoders.
