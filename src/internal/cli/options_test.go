@@ -885,3 +885,75 @@ func TestArchiveName(t *testing.T) {
 		t.Errorf("no archive: %q", got)
 	}
 }
+
+// TestIgnoredOptionsAreRefused: an option typed for an operation that does
+// not read it is refused with a usage error (doc/design.eml 10.4), not
+// ignored. -T on -x once extracted every member and exited 0.
+func TestIgnoredOptionsAreRefused(t *testing.T) {
+	for _, argv := range [][]string{
+		{"-xf", "a", "-T", "list"},
+		{"-n", "-xf", "a", "-T", "list"},
+		{"-tf", "a", "-T", "list"},
+		{"--verify", "-f", "a", "-T", "list"},
+		{"--delete", "-f", "a", "-T", "list", "p"},
+		{"-cf", "a", "-O", "p"},
+		{"-cf", "a", "-k", "p"},
+		{"-tf", "a", "--overwrite"},
+		{"-tf", "a", "--newer-only"},
+		{"-cf", "a", "--json", "p"},
+		{"-tf", "a", "-C", "d"},
+		{"--verify", "-f", "a", "-C", "d"},
+	} {
+		t.Run(strings.Join(argv, " "), func(t *testing.T) {
+			_, err := Parse(argv)
+			var ue *UsageError
+			if !errors.As(err, &ue) || !strings.Contains(err.Error(), "does not apply to") {
+				t.Errorf("Parse = %v, want a usage error: does not apply to", err)
+			}
+		})
+	}
+
+	for _, argv := range [][]string{
+		{"-cf", "a", "-T", "list"},
+		{"-n", "-cf", "a", "-T", "list"},
+		{"-rf", "a", "-T", "list"},
+		{"-xf", "a", "-O", "-k"},
+		{"-tf", "a", "--json"},
+		{"-xf", "a", "-C", "d"},
+		{"-cf", "a", "-C", "d", "p"},
+	} {
+		t.Run("accept "+strings.Join(argv, " "), func(t *testing.T) {
+			mustParse(t, argv...)
+		})
+	}
+}
+
+// TestConfigOnlyOptionsDoNotRefuseOtherOperations: a value from the
+// configuration file is not typed on the command line, so it does not make
+// an unrelated operation fail.
+func TestConfigOnlyOptionsDoNotRefuseOtherOperations(t *testing.T) {
+	home := t.TempDir()
+	writeConfig(t, filepath.Join(home, ".eictarrc"), "keep-existing = true\njson = true\n")
+	withEnv(t, home)
+
+	if o := mustParse(t, "-tf", "a"); o.Op != OpList {
+		t.Errorf("-t: op = %v", o.Op)
+	}
+	if err := parseErr(t, "-cf", "a", "p"); err != nil {
+		t.Errorf("-c: %v", err)
+	}
+	if err := parseErr(t, "-cf", "a", "-k", "p"); err == nil {
+		t.Error("-c -k was accepted")
+	}
+}
+
+// TestDestinationHintNamesCOnlyWhereItWorks: -C is refused on an operation
+// that does not read it, so -d must not send the user to it there.
+func TestDestinationHintNamesCOnlyWhereItWorks(t *testing.T) {
+	if err := parseErr(t, "-tf", "a", "-d", "x"); err == nil || strings.Contains(err.Error(), "-C") {
+		t.Errorf("-t -d: %v, want an error without -C", err)
+	}
+	if err := parseErr(t, "-cf", "a", "-d", "x", "p"); err == nil || !strings.Contains(err.Error(), "-C") {
+		t.Errorf("-c -d: %v, want an error with -C", err)
+	}
+}

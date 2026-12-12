@@ -284,7 +284,15 @@ Change to
 .I dir
 first.
 .I dir
-must exist. Give it only one time.
+must exist. Give it only one time. Only
+.BR \-c ,
+.BR \-r ,
+.BR \-u ,
+.BR \-x ,
+.B \-\-diff
+and
+.B \-\-diff\-extract
+take this option.
 .TP
 .BI \-T " file" "\fR, \fP\-\-files\-from " file
 Read the paths from
@@ -293,6 +301,12 @@ or from standard input if
 .I file
 is
 .BR \- .
+Only
+.BR \-c ,
+.B \-r
+and
+.B \-u
+take this option.
 .TP
 .BI \-\-exclude " glob"
 Leave out the paths that match
@@ -527,16 +541,24 @@ is in RAM.
 .SS Extraction
 .TP
 .BR \-k ", " \-\-keep\-existing
-Never replace an existing file.
+Never replace an existing file. Only
+.B \-x
+takes this option.
 .TP
 .B \-\-overwrite
-Replace existing files. This is the default.
+Replace existing files. This is the default. Only
+.B \-x
+takes this option.
 .TP
 .B \-\-newer\-only
-Replace an existing file only when the member is newer.
+Replace an existing file only when the member is newer. Only
+.B \-x
+takes this option.
 .TP
 .BR \-O ", " \-\-to\-stdout
-Write the content to standard output.
+Write the content to standard output. Only
+.B \-x
+takes this option.
 .TP
 .BI \-\-strip\-components " N"
 Remove the first
@@ -681,7 +703,9 @@ the same as
 .B \-\-json
 With
 .BR \-t :
-a JSON listing with every field, for programs.
+a JSON listing with every field, for programs. Only
+.B \-t
+takes this option.
 Control characters, and characters that change the direction of the text,
 are written as
 .BR \(rsuHHHH ,

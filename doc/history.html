@@ -2540,6 +2540,16 @@ with two blobs that share a byte, or with a member id of 0 or above 2^63
 − 1, but no version of eictar writes one.</p>
 <p><strong>After v1.1.5, not yet in a release.</strong></p>
 <ul>
+<li>An option that the operation does not use is now a usage error, with
+exit 2 (v1.1.5 review, B4-1 and B4-3). Before,
+<code>-xf a.ect -T list</code> extracted every member and exited with 0.
+It replaced each of the archive’s files in the destination, not only the
+listed ones. The options are <code>-T</code> (create, append and
+update), <code>-O</code>, <code>-k</code>, <code>--overwrite</code> and
+<code>--newer-only</code> (extract), <code>--json</code> (list), and
+<code>-C</code> (create, append, update, extract, <code>--diff</code>
+and <code>--diff-extract</code>). A value from the configuration file
+does not cause the error.</li>
 <li>Documentation fixes from the v1.1.5 review (area 4, D1 to D15). The
 design, the README and testing.md now agree with the code.
 <code>-n</code> applies to <code>--repair</code>, and

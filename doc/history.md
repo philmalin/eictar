@@ -956,6 +956,14 @@ but no version of eictar writes one.
 
 **After v1.1.5, not yet in a release.**
 
+- An option that the operation does not use is now a usage error, with exit
+  2 (v1.1.5 review, B4-1 and B4-3). Before, `-xf a.ect -T list` extracted
+  every member and exited with 0. It replaced each of the archive's files
+  in the destination, not only the listed ones. The options are `-T`
+  (create, append and update), `-O`, `-k`, `--overwrite` and `--newer-only`
+  (extract), `--json` (list), and `-C` (create, append, update, extract,
+  `--diff` and `--diff-extract`). A value from the configuration file does
+  not cause the error.
 - Documentation fixes from the v1.1.5 review (area 4, D1 to D15). The
   design, the README and testing.md now agree with the code. `-n` applies
   to `--repair`, and `--repair -n` takes the lock. design.eml §6.2 again

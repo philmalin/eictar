@@ -610,7 +610,11 @@ func (o *Options) validate() error {
 
 	if o.Destination != "" {
 		if o.Op != OpExtract {
-			return &UsageError{fmt.Errorf("-d/--destination applies to -x only; use -C to change directory for %v", o.Op)}
+			// -C is offered only where it works (it is refused elsewhere).
+			if containsOp(walking, o.Op) {
+				return &UsageError{fmt.Errorf("-d/--destination applies to -x only; use -C to change directory for %v", o.Op)}
+			}
+			return &UsageError{fmt.Errorf("-d/--destination applies to -x only")}
 		}
 		if len(o.Chdir) > 0 {
 			// Both name where the work happens. Silently letting one win
@@ -682,9 +686,9 @@ func (o *Options) validate() error {
 		return &UsageError{fmt.Errorf("%s requires --encrypt on -c: without it, the archive is not encrypted", name)}
 	}
 
-	// Metadata options have one meaning each, on the operations where they
+	// Options have one meaning each, on the operations where they
 	// mean anything. Elsewhere they would be silently ignored, which this
-	// program does not do (doc/design.eml 10.6).
+	// program does not do (doc/design.eml 10.4).
 	scoped := []struct {
 		name string
 		ops  []Operation
@@ -704,6 +708,13 @@ func (o *Options) validate() error {
 		{"exclude-from", append([]Operation{OpList, OpExtract}, walking...)},
 		{"exclude-regex", append([]Operation{OpList, OpExtract}, walking...)},
 		{"regex", append([]Operation{OpList, OpExtract, OpVerify, OpDelete}, walking...)},
+		{"files-from", adding},
+		{"to-stdout", []Operation{OpExtract}},
+		{"keep-existing", []Operation{OpExtract}},
+		{"overwrite", []Operation{OpExtract}},
+		{"newer-only", []Operation{OpExtract}},
+		{"json", []Operation{OpList}},
+		{"directory", append([]Operation{OpExtract}, walking...)},
 	}
 	for _, sc := range scoped {
 		if o.explicit[sc.name] && !containsOp(sc.ops, o.Op) {

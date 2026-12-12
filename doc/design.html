@@ -5876,7 +5876,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--directory DIR</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> change to DIR first. DIR must exist. More than one <tt class="code">-C</tt> is refused (open question 2, <a href = "#open-questions">§1.3</a>). </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> change to DIR first. DIR must exist. More than one <tt class="code">-C</tt> is refused (open question 2, <a href = "#open-questions">§1.3</a>). Create, append, update, extract, <tt class="code">--diff</tt> and <tt class="code">--diff-extract</tt>. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M2 </div>
 </td>
@@ -5962,7 +5962,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--files-from FILE</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> read the paths from FILE, or from stdin if FILE is <tt class="code">-</tt> </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> read the paths from FILE, or from stdin if FILE is <tt class="code">-</tt>. Create, append and update. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M2 </div>
 </td>
@@ -6075,7 +6075,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--keep-existing</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> never overwrite an existing file on extract </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> never overwrite an existing file. Extract only. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M2 </div>
 </td>
@@ -6084,7 +6084,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"></td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--overwrite</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> overwrite (the default) </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> overwrite (the default). Extract only. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M2 </div>
 </td>
@@ -6093,7 +6093,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"></td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--newer-only</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> overwrite only when the member is newer </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> overwrite only when the member is newer. Extract only. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M2 </div>
 </td>
@@ -6103,7 +6103,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--to-stdout</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> write the extracted content to stdout </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> write the extracted content to stdout. Extract only. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M2 </div>
 </td>
@@ -6139,7 +6139,7 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"></td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">--json</tt> </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> listing for programs, with every field of <a href = "#listing-format">§10.9</a>. A path that is not valid UTF-8 also has <tt class="code">path_base64</tt>, because a JSON string cannot hold its bytes. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> listing for programs, with every field of <a href = "#listing-format">§10.9</a>. A path that is not valid UTF-8 also has <tt class="code">path_base64</tt>, because a JSON string cannot hold its bytes. List only. </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> M2 </div>
 </td>
@@ -6236,6 +6236,11 @@ was replaced or stripped. <tt class="code">-e</tt> from a configuration file cou
 </tbody>
 </table>
 </div>
+<div class="par">An option that is typed on the command line for an operation that does not
+use it is a usage error, with exit 2 and the message <tt class="code">--X does not apply to
+OP</tt>. The notes in the table say where each option applies. With <tt class="code">-n</tt>, the
+operation that <tt class="code">-n</tt> runs with decides. A value from the configuration file
+never causes this error, because the user did not type it.</div>
 <div class="par"><b>Two differences from <tt class="code">tar</tt> are intentional:</b></div>
 <ul>
   <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;">
