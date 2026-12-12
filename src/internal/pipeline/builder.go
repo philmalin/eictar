@@ -234,8 +234,8 @@ func (b *Builder) AddFile(m format.Member, r io.Reader, digest io.Writer) error 
 	// writer must not commit one (doc/design.eml 5.3). Refused here, before
 	// any of the file is read.
 	if n := len(m.Sparse); n > b.cfg.MaxElements {
-		return fmt.Errorf("the file has %d data segments, more than the limit of %d (%w)",
-			n, b.cfg.MaxElements, format.ErrIndexTooLarge)
+		return format.WriterRefusal(fmt.Errorf("the file has %d data segments, more than the limit of %d (%w)",
+			n, b.cfg.MaxElements, format.ErrIndexTooLarge))
 	}
 
 	mb, err := b.newMemberBuild(m)
@@ -294,8 +294,8 @@ func (b *Builder) AddFile(m format.Member, r io.Reader, digest io.Writer) error 
 			// member now, and do not read the rest of the file. held is not
 			// nil: index is at least one.
 			b.cfg.Budget.Release(2 * int64(b.cfg.ChunkSize))
-			err := fmt.Errorf("the file has more than %d chunks of %d bytes, use a larger --chunk-size (%w)",
-				b.cfg.MaxElements, b.cfg.ChunkSize, format.ErrIndexTooLarge)
+			err := format.WriterRefusal(fmt.Errorf("the file has more than %d chunks of %d bytes, use a larger --chunk-size (%w)",
+				b.cfg.MaxElements, b.cfg.ChunkSize, format.ErrIndexTooLarge))
 			mb.fail(err)
 			mb.close()
 			return err

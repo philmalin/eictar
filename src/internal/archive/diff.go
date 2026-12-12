@@ -776,7 +776,7 @@ func compareEntry(m, content *format.Member, e entry, opt MetadataOptions, f src
 		if f == nil && openErr != nil && !(opt.NoXattrs && opt.NoACLs) {
 			return diffs, nil, openErr
 		}
-		got, err := readXattrs(e, f, opt, nil)
+		got, err := readXattrs(e, f, opt, nil, nil)
 		if err != nil {
 			return diffs, nil, err
 		}

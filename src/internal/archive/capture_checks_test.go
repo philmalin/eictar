@@ -3,6 +3,7 @@ package archive
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"hash"
 	"io"
 	"io/fs"
@@ -137,7 +138,7 @@ func TestReadXattrsLimits(t *testing.T) {
 		"system.posix_acl_a": []byte("1"),
 	})
 	var tooLarge []string
-	got, err := readXattrs(entry{}, osSrcFile{}, MetadataOptions{}, func(name string, _ int) { tooLarge = append(tooLarge, name) })
+	got, err := readXattrs(entry{}, osSrcFile{}, MetadataOptions{}, func(name string, _ int) { tooLarge = append(tooLarge, name) }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +149,7 @@ func TestReadXattrsLimits(t *testing.T) {
 	if _, ok := got[long]; !ok || len(got["user.full"]) != format.MaxXattrValue || len(got) != 3 {
 		t.Errorf("kept %d attributes, want the name and the value at the limit, and the plain name", len(got))
 	}
-	if _, err := readXattrs(entry{}, osSrcFile{}, MetadataOptions{}, nil); err != nil {
+	if _, err := readXattrs(entry{}, osSrcFile{}, MetadataOptions{}, nil, nil); err != nil {
 		t.Errorf("with no report: %v", err)
 	}
 
@@ -179,7 +180,7 @@ func TestReadXattrsOptions(t *testing.T) {
 		{MetadataOptions{NoXattrs: true, NoACLs: true}, nil},
 	} {
 		*fromFile = 0
-		got, err := readXattrs(entry{}, osSrcFile{}, tc.opt, nil)
+		got, err := readXattrs(entry{}, osSrcFile{}, tc.opt, nil, nil)
 		names := slices.Sorted(func(yield func(string) bool) {
 			for n := range got {
 				if !yield(n) {
@@ -194,7 +195,7 @@ func TestReadXattrsOptions(t *testing.T) {
 			t.Errorf("%+v: read %v", tc.opt, read)
 		}
 	}
-	if _, err := readXattrs(entry{Src: "p"}, nil, MetadataOptions{}, nil); err != nil || *fromPath != 1 {
+	if _, err := readXattrs(entry{Src: "p"}, nil, MetadataOptions{}, nil, nil); err != nil || *fromPath != 1 {
 		t.Errorf("by the path: %v, %d reads by the path", err, *fromPath)
 	}
 }
@@ -395,5 +396,58 @@ func TestSameContentReadError(t *testing.T) {
 	}
 	if _, err := sameContentOf(&old, readAtFails{osSrcFile{f}, 4096}, e, newHash); !errors.Is(err, errReadPast) {
 		t.Errorf("a read that fails past the segment: %v, want %v", err, errReadPast)
+	}
+}
+
+// TestXattrsOverTheLimitAreCut: a file with more attributes than a member
+// may hold is archived with the first format.MaxXattrs of them by name, and
+// one warning gives the number left out. Before, the create failed at Close.
+func TestXattrsOverTheLimitAreCut(t *testing.T) {
+	const total = format.MaxXattrs + 76
+	// Two names that sort before all the others and are not archived: one is
+	// too large, one is an ACL that NoACLs filters out. A cut made before
+	// either check would let them use up places.
+	all := map[string][]byte{
+		"user.0over":              make([]byte, format.MaxXattrValue+1),
+		"system.posix_acl_access": []byte("acl"),
+	}
+	for i := range total {
+		all[fmt.Sprintf("user.a%04d", i)] = []byte("v")
+	}
+	withXattrs(t, all)
+
+	tree := testutil.NewTree(t)
+	tree.Text("f.txt", 0o644, "x")
+	rep := &recordingReporter{}
+	path := filepath.Join(t.TempDir(), "x.ect")
+	if _, err := CreateArchive(CreateConfig{
+		Archive: path, Paths: []string{"f.txt"}, BaseDir: tree.Root, Reporter: rep,
+		Metadata: MetadataOptions{NoACLs: true},
+	}); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	r, err := Open(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	xattrs := r.index.Members[0].Xattrs
+	if len(xattrs) != format.MaxXattrs {
+		t.Fatalf("%d attributes, want %d", len(xattrs), format.MaxXattrs)
+	}
+	// The one that was too large did not use up a place.
+	for i := range format.MaxXattrs {
+		if _, ok := xattrs[fmt.Sprintf("user.a%04d", i)]; !ok {
+			t.Fatalf("attribute %d is missing", i)
+		}
+	}
+	var cut []string
+	for _, w := range rep.warnings {
+		if strings.Contains(w, "more than 1024 extended attributes") {
+			cut = append(cut, w)
+		}
+	}
+	if len(cut) != 1 || !strings.Contains(cut[0], "f.txt") || !strings.Contains(cut[0], "76 are not") {
+		t.Errorf("warnings %q, want one that names the file and 76", rep.warnings)
 	}
 }

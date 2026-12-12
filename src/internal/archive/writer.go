@@ -402,8 +402,8 @@ func (w *Writer) AppendMember(m *format.Member, payload io.WriterTo) error {
 	// too. Refuse at the member that passes the limit, not at Close after the
 	// whole tree is read and compressed (doc/design.eml 5.3).
 	if len(w.index.Members) >= maxIndexMembers {
-		return fmt.Errorf("%q: the archive would hold more than %d members, with the old ones and the tombstones; make a smaller archive, or compact it with --compact (%w)",
-			m.Path, maxIndexMembers, format.ErrIndexTooLarge)
+		return format.WriterRefusal(fmt.Errorf("%q: the archive would hold more than %d members, with the old ones and the tombstones; make a smaller archive, or compact it with --compact (%w)",
+			m.Path, maxIndexMembers, format.ErrIndexTooLarge))
 	}
 
 	// Content that the archive holds already is shared, not written again
@@ -626,6 +626,11 @@ func (w *Writer) writeIndexAndTrailer() error {
 
 	enc, err := w.index.Encode(w.indexEncodeOptions())
 	if err != nil {
+		// Encode validates the index first. A refusal here is the writer's
+		// own, not damage that a reader found.
+		if errors.Is(err, format.ErrIndexTooLarge) || errors.Is(err, format.ErrCorruptIndex) {
+			err = format.WriterRefusal(err)
+		}
 		return err
 	}
 

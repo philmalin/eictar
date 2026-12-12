@@ -956,6 +956,18 @@ but no version of eictar writes one.
 
 **After v1.1.5, not yet in a release.**
 
+- A file with more than 1024 extended attributes no longer stops the run
+  (v1.1.5 review, B2-1 and B3-1). Before, create, append and update wrote
+  all the data and failed at the end with exit 3. Create left no archive.
+  Append and update left the old archive as it was. `-k` did not help. Now
+  the first 1024 attributes, in byte order of the name, are archived, and
+  one notice names the file and the number left out. `--diff` and
+  `--diff-extract` make the same cut.
+- A limit that the writer refuses to pass now gives exit 4, not 3 (v1.1.5
+  review, B2-2). The limits are the member limit, too many chunks or data
+  segments in one file, and an index that does not pass the checks at the
+  end of the run. Exit 3 means that an archive failed a check. A reader
+  that finds the same limit exceeded in an archive still gives exit 3.
 - An option that the operation does not use is now a usage error, with exit
   2 (v1.1.5 review, B4-1 and B4-3). Before, `-xf a.ect -T list` extracted
   every member and exited with 0. It replaced each of the archive's files

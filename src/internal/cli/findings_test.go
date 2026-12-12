@@ -263,3 +263,17 @@ func TestEncryptInTheConfigurationRefusesAPlaintextArchive(t *testing.T) {
 		t.Errorf("-t of the encrypted archive with encrypt = true: exit %d, %q", code, stderr)
 	}
 }
+
+// TestExitCodeOfWriterRefusal: a limit that the writer refuses is exit 4, as
+// it is no damage; the same errors from a reader are exit 3.
+func TestExitCodeOfWriterRefusal(t *testing.T) {
+	for _, base := range []error{format.ErrIndexTooLarge, format.ErrCorruptIndex} {
+		refused := format.WriterRefusal(fmt.Errorf("too many: %w", base))
+		if got := exitCodeFor(refused); got != ExitIO {
+			t.Errorf("writer refusal of %v: exit %d, want %d", base, got, ExitIO)
+		}
+		if got := exitCodeFor(fmt.Errorf("reading: %w", base)); got != ExitCorrupt {
+			t.Errorf("reader error %v: exit %d, want %d", base, got, ExitCorrupt)
+		}
+	}
+}

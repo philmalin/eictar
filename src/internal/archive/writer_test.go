@@ -3,6 +3,7 @@ package archive
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"math/rand/v2"
@@ -419,6 +420,8 @@ func TestFileWithTooManyChunksFailsAsOneMember(t *testing.T) {
 		if !keepGoing {
 			if !errors.Is(err, format.ErrIndexTooLarge) {
 				t.Errorf("without --keep-going: %v, want ErrIndexTooLarge", err)
+			} else if IsDamage(err) {
+				t.Errorf("without --keep-going: %v is damage, want exit 4", err)
 			}
 			continue
 		}
@@ -436,5 +439,46 @@ func TestFileWithTooManyChunksFailsAsOneMember(t *testing.T) {
 		if got := strings.Join(paths, " "); strings.Contains(got, "big.bin") || !strings.Contains(got, "small.txt") {
 			t.Errorf("members %q, want small.txt and not big.bin", got)
 		}
+	}
+}
+
+// TestWriterRefusalIsNotDamage: what the writer refuses to make keeps its
+// error for errors.Is, but is not damage, so the command line exits 4 and
+// not 3. The same error from a reader is damage.
+func TestWriterRefusalIsNotDamage(t *testing.T) {
+	old := maxIndexMembers
+	t.Cleanup(func() { maxIndexMembers = old })
+	maxIndexMembers = 1
+	w, err := Create(filepath.Join(t.TempDir(), "x.ect"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Abort()
+	member := func(name string) *format.Member {
+		return &format.Member{
+			ID: w.NextID(), Generation: w.Generation(), Path: name, Type: format.TypeDir,
+			Mode: 0o755, MTimeNanos: 1, Codec: format.NoCodec,
+		}
+	}
+	if err := w.AppendMember(member("a"), nil); err != nil {
+		t.Fatal(err)
+	}
+	err = w.AppendMember(member("b"), nil)
+	if !errors.Is(err, format.ErrIndexTooLarge) || IsDamage(err) {
+		t.Errorf("member limit: %v, damage %v; want ErrIndexTooLarge and not damage", err, IsDamage(err))
+	}
+
+	// An index that Validate refuses at Close.
+	w.index.Members[0].Xattrs = map[string][]byte{}
+	for i := range format.MaxXattrs + 1 {
+		w.index.Members[0].Xattrs[fmt.Sprintf("user.%d", i)] = nil
+	}
+	err = w.writeIndexAndTrailer()
+	if !errors.Is(err, format.ErrCorruptIndex) || IsDamage(err) {
+		t.Errorf("index refused at Close: %v, damage %v; want ErrCorruptIndex and not damage", err, IsDamage(err))
+	}
+
+	if !IsDamage(fmt.Errorf("reading: %w", format.ErrIndexTooLarge)) || !IsDamage(format.ErrCorruptIndex) {
+		t.Error("a reader's error for the same limit is no longer damage")
 	}
 }

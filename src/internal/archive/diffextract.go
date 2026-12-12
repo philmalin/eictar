@@ -544,7 +544,7 @@ func (d *differ) compareCopy(m *format.Member, e entry, src srcFile, cpInfo fs.F
 	if cpXattrs == nil || !copiesNodes || opt.NoXattrs && opt.NoACLs {
 		return diffs, nil
 	}
-	disk, err := readXattrs(e, src, opt, nil)
+	disk, err := readXattrs(e, src, opt, nil, nil)
 	if err != nil {
 		return nil, err
 	}

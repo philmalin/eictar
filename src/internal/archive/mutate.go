@@ -1410,6 +1410,11 @@ var damage = []error{
 // I/O error. Repair scans only past damage, and the command line reports it
 // with its own exit code (doc/design.eml 10.7).
 func IsDamage(err error) bool {
+	// What the writer refuses to make is not damage, though it wraps the
+	// same errors that a reader gives for the same limits.
+	if errors.Is(err, format.ErrWriterRefusal) {
+		return false
+	}
 	for _, e := range damage {
 		if errors.Is(err, e) {
 			return true

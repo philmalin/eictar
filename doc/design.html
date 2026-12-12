@@ -2858,7 +2858,9 @@ bytes. Without it, a damaged index gives wrong content with no error.</div>
   </li>
   <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;">
     An xattr name has 1 to 255 bytes, a value has at most 64 KiB, and a member
-    has at most 1024 xattrs. These are the kernel's own limits.
+    has at most 1024 xattrs. The kernel sets the limits on the name and the value.
+    The count is a limit of the format, and a file system can hold more. On
+    create, the first 1024 are archived, with a notice (<a href = "#metadata-extraction">§7.7</a>).
   </div>
   </li>
 </ul>
@@ -3471,6 +3473,12 @@ not fail.</div>
 <div class="par">On create, an xattr larger than the format allows (64 KiB) is left out with a
 notice, and the file is archived. Linux never makes one that large, but a
 macOS resource fork can be.</div>
+<div class="par">A member holds at most 1024 xattrs. On create, append and update, a file with
+more has its first 1024 archived, in byte order of the name. The others are
+left out with one notice that names the file and the number left out, and the
+file is archived. The count is made after <tt class="code">--no-xattrs</tt> and <tt class="code">--no-acls</tt>,
+and after the size check, so that an xattr that is left out does not use a
+place. <tt class="code">--diff</tt> and <tt class="code">--diff-extract</tt> make the same cut, so that they find no difference there.</div>
 <div class="par"><b>A hardlink links to its target.</b> If the target was not extracted in this
 run, for example because a pattern excluded it, the first link gets the
 content of the target. Thus a request for one name of a file always gives the
@@ -6389,7 +6397,7 @@ value never causes this error.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 4 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> any other failure, usually an I/O error on the archive or the filesystem. Also another eictar that is changing the archive (<a href = "#concurrent-writers">§9.6</a>). Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 31). </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> any other failure, usually an I/O error on the archive or the filesystem. Also a limit that the writer refuses to pass, for example more than 4194304 members with the old ones and the tombstones, or a file with too many chunks: no archive was damaged (<a href = "#cbor-policy">§5.3</a>). Also another eictar that is changing the archive (<a href = "#concurrent-writers">§9.6</a>). Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 (<tt class="code">Security_Audit_Pass_2.eml</tt>, finding 31). </div>
 </td>
 </tr>
 <tr>

@@ -1093,7 +1093,9 @@ The validator also checks that each field belongs to the member's type:
   }
   {item:
     An xattr name has 1 to 255 bytes, a value has at most 64 KiB, and a member
-    has at most 1024 xattrs. These are the kernel's own limits.
+    has at most 1024 xattrs. The kernel sets the limits on the name and the value.
+    The count is a limit of the format, and a file system can hold more. On
+    create, the first 1024 are archived, with a notice ({ref t=#metadata-extraction:§7.7}).
   }
 }
 
@@ -1634,6 +1636,13 @@ not fail.
 On create, an xattr larger than the format allows (64 KiB) is left out with a
 notice, and the file is archived. Linux never makes one that large, but a
 macOS resource fork can be.
+
+A member holds at most 1024 xattrs. On create, append and update, a file with
+more has its first 1024 archived, in byte order of the name. The others are
+left out with one notice that names the file and the number left out, and the
+file is archived. The count is made after {C:--no-xattrs} and {C:--no-acls},
+and after the size check, so that an xattr that is left out does not use a
+place. {C:--diff} and {C:--diff-extract} make the same cut, so that they find no difference there.
 
 {b:A hardlink links to its target.} If the target was not extracted in this
 run, for example because a pattern excluded it, the first link gets the
@@ -3766,7 +3775,7 @@ value never causes this error.
 | 1 | the operation completed, but one or more members failed under {C:--keep-going}. Also, {C:--diff} or {C:--diff-extract} found a difference between the archive and the disk ({ref t=#compare-disk-diff:§9.8}, {ref t=#compare-extraction-diff-extract:§9.10}). Also, two members had the same path, and one was left out: after {C:--strip-components}, or on Windows, where upper and lower case are the same ({ref t=#strip-components-strip-components:§10.14}). |
 | 2 | usage error: an unknown option, no operation, two operations, no {C:-f}, a bad compression spec. Also a pattern that matches no member, for {C:-t}, {C:-x}, {C:--verify}, {C:--diff}, {C:--diff-extract} and {C:--delete}, an {C:-R} that matches no path or member, a regular expression that does not compile, a path that is already in the archive under {C:--on-conflict=error}, a scratch directory of {C:--diff-extract} in the compared tree, and {C:--encrypt-archive} of an archive that is already encrypted. Nothing is changed or extracted. |
 | 3 | the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names ({C:Security_Audit_Pass_2.eml}, finding 43). Also a plaintext archive when {C:-e}, a passphrase source or {C:encrypt = true} says that it is encrypted ({ref t=#encryption:§10.3}), and an archive path through a link that the program does not follow ({ref t=#changes-checks:§9}). |
-| 4 | any other failure, usually an I/O error on the archive or the filesystem. Also another eictar that is changing the archive ({ref t=#concurrent-writers:§9.6}). Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 ({C:Security_Audit_Pass_2.eml}, finding 31). |
+| 4 | any other failure, usually an I/O error on the archive or the filesystem. Also a limit that the writer refuses to pass, for example more than 4194304 members with the old ones and the tombstones, or a file with too many chunks: no archive was damaged ({ref t=#cbor-policy:§5.3}). Also another eictar that is changing the archive ({ref t=#concurrent-writers:§9.6}). Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 ({C:Security_Audit_Pass_2.eml}, finding 31). |
 | 70 | an option that is not built yet ({C:EX_SOFTWARE}). The message names the milestone. No option of this build gives it. |
 | 129, 130, 143 | a signal ended the program: {C:SIGHUP}, {C:SIGINT} (Ctrl-C) or {C:SIGTERM}. The program first removed its temporary file and set the terminal back, and then ended with the signal ({ref t=#signals:§9.12}). A shell shows 128 and the number of the signal. |
 }

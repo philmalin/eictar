@@ -39,3 +39,28 @@ var (
 	// format version, which no writer of ours produces.
 	ErrVersionMismatch = errors.New("header and trailer version mismatch")
 )
+
+// ErrWriterRefusal marks an error that the writer gives when it refuses to
+// make an archive that a reader would refuse: too many members, chunks or
+// data segments, or an index that does not pass Validate. It is not damage:
+// no archive was altered, and the run exits 4, not 3 (doc/design.eml 10.7).
+var ErrWriterRefusal = errors.New("refused by the writer")
+
+type writerRefusal struct{ err error }
+
+func (r writerRefusal) Error() string { return r.err.Error() }
+func (r writerRefusal) Unwrap() error { return r.err }
+func (r writerRefusal) Is(target error) bool {
+	return target == ErrWriterRefusal
+}
+
+// WriterRefusal marks err as one that the writer gave. The message does not
+// change, and errors.Is still finds what err wraps; errors.Is also finds
+// ErrWriterRefusal, which the callers use to tell it from damage that a
+// reader finds. A nil err stays nil.
+func WriterRefusal(err error) error {
+	if err == nil {
+		return nil
+	}
+	return writerRefusal{err}
+}

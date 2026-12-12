@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"maps"
 	"os"
+	"slices"
 
 	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/meta"
@@ -499,6 +501,11 @@ func (c *capturer) recordXattrs(m *format.Member, e entry, f srcFile) error {
 			c.warn("%s: extended attribute %q is larger than the format allows (%d bytes); not archived",
 				e.Src, name, size)
 		}
+	}, func(dropped int) {
+		if c.warn != nil {
+			c.warn("%s: more than %d extended attributes; the first %d by name are archived, %d are not",
+				e.Src, format.MaxXattrs, format.MaxXattrs, dropped)
+		}
 	})
 	m.Xattrs = xattrs
 	return err
@@ -509,8 +516,12 @@ func (c *capturer) recordXattrs(m *format.Member, e entry, f srcFile) error {
 // so that they are the attributes of what the walk found (finding 11). f is
 // nil only for a directory that cannot be opened: then they come from the
 // path. An attribute larger than the format allows is left out, and tooLarge
-// is told of it. The result is nil when there is none.
-func readXattrs(e entry, f srcFile, opt MetadataOptions, tooLarge func(name string, size int)) (map[string][]byte, error) {
+// is told of it. A member holds at most format.MaxXattrs of them: of more,
+// the first ones in byte order of the name are kept, the others are left out,
+// and tooMany is told how many (after the filters and the size check, so that
+// a left-out attribute does not use up the limit). The result is nil when
+// there is none.
+func readXattrs(e entry, f srcFile, opt MetadataOptions, tooLarge func(name string, size int), tooMany func(dropped int)) (map[string][]byte, error) {
 	if opt.NoXattrs && opt.NoACLs {
 		return nil, nil
 	}
@@ -539,6 +550,15 @@ func readXattrs(e entry, f srcFile, opt MetadataOptions, tooLarge func(name stri
 			out = map[string][]byte{}
 		}
 		out[name] = value
+	}
+	if len(out) > format.MaxXattrs {
+		names := slices.Sorted(maps.Keys(out))
+		for _, name := range names[format.MaxXattrs:] {
+			delete(out, name)
+		}
+		if tooMany != nil {
+			tooMany(len(names) - format.MaxXattrs)
+		}
 	}
 	return out, nil
 }
