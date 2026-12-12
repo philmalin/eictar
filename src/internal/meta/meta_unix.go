@@ -43,7 +43,9 @@ func Mkfifo(dir *os.File, name string, mode uint32) error {
 }
 
 // Mknod creates a character or block device as name inside dir. A platform
-// without mknodat returns ErrUnsupported, for the reason given at Mkfifo.
+// without mknodat returns ErrUnsupported, for the reason given at Mkfifo. A
+// pair of numbers that the platform cannot hold exactly is refused before the
+// system call, with an error that names the numbers.
 func Mknod(dir *os.File, name string, char bool, mode, major, minor uint32) error {
 	if err := oneComponent(name); err != nil {
 		return err
@@ -52,7 +54,22 @@ func Mknod(dir *os.File, name string, char bool, mode, major, minor uint32) erro
 	if char {
 		kind = unix.S_IFCHR
 	}
-	return mknodat(int(dir.Fd()), name, kind|(mode&0o7777), unix.Mkdev(major, minor))
+	dev := mkdev(major, minor)
+	if Supports.Devices && !deviceHeld(dev, major, minor) {
+		return fmt.Errorf("device %d,%d cannot be made on this system: the numbers are too large", major, minor)
+	}
+	return mknodat(int(dir.Fd()), name, kind|(mode&0o7777), dev)
+}
+
+// deviceHeld tells whether the kernel gets the pair major,minor exactly when
+// dev, the encoding of the pair, goes to mknodat. kernelDev (sys_<os>.go)
+// gives the part of dev that the system call keeps. The test is that the
+// platform's decode (devMajor, devMinor) of that part gives the pair back,
+// so that a pair with bits that the encoding or the call drops is refused,
+// not made as another device (doc/design.eml 7.7).
+func deviceHeld(dev uint64, major, minor uint32) bool {
+	kept := kernelDev(dev)
+	return devMajor(kept) == major && devMinor(kept) == minor
 }
 
 // SetLinkTimes sets the times of a symbolic link itself, not of what it

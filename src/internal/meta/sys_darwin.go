@@ -27,3 +27,12 @@ func statInfo(st *syscall.Stat_t) Info {
 // Extraction skips pipes and device nodes here, with a notice.
 func mkfifoat(int, string, uint32) error        { return ErrUnsupported }
 func mknodat(int, string, uint32, uint64) error { return ErrUnsupported }
+
+// kernelDev is not used: Mknod does not check numbers where mknodat is
+// unsupported.
+func kernelDev(dev uint64) uint64 { return dev }
+
+// The device number codec of this platform, for Mknod and deviceHeld.
+func mkdev(major, minor uint32) uint64 { return unix.Mkdev(major, minor) }
+func devMajor(dev uint64) uint32       { return unix.Major(dev) }
+func devMinor(dev uint64) uint32       { return unix.Minor(dev) }

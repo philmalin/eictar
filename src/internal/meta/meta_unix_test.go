@@ -162,6 +162,20 @@ func TestMknodAsRoot(t *testing.T) {
 			t.Errorf("%s: %v, %d:%d; want %v and 0640, 1:3", tc.name, fi.Mode(), info.Major, info.Minor, tc.mode)
 		}
 	}
+	if runtime.GOOS == "freebsd" {
+		// A pair that the layout of FreeBSD 11 and x/sys cannot hold: this
+		// checks that Mknod and Stat use the codec of FreeBSD 12.
+		if err := Mknod(dir, "big", true, 0o600, 0x1234, 0xabcdef); err != nil {
+			t.Fatal(err)
+		}
+		fi, err := os.Lstat(filepath.Join(d, "big"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info := Stat(fi); info.Major != 0x1234 || info.Minor != 0xabcdef {
+			t.Errorf("big: %#x:%#x; want 0x1234:0xabcdef", info.Major, info.Minor)
+		}
+	}
 }
 
 // TestNamesOfTheSystem: the names of the current user and group, and the

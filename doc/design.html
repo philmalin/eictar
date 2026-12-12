@@ -3487,7 +3487,16 @@ that the names stay one file.</div>
 <div class="par"><b>Pipes and devices are created with <tt class="code">mkfifoat</tt> and <tt class="code">mknodat</tt>.</b> Each call
 uses the descriptor of the private directory of the node (see below), which
 is made in a directory from <tt class="code">os.Root</tt>, and a single name component. A link
-in the path cannot redirect them.</div>
+in the path cannot redirect them. A device number that the system cannot
+hold exactly is refused before the call, for that member only. The kernel of
+Linux takes a 32-bit number, with a 12-bit major and a 20-bit minor, and
+would drop the other bits, so that <tt class="code">4097,1</tt> would make <tt class="code">1,1</tt>. The error
+names the numbers and the member, and no node is made. The exit code and
+<tt class="code">-k</tt> are those of any other member that fails. FreeBSD 12 and later holds
+every pair of 32-bit numbers. <tt class="code">x/sys</tt> has the older layout there,
+<tt class="code">major&lt;&lt;8|minor</tt>, so <tt class="code">freebsd_dev.go</tt> keeps the codec of FreeBSD 12
+(<tt class="code">sys/types.h</tt>). Extraction uses it to make a node, and create uses it to
+capture the numbers of a node.</div>
 <div class="par"><b>A pipe, a device and a symbolic link are made in a private directory.</b> The
 calls that set the owner, the mode and the times of such a node name it in
 its directory, because the node cannot be opened for them. Another user who

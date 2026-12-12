@@ -1145,3 +1145,15 @@ but no version of eictar writes one.
   for `-c -e` and `--encrypt-archive`. A change of passphrase checks them with
   the values of the archive when it has read the crypto header, before the old
   passphrase is asked (design.eml §10.3, §9.7). No format change.
+- Extraction now refuses a device number that the system cannot hold exactly
+  (found by the v1.1.5 code review, B3-4). On Linux, `4097,1` was made as
+  `1,1` (`/dev/mem`), and `1,1048579` as `1,3`, because the kernel keeps 32
+  bits of the number. Now `mknodat` is not called, no node is made, and the
+  member fails with an error that names the numbers and the path. `-t` and
+  `--diff` still show the real numbers. No format change (design.eml §7.7).
+  FreeBSD 12 and later holds every pair of 32-bit numbers, but x/sys has the
+  layout of FreeBSD 11 and earlier (`major<<8|minor`). The two layouts
+  differ for a major above 255 and for a minor with bits 8 to 15 set. For such
+  a pair, the old layout made another device, and `create` stored the numbers
+  wrongly. Now `meta` has the codec of FreeBSD 12 (`sys/types.h`) for
+  both the node that is made and the numbers that are read.

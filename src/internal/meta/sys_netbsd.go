@@ -48,3 +48,14 @@ func mknodat(dirfd int, name string, mode uint32, dev uint64) error {
 	}
 	return nil
 }
+
+// kernelDev is the part of dev that mknodat keeps. dev_t is 64 bits, and the
+// system call gets all of it. The encoding of unix.Mkdev (a 12-bit major and
+// a 20-bit minor, as makedev() of sys/types.h) never goes past 32 bits, and
+// the check of deviceHeld finds a pair that it cannot hold.
+func kernelDev(dev uint64) uint64 { return dev }
+
+// The device number codec of this platform, for Mknod and deviceHeld.
+func mkdev(major, minor uint32) uint64 { return unix.Mkdev(major, minor) }
+func devMajor(dev uint64) uint32       { return unix.Major(dev) }
+func devMinor(dev uint64) uint32       { return unix.Minor(dev) }

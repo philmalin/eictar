@@ -1653,7 +1653,16 @@ that the names stay one file.
 {b:Pipes and devices are created with {C:mkfifoat} and {C:mknodat}.} Each call
 uses the descriptor of the private directory of the node (see below), which
 is made in a directory from {C:os.Root}, and a single name component. A link
-in the path cannot redirect them.
+in the path cannot redirect them. A device number that the system cannot
+hold exactly is refused before the call, for that member only. The kernel of
+Linux takes a 32-bit number, with a 12-bit major and a 20-bit minor, and
+would drop the other bits, so that {C:4097,1} would make {C:1,1}. The error
+names the numbers and the member, and no node is made. The exit code and
+{C:-k} are those of any other member that fails. FreeBSD 12 and later holds
+every pair of 32-bit numbers. {C:x/sys} has the older layout there,
+{C:major<<8|minor}, so {C:freebsd_dev.go} keeps the codec of FreeBSD 12
+({C:sys/types.h}). Extraction uses it to make a node, and create uses it to
+capture the numbers of a node.
 
 {b:A pipe, a device and a symbolic link are made in a private directory.} The
 calls that set the owner, the mode and the times of such a node name it in

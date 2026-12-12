@@ -2758,6 +2758,21 @@ for <code>-c -e</code> and <code>--encrypt-archive</code>. A change of
 passphrase checks them with the values of the archive when it has read
 the crypto header, before the old passphrase is asked (design.eml §10.3,
 §9.7). No format change.</li>
+<li>Extraction now refuses a device number that the system cannot hold
+exactly (found by the v1.1.5 code review, B3-4). On Linux,
+<code>4097,1</code> was made as <code>1,1</code>
+(<code>/dev/mem</code>), and <code>1,1048579</code> as <code>1,3</code>,
+because the kernel keeps 32 bits of the number. Now <code>mknodat</code>
+is not called, no node is made, and the member fails with an error that
+names the numbers and the path. <code>-t</code> and <code>--diff</code>
+still show the real numbers. No format change (design.eml §7.7). FreeBSD
+12 and later holds every pair of 32-bit numbers, but x/sys has the
+layout of FreeBSD 11 and earlier (<code>major&lt;&lt;8|minor</code>).
+The two layouts differ for a major above 255 and for a minor with bits 8
+to 15 set. For such a pair, the old layout made another device, and
+<code>create</code> stored the numbers wrongly. Now <code>meta</code>
+has the codec of FreeBSD 12 (<code>sys/types.h</code>) for both the node
+that is made and the numbers that are read.</li>
 </ul>
 </body>
 </html>
