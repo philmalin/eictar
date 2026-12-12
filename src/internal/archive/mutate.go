@@ -79,7 +79,7 @@ func AppendArchive(cfg AppendConfig) (Stats, error) {
 		w.dedup = nil
 	}
 	if err := w.useDictionary(func(budget int) ([][]byte, int, error) { return sampleTree(w, cfg.CreateConfig, budget) }, warnOf(cfg.Reporter)); err != nil {
-		w.Abort()
+		err = withCleanup(err, w.Abort())
 		return Stats{}, err
 	}
 
@@ -102,11 +102,13 @@ func AppendArchive(cfg AppendConfig) (Stats, error) {
 		c.updateMode = cfg.UpdateMode
 	})
 	if err != nil {
-		w.Abort()
+		err = withCleanup(err, w.Abort())
 		return stats, err
 	}
 	if stats.Members == 0 && len(capture.tombstones) == 0 {
-		w.Abort()
+		if err := w.Abort(); err != nil {
+			return stats, err
+		}
 		return stats, nil
 	}
 
@@ -164,7 +166,7 @@ func DeleteMembers(cfg DeleteConfig) (Stats, error) {
 	}
 	deleted, err := selectMembers(live, cfg.Patterns, cfg.Regex)
 	if err != nil {
-		w.Abort()
+		err = withCleanup(err, w.Abort())
 		return stats, err
 	}
 	ids := make(map[uint64]bool, len(deleted))

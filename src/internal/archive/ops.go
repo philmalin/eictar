@@ -117,7 +117,7 @@ func CreateArchive(cfg CreateConfig) (Stats, error) {
 		w.dedup = nil
 	}
 	if err := w.useDictionary(func(budget int) ([][]byte, int, error) { return sampleTree(w, cfg, budget) }, warnOf(cfg.Reporter)); err != nil {
-		w.Abort()
+		err = withCleanup(err, w.Abort())
 		return stats, err
 	}
 
@@ -125,7 +125,7 @@ func CreateArchive(cfg CreateConfig) (Stats, error) {
 	if err != nil {
 		// A failed create leaves no archive behind: a file with no trailer is
 		// not readable, and leaving one invites someone to try.
-		w.Abort()
+		err = withCleanup(err, w.Abort())
 		return stats, err
 	}
 	// A Close that fails removes the temporary file, by the same rule.

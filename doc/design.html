@@ -4241,6 +4241,11 @@ generation costs 96 bytes of dead space.</div>
 truncates the file back to its old length. The archive is then exactly as it
 was. A run that changes nothing, because every path was skipped or up to
 date, also leaves the file as it was. It adds no generation.</div>
+<div class="par">There is one exception. If the truncate or the sync that follows it fails, the
+file can keep the bytes of the failed generation after the old trailer. The
+error then says that the archive could not be cut back to its old length, and
+it names the cause. The exit code is still 4. Run <tt class="code">--repair</tt>
+(<a href = "#repair">§9.5</a>): it restores the last complete generation.</div>
 <div class="par">The append writer opens the file for reading and writing, and then goes to
 the old end of the file before it writes. Without that step, the first write
 goes on top of the header.</div>

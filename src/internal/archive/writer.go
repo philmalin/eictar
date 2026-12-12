@@ -510,19 +510,17 @@ func (w *Writer) Close() error {
 	// If the index or the trailer does not land, the file is not a readable
 	// archive. discard removes a new file, and cuts an appended one back to
 	// the generation it had.
+	// A clean-up that fails is added to the error that caused it.
 	if err := w.writeIndexAndTrailer(); err != nil {
-		w.discard()
-		return err
+		return withCleanup(err, w.discard())
 	}
 	if w.tmpPath != "" {
 		if err := w.setFinalMode(); err != nil {
-			w.discard()
-			return err
+			return withCleanup(err, w.discard())
 		}
 	}
 	if err := w.f.Sync(); err != nil {
-		w.discard()
-		return fmt.Errorf("syncing %s: %w", w.path, err)
+		return withCleanup(fmt.Errorf("syncing %s: %w", w.path, err), w.discard())
 	}
 	if err := w.f.Close(); err != nil {
 		w.f = nil
@@ -671,23 +669,24 @@ func (w *Writer) writeIndexAndTrailer() error {
 
 // Abort gives up the write. A new archive's temporary file is removed, and a
 // file that was already at the path is left as it was. An appended archive is
-// cut back to the generation it had.
+// cut back to the generation it had. The error says that the cut did not
+// work, if it did not.
 func (w *Writer) Abort() error {
 	if w.closed {
 		return nil
 	}
 	w.closed = true
-	w.abort()
-	return nil
+	return w.abort()
 }
 
-func (w *Writer) abort() {
+func (w *Writer) abort() error {
 	if w.enc != nil {
 		w.enc.Close()
 	}
-	w.discard()
+	err := w.discard()
 	w.stopTracking()
 	w.zeroKeys()
+	return err
 }
 
 // stopTracking removes the function that removes tmpPath if a signal ends
@@ -706,11 +705,21 @@ func (w *Writer) zeroKeys() {
 	}
 }
 
-// discard undoes what this writer put on disk.
-func (w *Writer) discard() {
+// withCleanup adds the error of a clean-up to the error that made it. The
+// message stays on one line, and errors.Is and errors.As find both causes.
+func withCleanup(err, cerr error) error {
+	if cerr == nil {
+		return err
+	}
+	return fmt.Errorf("%w, and %w", err, cerr)
+}
+
+// discard undoes what this writer put on disk. It returns an error when an
+// appended archive could not be cut back to its old length.
+func (w *Writer) discard() error {
 	defer w.releaseGuard()
 	if w.f == nil {
-		return
+		return nil
 	}
 	if w.appending {
 		// A failed append leaves the archive exactly as it was: cut off
@@ -719,16 +728,25 @@ func (w *Writer) discard() {
 		// generation. A run that wrote nothing leaves the file alone, its
 		// times included.
 		if fi, err := w.f.Stat(); err != nil || fi.Size() != w.origSize {
-			w.f.Truncate(w.origSize)
-			w.f.Sync()
+			err := w.f.Truncate(w.origSize)
+			if err == nil {
+				err = w.f.Sync()
+			}
+			w.f.Close()
+			if err != nil {
+				return fmt.Errorf("the archive could not be cut back to its old length: %w. "+
+					"--repair restores the last complete generation", err)
+			}
+			return nil
 		}
 		w.f.Close()
-		return
+		return nil
 	}
 	w.f.Close()
 	w.f = nil
 	// Only the temporary file: whatever was at the path before stays.
 	fsys.Remove(w.tmpPath)
+	return nil
 }
 
 // releaseGuard drops the lock on the file a create replaced.

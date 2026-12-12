@@ -956,6 +956,11 @@ but no version of eictar writes one.
 
 **After v1.1.5, not yet in a release.**
 
+- A failed append that cannot cut the archive back to its old length now
+  says so (v1.1.5 review, B2-3). Before, the error showed only the first
+  failure, and the archive could keep bytes after its old trailer with no
+  warning. Now the error names the cause of the failed cut and says that
+  `--repair` restores the last complete generation. The exit code is still 4.
 - A file with more than 1024 extended attributes no longer stops the run
   (v1.1.5 review, B2-1 and B3-1). Before, create, append and update wrote
   all the data and failed at the end with exit 3. Create left no archive.

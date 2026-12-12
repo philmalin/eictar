@@ -2267,6 +2267,12 @@ truncates the file back to its old length. The archive is then exactly as it
 was. A run that changes nothing, because every path was skipped or up to
 date, also leaves the file as it was. It adds no generation.
 
+There is one exception. If the truncate or the sync that follows it fails, the
+file can keep the bytes of the failed generation after the old trailer. The
+error then says that the archive could not be cut back to its old length, and
+it names the cause. The exit code is still 4. Run {C:--repair}
+({ref t=#repair:§9.5}): it restores the last complete generation.
+
 The append writer opens the file for reading and writing, and then goes to
 the old end of the file before it writes. Without that step, the first write
 goes on top of the header.
