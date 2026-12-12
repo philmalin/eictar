@@ -148,6 +148,9 @@ func addConfig(o *Options, rep *reporter) (archive.CreateConfig, error) {
 	}, nil
 }
 
+// checkKDF is a variable so that a test can make the machine too small.
+var checkKDF = archive.CheckKDF
+
 func runCreate(o *Options, stdout, stderr io.Writer) error {
 	if err := checkCompress(o, stderr); err != nil {
 		return err
@@ -159,6 +162,12 @@ func runCreate(o *Options, stdout, stderr io.Writer) error {
 	}
 
 	if o.Encrypt {
+		// A setting that this machine cannot afford is found before the
+		// prompt, not after two entries of the passphrase.
+		params := crypt.KDFParams{Time: o.KDFTime, Memory: o.KDFMemory, Threads: o.KDFThreads}
+		if err := checkKDF(params); err != nil {
+			return err
+		}
 		src := passphraseFor(o, true)
 		passphrase, err := src.get(rep.Warn)
 		if err != nil {

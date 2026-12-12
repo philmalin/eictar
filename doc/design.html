@@ -4506,7 +4506,12 @@ reliable, and the man page says so.</div>
 as create does. <tt class="code">--new-passphrase-file</tt> and <tt class="code">--new-passphrase-env</tt> give the
 new one without a prompt. The <tt class="code">--kdf-*</tt> options set new Argon2id parameters.
 Without them, the archive keeps the parameters that it has. Thus a change of
-passphrase is also the way to make an old archive's key derivation stronger.</div>
+passphrase is also the way to make an old archive's key derivation stronger.
+A value of 0 for threads is a usage error. When you give only one of memory
+and threads, the program joins it with the value of the archive. It checks the
+result when it has read the crypto header, before it asks for the old
+passphrase. A result that is not valid, or that this machine cannot afford, is
+a usage error, and the archive does not change.</div>
 </div>
 <div class="par"><b>The change writes the file again, as compact does (<a href = "#compact">§9.3</a>).</b> It writes a new
 file beside the archive, with the new crypto header, and renames it over the
@@ -5794,7 +5799,7 @@ the selected codec, as constraint 2 of the problem statement requires.</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--encrypt-index&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;also&#x00A0;seal&#x00A0;the&#x00A0;index&#x00A0;(default:&#x00A0;off)</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--kdf-time&#x00A0;N&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;Argon2id&#x00A0;passes,&#x00A0;1..64&#x00A0;(default&#x00A0;3)</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--kdf-memory&#x00A0;KiB&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;Argon2id&#x00A0;memory&#x00A0;in&#x00A0;KiB,&#x00A0;up&#x00A0;to&#x00A0;4194304&#x00A0;(default&#x00A0;262144)</div>
-<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--kdf-threads&#x00A0;N&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;Argon2id&#x00A0;threads&#x00A0;(default&#x00A0;4)</div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--kdf-threads&#x00A0;N&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;Argon2id&#x00A0;threads,&#x00A0;1..255&#x00A0;(default&#x00A0;4)</div>
 <div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--new-passphrase-file&#x00A0;FILE&#x00A0;&#x00A0;&#x00A0;#&#x00A0;with&#x00A0;--change-passphrase:&#x00A0;the&#x00A0;new&#x00A0;passphrase</div>
 <div class="noLineNum" style="padding-bottom:0.5em;">&#x00A0;&#x00A0;&#x00A0;&#x00A0;--new-passphrase-env&#x00A0;VAR&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;#&#x00A0;with&#x00A0;--change-passphrase:&#x00A0;the&#x00A0;new&#x00A0;passphrase</div>
 </div>
@@ -5810,6 +5815,13 @@ to <tt class="code">--encrypt-archive</tt> (<a href = "#encryption-existing-arch
 are a usage error, because the header of an existing archive fixes its
 encryption. The <tt class="code">--kdf-*</tt> limits are the same limits that a reader applies
 (<a href = "#crypto-header-cbor-plaintext">§6.2</a>).</div>
+<div class="par"><b>A setting that cannot be used is a usage error, and the program reports it
+before any prompt.</b> The threads must be at least 1. The memory must be at most
+4194304 KiB, and at least 8 KiB for each thread. This machine must have at least twice
+that memory (<a href = "#3-argon2id-default">§A.3</a>). The program checks these values before it asks
+for a passphrase and before it does any work, so a mistake never costs two
+entries of a passphrase. Create with <tt class="code">-e</tt> and <tt class="code">--encrypt-archive</tt> check the three
+values together, the typed ones and the defaults.</div>
 <div class="par">The program reads the passphrase from the terminal with echo off. <b>On
 create, and for the new passphrase of a change, it asks two times</b>, because
 a mistyped passphrase cannot be recovered. No part of the program can find
@@ -6385,7 +6397,7 @@ value never causes this error.</div>
 <tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 2 </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> usage error: an unknown option, no operation, two operations, no <tt class="code">-f</tt>, a bad compression spec. Also a pattern that matches no member, for <tt class="code">-t</tt>, <tt class="code">-x</tt>, <tt class="code">--verify</tt>, <tt class="code">--diff</tt>, <tt class="code">--diff-extract</tt> and <tt class="code">--delete</tt>, an <tt class="code">-R</tt> that matches no path or member, a regular expression that does not compile, a path that is already in the archive under <tt class="code">--on-conflict=error</tt>, a scratch directory of <tt class="code">--diff-extract</tt> in the compared tree, and <tt class="code">--encrypt-archive</tt> of an archive that is already encrypted. Nothing is changed or extracted. </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> usage error: an unknown option, no operation, two operations, no <tt class="code">-f</tt>, a bad compression spec, a <tt class="code">--kdf-threads</tt> or <tt class="code">--kdf-memory</tt> that cannot be used. Also a pattern that matches no member, for <tt class="code">-t</tt>, <tt class="code">-x</tt>, <tt class="code">--verify</tt>, <tt class="code">--diff</tt>, <tt class="code">--diff-extract</tt> and <tt class="code">--delete</tt>, an <tt class="code">-R</tt> that matches no path or member, a regular expression that does not compile, a path that is already in the archive under <tt class="code">--on-conflict=error</tt>, a scratch directory of <tt class="code">--diff-extract</tt> in the compared tree, and <tt class="code">--encrypt-archive</tt> of an archive that is already encrypted. Nothing is changed or extracted. </div>
 </td>
 </tr>
 <tr>

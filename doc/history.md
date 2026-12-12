@@ -1136,3 +1136,12 @@ but no version of eictar writes one.
   with exit 3. A platform that cannot make a pipe or a device node skips it
   at once, with no private directory. Windows sets the metadata of a link by
   name, as before (design.eml §7.7).
+- A bad `--kdf-threads` or `--kdf-memory` is now a usage error, with exit 2,
+  and the program finds it before any prompt (found by the v1.1.5 code review,
+  B4-2). Before, `-c -e --kdf-threads 0` and `--kdf-memory 1` failed with exit
+  4 after two entries of the passphrase, and so did a memory that the machine
+  could not afford. `--change-passphrase --kdf-threads 0` had no effect, and
+  exit 0. Now the options are checked with the rules of the format, together
+  for `-c -e` and `--encrypt-archive`. A change of passphrase checks them with
+  the values of the archive when it has read the crypto header, before the old
+  passphrase is asked (design.eml §10.3, §9.7). No format change.

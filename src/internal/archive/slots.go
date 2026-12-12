@@ -24,6 +24,9 @@ type slotPool struct {
 	// held is the count of the buffers of the Reader (Reader.bufHeld), or
 	// nil. The spare ones are in it, and are taken out when they are dropped.
 	held *atomic.Int64
+	// reader is the Reader that held belongs to, or nil. A test reads its
+	// bufPeak.
+	reader *Reader
 }
 
 // chunkBuffers are the two buffers of a worker: the chunk as it is read, and
@@ -39,9 +42,9 @@ func newSlotPool(total, free int) *slotPool {
 var runPoolHook func(*slotPool)
 
 // newRunPool is newSlotPool for a run of extract, extract to stdout or verify.
-func newRunPool(held *atomic.Int64, total, free int) *slotPool {
+func newRunPool(r *Reader, total, free int) *slotPool {
 	p := newSlotPool(total, free)
-	p.held = held
+	p.held, p.reader = &r.bufHeld, r
 	if runPoolHook != nil {
 		runPoolHook(p)
 	}

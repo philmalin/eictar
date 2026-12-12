@@ -32,11 +32,8 @@ func encryptHeaders(r *Reader, ec *EncryptArchiveConfig) ([]byte, format.Header,
 	if params == (crypt.KDFParams{}) {
 		params = crypt.DefaultKDFParams
 	}
-	if err := params.Validate(); err != nil {
-		return nil, format.Header{}, nil, err
-	}
 	// The check comes before the prompt, as for an open (doc/design.eml A.3).
-	if err := checkAffordable(params); err != nil {
+	if err := CheckKDF(params); err != nil {
 		return nil, format.Header{}, nil, err
 	}
 	pass, err := ec.Passphrase()

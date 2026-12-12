@@ -66,7 +66,10 @@ type Reader struct {
 	// is left to the collector, and not for each chunk. limitHeap reads it to
 	// tell the live heap that is buffers from the live heap that grows with
 	// the number of members.
-	bufHeld  atomic.Int64
+	bufHeld atomic.Int64
+	// bufPeak is the most that bufHeld has been. A test reads it to know that
+	// something was held during a run.
+	bufPeak  atomic.Int64
 	decClose bool
 }
 
@@ -114,6 +117,11 @@ type OpenOptions struct {
 	// ErrAlreadyEncrypted, before the crypto header is read and before any
 	// passphrase is asked (--encrypt-archive, doc/design.eml 9.11).
 	RequirePlaintext bool
+
+	// checkKDF, when set, is called with the crypto header after the check of
+	// the machine and before the passphrase is asked. A change of passphrase
+	// checks its new parameters with it.
+	checkKDF func(*format.CryptoHeader) error
 
 	// keys, when set, are used instead of a passphrase. They stay the
 	// caller's: the reader does not zero them. Repair uses this to derive the
@@ -204,7 +212,7 @@ func (r *Reader) load(opt OpenOptions) error {
 	if r.hdr.Encrypted() && opt.keys != nil {
 		r.keys, r.borrowedKeys = opt.keys, true
 	} else if r.hdr.Encrypted() {
-		if err := r.unlock(opt.Passphrase); err != nil {
+		if err := r.unlock(opt.Passphrase, opt.checkKDF); err != nil {
 			return err
 		}
 	} else if opt.RequireEncryption {
@@ -368,7 +376,7 @@ func (r *Reader) validateNoOverlap() error {
 }
 
 // unlock reads the crypto header and derives the archive's keys.
-func (r *Reader) unlock(ask PassphraseFunc) error {
+func (r *Reader) unlock(ask PassphraseFunc, check func(*format.CryptoHeader) error) error {
 	if ask == nil {
 		return fmt.Errorf("%s: this archive is encrypted and no passphrase was supplied", r.path)
 	}
@@ -392,6 +400,12 @@ func (r *Reader) unlock(ask PassphraseFunc) error {
 	// no explanation (doc/design.eml A.3).
 	if err := checkAffordable(params); err != nil {
 		return fmt.Errorf("%s: %w", r.path, err)
+	}
+
+	if check != nil {
+		if err := check(ch); err != nil {
+			return err
+		}
 	}
 
 	passphrase, err := ask()
@@ -596,9 +610,19 @@ func (mc *memberCopy) decodeChunk(i int, c chunkJob, dec codec.Decoder, raw, pla
 	before := cap(raw) + cap(plain)
 	content, newRaw, newPlain, failed, err = mc.decodeChunkInto(i, c, dec, raw, plain)
 	if grown := cap(newRaw) + cap(newPlain) - before; grown != 0 {
-		mc.r.bufHeld.Add(int64(grown))
+		mc.r.notePeak(mc.r.bufHeld.Add(int64(grown)))
 	}
 	return content, newRaw, newPlain, failed, err
+}
+
+// notePeak raises bufPeak to n if n is more.
+func (r *Reader) notePeak(n int64) {
+	for {
+		old := r.bufPeak.Load()
+		if n <= old || r.bufPeak.CompareAndSwap(old, n) {
+			return
+		}
+	}
 }
 
 // decodeChunkInto is decodeChunk without the count of the held buffers.

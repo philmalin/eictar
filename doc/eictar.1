@@ -477,12 +477,17 @@ Without them, the program asks for it.
 .TP
 .BI \-\-kdf\-time " n" "\fR, \fP\-\-kdf\-memory " kib "\fR, \fP\-\-kdf\-threads " n
 The Argon2id cost: passes (1 to 64, default 3), memory in KiB (at most
-4194304, default 262144), and threads (default 4). Only
+4194304, default 262144), and threads (1 to 255, default 4). Only
 .B \-c
 .BR \-\-change\-passphrase ,
 and
 .B \-\-encrypt\-archive
-take these options.
+take these options. The memory must be at least 8 KiB for each thread, and
+this machine must have at least twice that memory. A value that does not agree is a usage
+error. The program finds it before it asks for a passphrase. With
+.BR \-\-change\-passphrase ,
+an option that is not given keeps the value of the archive, and the program
+checks the result as soon as it reads the header of the archive.
 .SS Changes
 .TP
 .BI \-\-on\-conflict " mode"
@@ -1058,7 +1063,9 @@ path, and one was left out: after
 or on Windows, where upper and lower case are the same.
 .TP
 .B 2
-A usage error: a bad option, a bad configuration, a pattern or an
+A usage error: a bad option, including a
+.B \-\-kdf\-*
+value that cannot be used, a bad configuration, a pattern or an
 .B \-R
 that matches nothing, a regular expression that is not valid, or a conflict
 under

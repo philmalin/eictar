@@ -271,6 +271,9 @@ func writeInfo(w io.Writer, path string, in *archive.ArchiveInfo) {
 // printed even with -q: it is the one thing that the user must know.
 func runEncryptArchive(o *Options, stdout, stderr io.Writer) error {
 	rep := &reporter{out: stdout, errOut: stderr, verbose: o.Verbose, quiet: o.Quiet}
+	if err := checkKDF(crypt.KDFParams{Time: o.KDFTime, Memory: o.KDFMemory, Threads: o.KDFThreads}); err != nil {
+		return err
+	}
 	src := passphraseFor(o, true)
 	cfg := archive.CompactConfig{
 		Archive:  o.Archive,

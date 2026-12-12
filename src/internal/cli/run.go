@@ -258,6 +258,10 @@ func exitCodeFor(err error) int {
 	if errors.As(err, &usage) {
 		return ExitUsage
 	}
+	var kdf *archive.KDFError
+	if errors.As(err, &kdf) {
+		return ExitUsage
+	}
 	var unimpl *unimplementedError
 	if errors.As(err, &unimpl) {
 		return ExitInternal

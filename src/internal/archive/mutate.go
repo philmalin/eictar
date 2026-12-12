@@ -361,6 +361,11 @@ func CompactArchive(cfg CompactConfig) (CompactResult, error) {
 		// any prompt.
 		open = OpenOptions{RequirePlaintext: true}
 	}
+	if cfg.Rewrap != nil {
+		// The new parameters are checked as soon as the crypto header is
+		// read, before the old passphrase is asked.
+		open.checkKDF = func(ch *format.CryptoHeader) error { return CheckKDF(cfg.Rewrap.merged(ch)) }
+	}
 	r, err := openLocked(path, open)
 	if err != nil {
 		return res, err
@@ -568,11 +573,10 @@ func openLocked(path string, opt OpenOptions) (*Reader, error) {
 	return r, nil
 }
 
-// rewrapHeaders builds the file header and the crypto header of a change of
-// passphrase: the same archive id and data key, a new salt, new KDF
-// parameters where given, and the data key wrapped for the new passphrase.
-func rewrapHeaders(r *Reader, rw *RewrapConfig) ([]byte, format.Header, error) {
-	params := crypt.KDFParams{Time: r.crypto.Time, Memory: r.crypto.Memory, Threads: r.crypto.Threads}
+// merged gives the parameters of a change of passphrase: those typed, and the
+// archive's own for each one that was not.
+func (rw *RewrapConfig) merged(ch *format.CryptoHeader) crypt.KDFParams {
+	params := crypt.KDFParams{Time: ch.Time, Memory: ch.Memory, Threads: ch.Threads}
 	if rw.Params.Time != 0 {
 		params.Time = rw.Params.Time
 	}
@@ -582,16 +586,15 @@ func rewrapHeaders(r *Reader, rw *RewrapConfig) ([]byte, format.Header, error) {
 	if rw.Params.Threads != 0 {
 		params.Threads = rw.Params.Threads
 	}
-	if err := params.Validate(); err != nil {
-		return nil, format.Header{}, err
-	}
-	if params.Time > format.MaxKDFTime || params.Memory > format.MaxKDFMemoryKiB {
-		return nil, format.Header{}, fmt.Errorf("kdf: time %d and memory %d KiB: the format allows at most %d and %d KiB",
-			params.Time, params.Memory, format.MaxKDFTime, format.MaxKDFMemoryKiB)
-	}
-	// The new parameters must open on this machine, or the change locks the
-	// archive against the one that made it (doc/design.eml A.3).
-	if err := checkAffordable(params); err != nil {
+	return params
+}
+
+// rewrapHeaders builds the file header and the crypto header of a change of
+// passphrase: the same archive id and data key, a new salt, new KDF
+// parameters where given, and the data key wrapped for the new passphrase.
+func rewrapHeaders(r *Reader, rw *RewrapConfig) ([]byte, format.Header, error) {
+	params := rw.merged(r.crypto)
+	if err := CheckKDF(params); err != nil {
 		return nil, format.Header{}, err
 	}
 
@@ -829,7 +832,7 @@ func decodeInParallelWith(r *Reader, work []*format.Member, workers int, memoryL
 	workers = min(slots, batches)
 	var pool *slotPool
 	if share {
-		pool = newRunPool(&r.bufHeld, slots, slots-workers)
+		pool = newRunPool(r, slots, slots-workers)
 		defer pool.drain()
 	}
 
@@ -1278,7 +1281,7 @@ func RepairArchiveWith(path string, open OpenOptions, opt RepairOptions) (res Re
 	// per candidate is slow, and an archive of archives stored without
 	// compression holds a real trailer inside every member.
 	if base.hdr.Encrypted() {
-		if err := base.unlock(open.Passphrase); err != nil {
+		if err := base.unlock(open.Passphrase, open.checkKDF); err != nil {
 			return res, err
 		}
 		defer base.keys.Zero()

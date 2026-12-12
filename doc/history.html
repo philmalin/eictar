@@ -2746,6 +2746,18 @@ user of the extraction, or that others can use, is refused, with exit 3.
 A platform that cannot make a pipe or a device node skips it at once,
 with no private directory. Windows sets the metadata of a link by name,
 as before (design.eml §7.7).</li>
+<li>A bad <code>--kdf-threads</code> or <code>--kdf-memory</code> is now
+a usage error, with exit 2, and the program finds it before any prompt
+(found by the v1.1.5 code review, B4-2). Before,
+<code>-c -e --kdf-threads 0</code> and <code>--kdf-memory 1</code>
+failed with exit 4 after two entries of the passphrase, and so did a
+memory that the machine could not afford.
+<code>--change-passphrase --kdf-threads 0</code> had no effect, and exit
+0. Now the options are checked with the rules of the format, together
+for <code>-c -e</code> and <code>--encrypt-archive</code>. A change of
+passphrase checks them with the values of the archive when it has read
+the crypto header, before the old passphrase is asked (design.eml §10.3,
+§9.7). No format change.</li>
 </ul>
 </body>
 </html>

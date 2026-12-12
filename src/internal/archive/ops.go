@@ -381,10 +381,7 @@ func (e *EncryptionConfig) apply(opts *Options) error {
 	if params == (crypt.KDFParams{}) {
 		params = crypt.DefaultKDFParams
 	}
-	if err := params.Validate(); err != nil {
-		return err
-	}
-	if err := checkAffordable(params); err != nil {
+	if err := CheckKDF(params); err != nil {
 		return err
 	}
 
@@ -424,6 +421,34 @@ func newWrappedKeys(passphrase []byte, params crypt.KDFParams, uuid [16]byte) (k
 		return nil, nil, nil, err
 	}
 	return keys, salt, wrapped, nil
+}
+
+// KDFError is a key derivation setting that the caller chose and that cannot
+// be used: it is out of range, or this machine cannot afford it. It is a
+// mistake in the request, so the program reports it as a usage error, and it
+// is found before any passphrase is asked.
+type KDFError struct{ Err error }
+
+func (e *KDFError) Error() string { return e.Err.Error() }
+func (e *KDFError) Unwrap() error { return e.Err }
+
+// CheckKDF reports whether the settings can make a new key: they are valid,
+// they are within the limits of the format, and this machine can afford their
+// memory. The error is a *KDFError.
+func CheckKDF(p crypt.KDFParams) error {
+	if err := p.Validate(); err != nil {
+		return &KDFError{err}
+	}
+	if p.Time > format.MaxKDFTime || p.Memory > format.MaxKDFMemoryKiB {
+		return &KDFError{fmt.Errorf("kdf: time %d and memory %d KiB: the format allows at most %d and %d KiB",
+			p.Time, p.Memory, format.MaxKDFTime, format.MaxKDFMemoryKiB)}
+	}
+	// The new parameters must open on this machine, or the key locks the
+	// archive against the one that made it (doc/design.eml A.3).
+	if err := checkAffordable(p); err != nil {
+		return &KDFError{err}
+	}
+	return nil
 }
 
 // checkAffordable refuses key derivation that this machine cannot survive.

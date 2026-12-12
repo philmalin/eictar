@@ -499,7 +499,7 @@ func (x *extraction) extractFiles(files []*format.Member) error {
 	// A worker holds a slot. The slots that no worker holds go to the members
 	// of several chunks, which decode their chunks with them (slotPool).
 	workers := min(slots, len(files))
-	pool := newRunPool(&x.r.bufHeld, slots, slots-workers)
+	pool := newRunPool(x.r, slots, slots-workers)
 	defer pool.drain()
 
 	var (
@@ -1119,7 +1119,7 @@ func extractToStdout(r *Reader, members []format.Member, byID map[uint64]*format
 	defer restoreHeap()
 	set := r.newDecoderSet()
 	defer set.close()
-	set.pool = newRunPool(&r.bufHeld, slots, slots-1)
+	set.pool = newRunPool(r, slots, slots-1)
 	defer set.pool.drain()
 	defer set.dropBuffers()
 

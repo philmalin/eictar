@@ -774,6 +774,23 @@ func (o *Options) validate() error {
 		return &UsageError{fmt.Errorf("--kdf-memory must be at most %d KiB, got %d",
 			format.MaxKDFMemoryKiB, o.KDFMemory)}
 	}
+	if o.explicit["kdf-threads"] && o.KDFThreads < 1 {
+		return &UsageError{fmt.Errorf("--kdf-threads must be at least 1, got %d", o.KDFThreads)}
+	}
+	// A memory of 0 would mean "keep the archive's value" on a change of
+	// passphrase, and the least that any thread can use is 8 KiB.
+	if o.explicit["kdf-memory"] && o.KDFMemory < 8 {
+		return &UsageError{fmt.Errorf("--kdf-memory must be at least 8 KiB, got %d", o.KDFMemory)}
+	}
+	// A new key takes all three values, typed or default, so they must agree
+	// with each other. A change of passphrase keeps the archive's value for
+	// each one not typed, and is checked when the crypto header is read.
+	if (o.Op == OpCreate && o.Encrypt) || o.Op == OpEncryptArchive {
+		p := crypt.KDFParams{Time: o.KDFTime, Memory: o.KDFMemory, Threads: o.KDFThreads}
+		if err := p.Validate(); err != nil {
+			return &UsageError{err}
+		}
+	}
 	if o.Recompress != "" {
 		if o.Op != OpCompact {
 			return &UsageError{fmt.Errorf("--recompress applies to --compact only")}

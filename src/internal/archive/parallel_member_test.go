@@ -526,33 +526,13 @@ func TestParallelMemberEarlierChunkFailsLater(t *testing.T) {
 // TestHeldBuffersGoBackToZero: Reader.bufHeld counts the chunk buffers that
 // the workers and the helpers hold, with the spare ones of the pool. After a
 // run nothing is held: extraction, extraction to stdout, --verify, a decode
-// with no set, and a run that stops with an error part way through. During
-// the run the count is more than 0, so the test does not pass for a counter
+// with no set, and a run that stops with an error part way through. The
+// peak of the count is more than 0, so the test does not pass for a counter
 // that never counts.
 func TestHeldBuffersGoBackToZero(t *testing.T) {
 	archive, _ := parallelArchive(t, false)
 	var pools []*slotPool
-	var most atomic.Int64
-	done := make(chan struct{})
-	var watchers sync.WaitGroup
-	// A watcher reads the count while the run goes on.
-	runPoolHook = func(p *slotPool) {
-		pools = append(pools, p)
-		watchers.Add(1)
-		go func() {
-			defer watchers.Done()
-			for {
-				if n := p.held.Load(); n > most.Load() {
-					most.Store(n)
-				}
-				select {
-				case <-done:
-					return
-				case <-time.After(100 * time.Microsecond):
-				}
-			}
-		}()
-	}
+	runPoolHook = func(p *slotPool) { pools = append(pools, p) }
 	defer func() { runPoolHook = nil }()
 	check := func(name string, err error, wantErr bool) {
 		t.Helper()
@@ -562,19 +542,17 @@ func TestHeldBuffersGoBackToZero(t *testing.T) {
 		if len(pools) == 0 {
 			t.Fatalf("%s: no pool", name)
 		}
-		close(done)
-		watchers.Wait()
-		done = make(chan struct{})
+		var most int64
 		for _, p := range pools {
 			if n := p.held.Load(); n != 0 {
 				t.Errorf("%s: %d bytes held after the run, want 0", name, n)
 			}
+			most = max(most, p.reader.bufPeak.Load())
 		}
-		if most.Load() <= 0 {
+		if most <= 0 {
 			t.Errorf("%s: nothing was held during the run", name)
 		}
 		pools = nil
-		most.Store(0)
 	}
 	_, err := Extract(ExtractConfig{Archive: archive, Destination: t.TempDir(), Workers: 4, Patterns: []string{"a.txt"}})
 	check("extract", err, false)

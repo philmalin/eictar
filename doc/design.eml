@@ -2557,6 +2557,11 @@ as create does. {C:--new-passphrase-file} and {C:--new-passphrase-env} give the
 new one without a prompt. The {C:--kdf-*} options set new Argon2id parameters.
 Without them, the archive keeps the parameters that it has. Thus a change of
 passphrase is also the way to make an old archive's key derivation stronger.
+A value of 0 for threads is a usage error. When you give only one of memory
+and threads, the program joins it with the value of the archive. It checks the
+result when it has read the crypto header, before it asks for the old
+passphrase. A result that is not valid, or that this machine cannot afford, is
+a usage error, and the archive does not change.
 
 {b:The change writes the file again, as compact does ({ref t=#compact:§9.3}).} It writes a new
 file beside the archive, with the new crypto header, and renames it over the
@@ -3564,7 +3569,7 @@ the selected codec, as constraint 2 of the problem statement requires.
     --encrypt-index          # also seal the index (default: off)
     --kdf-time N             # Argon2id passes, 1..64 (default 3)
     --kdf-memory KiB         # Argon2id memory in KiB, up to 4194304 (default 262144)
-    --kdf-threads N          # Argon2id threads (default 4)
+    --kdf-threads N          # Argon2id threads, 1..255 (default 4)
     --new-passphrase-file FILE   # with --change-passphrase: the new passphrase
     --new-passphrase-env VAR     # with --change-passphrase: the new passphrase
 }
@@ -3581,6 +3586,14 @@ to {C:--encrypt-archive} ({ref t=#encryption-existing-archive-encrypt:§9.11}). 
 are a usage error, because the header of an existing archive fixes its
 encryption. The {C:--kdf-*} limits are the same limits that a reader applies
 ({ref t=#crypto-header-cbor-plaintext:§6.2}).
+
+{b:A setting that cannot be used is a usage error, and the program reports it
+before any prompt.} The threads must be at least 1. The memory must be at most
+4194304 KiB, and at least 8 KiB for each thread. This machine must have at least twice
+that memory ({ref t=#3-argon2id-default:§A.3}). The program checks these values before it asks
+for a passphrase and before it does any work, so a mistake never costs two
+entries of a passphrase. Create with {C:-e} and {C:--encrypt-archive} check the three
+values together, the typed ones and the defaults.
 
 The program reads the passphrase from the terminal with echo off. {b:On
 create, and for the new passphrase of a change, it asks two times}, because
@@ -3773,7 +3786,7 @@ value never causes this error.
 | Code | Meaning |
 | 0 | success |
 | 1 | the operation completed, but one or more members failed under {C:--keep-going}. Also, {C:--diff} or {C:--diff-extract} found a difference between the archive and the disk ({ref t=#compare-disk-diff:§9.8}, {ref t=#compare-extraction-diff-extract:§9.10}). Also, two members had the same path, and one was left out: after {C:--strip-components}, or on Windows, where upper and lower case are the same ({ref t=#strip-components-strip-components:§10.14}). |
-| 2 | usage error: an unknown option, no operation, two operations, no {C:-f}, a bad compression spec. Also a pattern that matches no member, for {C:-t}, {C:-x}, {C:--verify}, {C:--diff}, {C:--diff-extract} and {C:--delete}, an {C:-R} that matches no path or member, a regular expression that does not compile, a path that is already in the archive under {C:--on-conflict=error}, a scratch directory of {C:--diff-extract} in the compared tree, and {C:--encrypt-archive} of an archive that is already encrypted. Nothing is changed or extracted. |
+| 2 | usage error: an unknown option, no operation, two operations, no {C:-f}, a bad compression spec, a {C:--kdf-threads} or {C:--kdf-memory} that cannot be used. Also a pattern that matches no member, for {C:-t}, {C:-x}, {C:--verify}, {C:--diff}, {C:--diff-extract} and {C:--delete}, an {C:-R} that matches no path or member, a regular expression that does not compile, a path that is already in the archive under {C:--on-conflict=error}, a scratch directory of {C:--diff-extract} in the compared tree, and {C:--encrypt-archive} of an archive that is already encrypted. Nothing is changed or extracted. |
 | 3 | the archive failed a check. Causes: corrupt data, an unsafe member path, a wrong passphrase or a failed tag. Also a codec that this build does not have, which the archive names ({C:Security_Audit_Pass_2.eml}, finding 43). Also a plaintext archive when {C:-e}, a passphrase source or {C:encrypt = true} says that it is encrypted ({ref t=#encryption:§10.3}), and an archive path through a link that the program does not follow ({ref t=#changes-checks:§9}). |
 | 4 | any other failure, usually an I/O error on the archive or the filesystem. Also a limit that the writer refuses to pass, for example more than 4194304 members with the old ones and the tombstones, or a file with too many chunks: no archive was damaged ({ref t=#cbor-policy:§5.3}). Also another eictar that is changing the archive ({ref t=#concurrent-writers:§9.6}). Also a failed write of the output, for example to a full disk: a short listing or summary never gives exit 0 ({C:Security_Audit_Pass_2.eml}, finding 31). |
 | 70 | an option that is not built yet ({C:EX_SOFTWARE}). The message names the milestone. No option of this build gives it. |
