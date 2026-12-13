@@ -78,7 +78,7 @@ func AppendArchive(cfg AppendConfig) (Stats, error) {
 	if cfg.NoDedup {
 		w.dedup = nil
 	}
-	if err := w.useDictionary(func(budget int) ([][]byte, int, error) { return sampleTree(w, cfg.CreateConfig, budget) }, warnOf(cfg.Reporter)); err != nil {
+	if err := w.useDictionary(func(budget int) ([]sample, int, error) { return sampleTree(w, cfg.CreateConfig, budget) }, warnOf(cfg.Reporter)); err != nil {
 		err = withCleanup(err, w.Abort())
 		return Stats{}, err
 	}
@@ -695,7 +695,7 @@ func recompressBlobs(r *Reader, w *Writer, keep []format.Member, rc *RecompressC
 	// --recompress zstd:train trains a new dictionary from the members; the
 	// old dictionaries go, with the catalog that used them (doc/design.eml
 	// 4.2). The members are already in the archive, so there is none to reuse.
-	if err := w.useDictionary(func(budget int) ([][]byte, int, error) { return sampleMembers(r, keep, budget) }, warn); err != nil {
+	if err := w.useDictionary(func(budget int) ([]sample, int, error) { return sampleMembers(r, keep, budget) }, warn); err != nil {
 		return 0, err
 	}
 	enc = w.enc

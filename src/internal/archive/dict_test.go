@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -269,19 +271,153 @@ func TestDictionaryTrainingFails(t *testing.T) {
 	}
 }
 
-// TestPickSamples: every file within the budget, and every k-th file over it.
+// samplePaths is the paths of the samples.
+func samplePaths(samples []sample) []string {
+	out := make([]string, len(samples))
+	for i, s := range samples {
+		out[i] = s.path
+	}
+	return out
+}
+
+// periodicPaths is a tree that repeats a pattern of four files in each of n
+// directories, as each package of a project with the same four files does.
+func periodicPaths(n int) []string {
+	var paths []string
+	for i := range n {
+		for _, k := range []string{"a", "b", "c", "d"} {
+			paths = append(paths, fmt.Sprintf("d%03d/%s", i, k))
+		}
+	}
+	return paths
+}
+
+// kindsOf is the number of each kind of file (the last element of the path).
+func kindsOf(paths []string) map[string]int {
+	kinds := map[string]int{}
+	for _, p := range paths {
+		kinds[path.Base(p)]++
+	}
+	return kinds
+}
+
+// TestSplitHeldOutKeepsEveryKind: a tree with a pattern of four files, which
+// a fixed stride would line up with, has all four kinds in the held-out set
+// and in the training set.
+func TestSplitHeldOutKeepsEveryKind(t *testing.T) {
+	var samples []sample
+	for _, p := range periodicPaths(100) {
+		samples = append(samples, newSample(p, []byte(p)))
+	}
+	training, held := splitHeldOut(samples)
+	for name, part := range map[string][]sample{"held out": held, "training": training} {
+		if kinds := kindsOf(samplePaths(part)); len(kinds) != 4 {
+			t.Errorf("%s has the kinds %v, want all four", name, kinds)
+		}
+	}
+	if len(held)+len(training) != len(samples) || len(held) < 60 || len(held) > 140 {
+		t.Errorf("%d held out and %d for training, of %d", len(held), len(training), len(samples))
+	}
+}
+
+// TestPickSamples: every file within the budget, and over it a part, in the
+// order of the walk, that has every kind of a periodic tree and stays within
+// the budget.
 func TestPickSamples(t *testing.T) {
-	if got := pickSamples([]int{10, 10, 10}, 100); len(got) != 3 {
+	cand := func(p string, size int) candidate { return candidate{p, pathKey(p), size} }
+	small := []candidate{cand("x", 10), cand("y", 10), cand("z", 10)}
+	if got := pickSamples(small, 100); !slices.Equal(got, []int{0, 1, 2}) {
 		t.Errorf("within the budget: %v", got)
 	}
-	sizes := make([]int, 1000)
-	for i := range sizes {
-		sizes[i] = 1000
+
+	var cands []candidate
+	for _, p := range periodicPaths(100) {
+		cands = append(cands, cand(p, 1000))
 	}
-	// 1,000,000 bytes, and a budget of 200,000: every 5th file.
-	got := pickSamples(sizes, 200000)
-	if len(got) != 200 || got[1] != 5 {
-		t.Errorf("over the budget: %d files, the second is %d", len(got), got[1])
+	// 400,000 bytes, and a budget for half of them.
+	got := pickSamples(cands, 200000)
+	if len(got) != 200 || !slices.IsSorted(got) {
+		t.Fatalf("over the budget: %d files, in order %v", len(got), slices.IsSorted(got))
+	}
+	var paths []string
+	for _, i := range got {
+		paths = append(paths, cands[i].path)
+	}
+	for kind, n := range kindsOf(paths) {
+		if n < 30 {
+			t.Errorf("kind %s: only %d of 100 files", kind, n)
+		}
+	}
+	if len(kindsOf(paths)) != 4 {
+		t.Errorf("kinds %v, want all four", kindsOf(paths))
+	}
+
+	// The sizes differ, so that where the budget ends depends on the order.
+	for i := range cands {
+		cands[i].size = 500 + 37*(i%11)
+	}
+	got = pickSamples(cands, 150000)
+	used := 0
+	for _, i := range got {
+		used += cands[i].size
+	}
+	if used > 150000 || used < 150000-1000 {
+		t.Errorf("the choice uses %d bytes of 150000", used)
+	}
+}
+
+// TestPickDoesNotDependOnOrder: the same paths in another order give the same
+// chosen set, with pickSamples and with pick, and the set is the same when
+// the paths are walked in reverse.
+func TestPickDoesNotDependOnOrder(t *testing.T) {
+	paths := periodicPaths(100)
+	sizeOf := func(p string) int { return 300 + int(pathKey(p)%700) }
+	chosen := func(order []string) []string {
+		var cands []candidate
+		var samples []sample
+		for _, p := range order {
+			cands = append(cands, candidate{p, pathKey(p), sizeOf(p)})
+			samples = append(samples, newSample(p, make([]byte, sizeOf(p))))
+		}
+		var viaPick, viaIndex []string
+		for _, i := range pickSamples(cands, 100000) {
+			viaIndex = append(viaIndex, order[i])
+		}
+		viaPick = samplePaths(pick(samples, 100000))
+		slices.Sort(viaIndex)
+		slices.Sort(viaPick)
+		if !slices.Equal(viaIndex, viaPick) {
+			t.Errorf("pickSamples and pick differ")
+		}
+		return viaIndex
+	}
+	want := chosen(paths)
+	if len(want) == 0 || len(want) == len(paths) {
+		t.Fatalf("%d of %d paths chosen: not a test of the budget", len(want), len(paths))
+	}
+	reversed := slices.Clone(paths)
+	slices.Reverse(reversed)
+	shuffled := slices.Clone(paths)
+	rnd := rand.New(rand.NewPCG(5, 6))
+	rnd.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+	for name, order := range map[string][]string{"reversed": reversed, "shuffled": shuffled} {
+		if got := chosen(order); !slices.Equal(got, want) {
+			t.Errorf("%s: another set of paths", name)
+		}
+	}
+}
+
+// TestPathKeyIsFixed: the hash and the mix give the same numbers on every
+// platform, as the choice of samples depends only on the tree.
+func TestPathKeyIsFixed(t *testing.T) {
+	if got := pathKey(""); got != 0xcbf29ce484222325 {
+		t.Errorf("pathKey of nothing is %#x", got)
+	}
+	if got := pathKey("a"); got != 0xaf63dc4c8601ec8c {
+		t.Errorf("pathKey(a) is %#x", got)
+	}
+	if got := mixKey(0, 0); got != 0xe220a8397b1dcdaf {
+		t.Errorf("mixKey(0, 0) is %#x", got)
 	}
 }
 
@@ -361,21 +497,12 @@ func TestDictionaryAutoNone(t *testing.T) {
 	checkRoundTrip(t, archive, false, tree, "bin")
 }
 
-// TestChooseDictSizeScales: the samples may be every k-th file of a large
-// tree. The saving is for the whole tree, so the same samples standing for
+// TestChooseDictSizeScales: the samples may be a part of the files of a large
+// tree, chosen by a hash of the paths. The saving is for the whole tree, so the same samples standing for
 // more files ask for a dictionary at least as large. With one worker or
 // many, the measurement gives a size.
 func TestChooseDictSizeScales(t *testing.T) {
-	var samples [][]byte
-	for i := range 400 {
-		samples = append(samples, []byte(fmt.Sprintf(
-			"{\"id\": %d, \"type\": \"order\", \"status\": \"%s\", \"items\": [{\"sku\": \"SKU-%06d\", \"quantity\": %d}], \"shipping\": {\"method\": \"ground\", \"country\": \"AU\"}}\n",
-			i, []string{"pending", "paid", "shipped"}[i%3], i*7919%1000000, i%9)))
-	}
-	total := 0
-	for _, s := range samples {
-		total += len(s)
-	}
+	samples, total := jsonSamples()
 	size := func(concurrency, total int) int {
 		w := &Writer{codecName: "zstd", params: codec.Params{"train": "on"}, concurrency: concurrency}
 		n, err := w.chooseDictSize(samples, total)

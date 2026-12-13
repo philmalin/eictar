@@ -956,6 +956,15 @@ but no version of eictar writes one.
 
 **After v1.1.5, not yet in a release.**
 
+- The samples for a dictionary no longer depend on the position of a file in
+  the tree (dictionary review, D1). Before, the held-out set of `train=auto`
+  was every fourth sample, and a tree over the budget gave every k-th file. A
+  tree that repeats a pattern of four files, `a.yaml`, `b.yaml`, `c.yaml` and
+  `d.json` in each directory, lined up with the stride: the dictionary did
+  not see some kinds, and `train=auto` gave an archive of 516 KB, against
+  399 KB for `train=16K`. Now a hash of the archive path decides which files
+  are held out and which are sampled (design.eml §4.2). The same tree gives
+  394 KB with `train=auto`. No format change.
 - A failed append that cannot cut the archive back to its old length now
   says so (v1.1.5 review, B2-3). Before, the error showed only the first
   failure, and the archive could keep bytes after its old trailer with no

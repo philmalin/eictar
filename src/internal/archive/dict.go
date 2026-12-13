@@ -1,13 +1,17 @@
 package archive
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/philmalin/eictar/src/internal/codec"
 	"github.com/philmalin/eictar/src/internal/crypt"
@@ -27,9 +31,10 @@ const (
 	sampleFactor = 100
 
 	// The measurement of train=auto (doc/design.eml 4.2). Each candidate
-	// size trains on trialFactor times its size of samples, from all files
-	// but every heldOut-th one. The held-out files, at most trialBudget
-	// bytes of them, are compressed with and without the dictionary.
+	// size trains on trialFactor times its size of samples, from the files
+	// that a hash of the path does not hold out (about one in heldOut). The
+	// held-out files, at most trialBudget bytes of them, are compressed with
+	// and without the dictionary.
 	trialFactor = 20
 	heldOut     = 4
 	trialBudget = 1 << 20
@@ -49,14 +54,65 @@ const (
 // errEnoughSample stops a decode once a sample is full.
 var errEnoughSample = errors.New("the sample is full")
 
+// The two choices on the samples, the held-out set and the budget, each mix
+// the key of a path with their own seed, so that one does not depend on the
+// other.
+const (
+	seedHeldOut uint64 = 0x243f6a8885a308d3
+	seedBudget  uint64 = 0x13198a2e03707344
+)
+
+// sample is the start of a file, with the path that decides whether it is
+// held out and whether it is picked. A choice by the position of a file in
+// the tree would line up with a tree that repeats a pattern of files.
+type sample struct {
+	path string
+	key  uint64 // pathKey(path)
+	data []byte
+}
+
+func newSample(path string, data []byte) sample {
+	return sample{path: path, key: pathKey(path), data: data}
+}
+
+// pathKey is the 64-bit FNV-1a hash of a path.
+func pathKey(path string) uint64 {
+	h := fnv.New64a()
+	io.WriteString(h, path)
+	return h.Sum64()
+}
+
+// mixKey is a splitmix64 step on key^seed. It is the same on all platforms.
+func mixKey(key, seed uint64) uint64 {
+	z := key ^ seed + 0x9e3779b97f4a7c15
+	z = (z ^ z>>30) * 0xbf58476d1ce4e5b9
+	z = (z ^ z>>27) * 0x94d049bb133111eb
+	return z ^ z>>31
+}
+
+// isHeldOut reports whether the key falls in the bottom 1/heldOut of the
+// range, once mixed with the seed of the held-out set.
+func isHeldOut(key uint64) bool {
+	return mixKey(key, seedHeldOut) < 1<<64/heldOut
+}
+
+// dataOf is the content of the samples.
+func dataOf(samples []sample) [][]byte {
+	out := make([][]byte, len(samples))
+	for i, s := range samples {
+		out[i] = s.data
+	}
+	return out
+}
+
 // useDictionary gives the writer a dictionary, before any member is added,
 // when the codec parameters ask for one (-Z zstd:train). An append reuses the
-// archive's newest dictionary; otherwise sample supplies the samples within a
+// archive's newest dictionary; otherwise sampler supplies the samples within a
 // budget of bytes, and the size of all the samples there are, and a new
 // dictionary is trained. With train=auto, a measurement on the samples
 // chooses the size first. When no dictionary can be trained, or none pays
 // for its size, the writer goes on without one, and warn says so.
-func (w *Writer) useDictionary(sample func(budget int) ([][]byte, int, error), warn func(string, ...any)) error {
+func (w *Writer) useDictionary(sampler func(budget int) ([]sample, int, error), warn func(string, ...any)) error {
 	size, err := codec.TrainSize(w.codecName, w.params)
 	if err != nil || size == 0 {
 		return err
@@ -74,7 +130,7 @@ func (w *Writer) useDictionary(sample func(budget int) ([][]byte, int, error), w
 	if size == codec.TrainAuto {
 		budget = sampleFactor * format.MaxDictSize
 	}
-	samples, total, err := sample(budget)
+	samples, total, err := sampler(budget)
 	if err != nil {
 		return err
 	}
@@ -90,7 +146,7 @@ func (w *Writer) useDictionary(sample func(budget int) ([][]byte, int, error), w
 		}
 		samples = pick(samples, sampleFactor*size)
 	}
-	content, id, err := w.train(samples, size)
+	content, id, err := w.train(dataOf(samples), size)
 	if err != nil {
 		if warn != nil {
 			warn("compressing without a dictionary: %v", err)
@@ -134,25 +190,25 @@ type dictTrial struct {
 // chooseDictSize measures which dictionary size makes the smallest archive
 // (doc/design.eml 4.2), or returns 0 when no size saves more than it costs.
 // total is the size of the samples of all the files, of which samples may be
-// every k-th one.
+// a part that a hash of the paths chooses.
 //
 // The candidates are 4 KiB, 8 KiB, and so on up to the 1 MiB limit, and at
-// most half of total. Each trains on the files but every heldOut-th one, and
-// the held-out files are compressed with and without the dictionary. The
-// saving, scaled from the held-out files to total, less the dictionary
-// size, is the net gain. Files that the trainer saw would flatter large
-// dictionaries.
+// most half of total. Each trains on the files but one in heldOut, which a
+// hash of the path holds out. The held-out files are compressed with and
+// without the dictionary. The saving, scaled from the held-out files to
+// total, less the dictionary size, is the net gain. Files that the trainer
+// saw would flatter large dictionaries.
 //
 // bestTrial walks the results in order of size, and the measurement stops at
 // two candidates in a row with no gain. The candidates run in parallel, but
 // a candidate past the stop point is not used, so the choice does not depend
 // on -j.
-func (w *Writer) chooseDictSize(samples [][]byte, total int) (int, error) {
+func (w *Writer) chooseDictSize(samples []sample, total int) (int, error) {
 	training, held := splitHeldOut(samples)
 	held = pick(held, trialBudget)
 	heldBytes := 0
 	for _, s := range held {
-		heldBytes += len(s)
+		heldBytes += len(s.data)
 	}
 	sizes := trialSizes(total)
 	if heldBytes == 0 || len(sizes) == 0 {
@@ -172,7 +228,7 @@ func (w *Writer) chooseDictSize(samples [][]byte, total int) (int, error) {
 		n := 0
 		var buf []byte
 		for _, s := range held {
-			if buf, err = enc.Encode(buf[:0], s); err != nil {
+			if buf, err = enc.Encode(buf[:0], s.data); err != nil {
 				return 0, err
 			}
 			n += len(buf)
@@ -185,7 +241,7 @@ func (w *Writer) chooseDictSize(samples [][]byte, total int) (int, error) {
 	}
 	return runTrials(len(sizes), max(1, w.concurrency), func(i int) (dictTrial, error) {
 		t := dictTrial{size: sizes[i]}
-		dict, err := trainDict(w.codecName, w.params, pick(training, trialFactor*t.size), t.size, trialID)
+		dict, err := trainDict(w.codecName, w.params, dataOf(pick(training, trialFactor*t.size)), t.size, trialID)
 		if err != nil {
 			return t, nil // a candidate that cannot be trained has no gain
 		}
@@ -205,11 +261,13 @@ var (
 	trialEncoder = codec.NewEncoderWith
 )
 
-// splitHeldOut divides the samples: every heldOut-th one is held out, and
-// the others are for training.
-func splitHeldOut(samples [][]byte) (training, held [][]byte) {
-	for i, s := range samples {
-		if i%heldOut == heldOut-1 {
+// splitHeldOut divides the samples: those with a key in the bottom 1/heldOut
+// of the range, once mixed with a seed, are held out, and the others are for
+// training. The order of the samples does not matter, and the order of each
+// part is that of samples.
+func splitHeldOut(samples []sample) (training, held []sample) {
+	for _, s := range samples {
+		if isHeldOut(s.key) {
 			held = append(held, s)
 		} else {
 			training = append(training, s)
@@ -306,15 +364,15 @@ func bestTrial(trials []dictTrial) (best int, stop bool) {
 	return best, false
 }
 
-// pick keeps every k-th sample, with the smallest k that keeps the samples
-// within the budget of bytes.
-func pick(samples [][]byte, budget int) [][]byte {
-	sizes := make([]int, len(samples))
+// pick keeps the samples that pickSamples chooses within the budget of bytes,
+// in their order.
+func pick(samples []sample, budget int) []sample {
+	cands := make([]candidate, len(samples))
 	for i, s := range samples {
-		sizes[i] = len(s)
+		cands[i] = candidate{s.path, s.key, len(s.data)}
 	}
-	var out [][]byte
-	for _, i := range pickSamples(sizes, budget) {
+	var out []sample
+	for _, i := range pickSamples(cands, budget) {
 		out = append(out, samples[i])
 	}
 	return out
@@ -503,19 +561,21 @@ func (r *Reader) dictFor(m *format.Member) ([]byte, error) {
 
 // sampleTree is the pass before a create or an append (doc/design.eml 4.2).
 // It walks the paths with the same filters as the real walk, and takes the
-// start of each regular file. Over the budget, it takes every k-th file, so
-// that the choice of samples depends only on the tree. The dictionary from
-// these samples can still change from run to run, with the trainer of the
-// library's release (doc/design.eml 4.2). An error here is not reported:
-// the real walk meets the same file and reports it there.
+// start of each regular file. Over the budget, it takes the files that a hash
+// of the archive path chooses, so that the choice of samples depends only on
+// the tree. The dictionary from these samples can still change from run to
+// run, with the trainer of the library's release (doc/design.eml 4.2). An
+// error here is not reported: the real walk meets the same file and reports
+// it there.
 //
-// It walks two times. The first walk counts the files and their sizes, which
-// decide k. The second reads the files that k selects. A file is read while
-// the walk holds its directory, as the capture reads it, so that a directory
-// that became a link does not put another file into the dictionary
-// (doc/Security_Audit.eml, finding 11). A tree that changes between the two
-// walks costs ratio only.
-func sampleTree(w *Writer, cfg CreateConfig, budget int) ([][]byte, int, error) {
+// It walks two times. The first walk records the paths and the sizes of the
+// files, which decide the choice. A path that the walk gives more than once
+// counts once. The second reads the files that are chosen, by the key of
+// their path, each once. A file is read while the walk holds its directory,
+// as the capture reads it, so that a directory that became a link does not
+// put another file into the dictionary (doc/Security_Audit.eml, finding 11).
+// A tree that changes between the two walks costs ratio only.
+func sampleTree(w *Writer, cfg CreateConfig, budget int) ([]sample, int, error) {
 	oldArchive, oldErr := os.Stat(cfg.Archive)
 	walkFiles := func(visit func(e entry, n int)) {
 		wk := newWalker(walkOptions{
@@ -541,24 +601,29 @@ func sampleTree(w *Writer, cfg CreateConfig, budget int) ([][]byte, int, error) 
 		}
 	}
 
-	var sizes []int
+	var cands []candidate
 	total := 0
-	walkFiles(func(_ entry, n int) {
-		sizes = append(sizes, n)
-		total += n
-	})
-	picked := map[int]bool{}
-	for _, i := range pickSamples(sizes, budget) {
-		picked[i] = true
-	}
-
-	var samples [][]byte
-	i := 0
+	seen := map[string]bool{}
 	walkFiles(func(e entry, n int) {
-		defer func() { i++ }()
-		if !picked[i] {
+		if seen[e.Stored] {
 			return
 		}
+		seen[e.Stored] = true
+		cands = append(cands, candidate{e.Stored, pathKey(e.Stored), n})
+		total += n
+	})
+	picked := map[uint64]bool{}
+	for _, i := range pickSamples(cands, budget) {
+		picked[cands[i].key] = true
+	}
+
+	var samples []sample
+	walkFiles(func(e entry, n int) {
+		key := pathKey(e.Stored)
+		if !picked[key] {
+			return
+		}
+		delete(picked, key) // a path that the walk gives again is read once
 		// As the capture does: a link put there after the walk is not
 		// followed, or its target would go into the dictionary.
 		f, err := openWalked(e)
@@ -569,7 +634,7 @@ func sampleTree(w *Writer, cfg CreateConfig, budget int) ([][]byte, int, error) 
 		got, _ := io.ReadFull(f, buf)
 		f.Close()
 		if got > 0 {
-			samples = append(samples, buf[:got])
+			samples = append(samples, newSample(e.Stored, buf[:got]))
 		}
 	})
 	return samples, total, nil
@@ -577,41 +642,63 @@ func sampleTree(w *Writer, cfg CreateConfig, budget int) ([][]byte, int, error) 
 
 // sampleMembers is the pass before --recompress with a dictionary: the start
 // of each kept member's content, decoded.
-func sampleMembers(r *Reader, keep []format.Member, budget int) ([][]byte, int, error) {
+func sampleMembers(r *Reader, keep []format.Member, budget int) ([]sample, int, error) {
 	var members []format.Member
-	var sizes []int
+	var cands []candidate
 	total := 0
 	for _, m := range keep {
 		if m.Type.HasPayload() && m.PayloadSize() > 0 {
 			members = append(members, m)
-			sizes = append(sizes, int(min(m.PayloadSize(), sampleSize)))
-			total += sizes[len(sizes)-1]
+			n := int(min(m.PayloadSize(), sampleSize))
+			cands = append(cands, candidate{m.Path, pathKey(m.Path), n})
+			total += n
 		}
 	}
-	var samples [][]byte
-	for _, i := range pickSamples(sizes, budget) {
-		s := &sampleWriter{buf: make([]byte, 0, sizes[i])}
+	var samples []sample
+	for _, i := range pickSamples(cands, budget) {
+		s := &sampleWriter{buf: make([]byte, 0, cands[i].size)}
 		if err := r.WriteMember(&members[i], s); err != nil && !errors.Is(err, errEnoughSample) {
 			return nil, 0, err
 		}
-		samples = append(samples, s.buf)
+		samples = append(samples, newSample(members[i].Path, s.buf))
 	}
 	return samples, total, nil
 }
 
-// pickSamples chooses which of the files to sample: all of them, or every
-// k-th one, with the smallest k that keeps the samples within the budget of
-// bytes.
-func pickSamples(sizes []int, budget int) []int {
-	total := 0
-	for _, n := range sizes {
-		total += n
+// candidate is a file that may be sampled: its path, the key of its path, and
+// the size of its sample.
+type candidate struct {
+	path string
+	key  uint64
+	size int
+}
+
+// pickSamples chooses which of the files to sample: all of them, or, in the
+// order of their keys mixed with seedBudget, each one that still fits in the
+// budget of bytes. A file that does not fit is skipped, and the next may fit.
+// Equal mixed keys go in the order of the paths. It returns the positions of
+// the chosen files in cands, in ascending order, which is the walk order. The
+// choice depends on the paths and the sizes, and not on their order.
+func pickSamples(cands []candidate, budget int) []int {
+	order := make([]int, len(cands))
+	for i := range order {
+		order[i] = i
 	}
-	k := max(1, (total+budget-1)/budget)
+	slices.SortFunc(order, func(a, b int) int {
+		return cmp.Or(
+			cmp.Compare(mixKey(cands[a].key, seedBudget), mixKey(cands[b].key, seedBudget)),
+			strings.Compare(cands[a].path, cands[b].path))
+	})
 	var out []int
-	for i := 0; i < len(sizes); i += k {
+	used := 0
+	for _, i := range order {
+		if used+cands[i].size > budget {
+			continue
+		}
+		used += cands[i].size
 		out = append(out, i)
 	}
+	slices.Sort(out)
 	return out
 }
 

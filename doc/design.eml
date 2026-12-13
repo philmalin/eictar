@@ -377,10 +377,14 @@ check then refuses the archive at the end of the run.
 {b:Training is a pass before the compression.} The writer walks the paths,
 with the same filters, and makes a list of the regular files and their
 sizes. It takes the first 32 KiB of each file as a sample. When the samples
-are more than 100 times the dictionary size, it takes every k-th file, with
-the smallest k that fits. The pass walks two times: the first finds the
-files and their sizes, and the second reads the samples that the first
-chose, while the walk holds their directories ({ref t=#archiving-tree-that-other:§14.5}). For {C:train=auto}, the budget is 100 times 1 MiB,
+are more than 100 times the dictionary size, it puts the files in the order
+of a hash of their archive paths, and takes each file in that order that
+still fits in the budget. A fixed stride, such as every k-th file, can line up
+with a tree that repeats a pattern of files, such as each directory with the
+same few files: the dictionary then does not see some kinds. The pass walks
+two times: the first finds the files and their sizes, and the second reads
+the samples that the first chose, while the walk holds their directories
+({ref t=#archiving-tree-that-other:§14.5}). For {C:train=auto}, the budget is 100 times 1 MiB,
 the largest size. Thus the choice of samples depends only on the tree.
 
 {b:The trainer of klauspost/compress v1.20.3 to v1.20.5 is not deterministic.} The
@@ -462,7 +466,8 @@ default form ({ref t=#compression-selection:§10.2}). The writer:
 
 {list t=1:
   {item:
-    Holds out every fourth sample. The trainer does not see these. A sample
+    Holds out about one sample in four, those with a hash of the archive path in
+    the lowest quarter of the range. The trainer does not see these. A sample
     that the trainer saw makes a large dictionary look better than it is.
   }
   {item:

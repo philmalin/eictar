@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,12 +24,12 @@ import (
 // dictionary that is read.
 
 // jsonSamples are similar records, for which a dictionary pays.
-func jsonSamples() (samples [][]byte, total int) {
+func jsonSamples() (samples []sample, total int) {
 	for i := range 400 {
 		s := []byte(fmt.Sprintf(
 			"{\"id\": %d, \"type\": \"order\", \"status\": \"%s\", \"items\": [{\"sku\": \"SKU-%06d\", \"quantity\": %d}], \"shipping\": {\"method\": \"ground\", \"country\": \"AU\"}}\n",
 			i, []string{"pending", "paid", "shipped"}[i%3], i*7919%1000000, i%9))
-		samples = append(samples, s)
+		samples = append(samples, newSample(fmt.Sprintf("orders/o%03d.json", i), s))
 		total += len(s)
 	}
 	return samples, total
@@ -50,7 +51,7 @@ func TestUseDictionaryBudget(t *testing.T) {
 		w := &Writer{codecName: "zstd", params: codec.Params{"train": tc.train}}
 		budget := 0
 		rep := &recordingReporter{}
-		err := w.useDictionary(func(b int) ([][]byte, int, error) { budget = b; return nil, 0, nil }, rep.Warn)
+		err := w.useDictionary(func(b int) ([]sample, int, error) { budget = b; return nil, 0, nil }, rep.Warn)
 		if err != nil || budget != tc.budget {
 			t.Errorf("train=%s: %v, budget %d; want %d", tc.train, err, budget, tc.budget)
 		}
@@ -102,7 +103,7 @@ func TestChooseDictSizeFaults(t *testing.T) {
 	} {
 		trialEncoder = enc
 		w := &Writer{codecName: "zstd", params: codec.Params{"train": "on"}, concurrency: 4}
-		err := w.useDictionary(func(int) ([][]byte, int, error) { return samples, total, nil }, nil)
+		err := w.useDictionary(func(int) ([]sample, int, error) { return samples, total, nil }, nil)
 		if err == nil || !strings.Contains(err.Error(), "the encoder failed") {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -112,13 +113,16 @@ func TestChooseDictSizeFaults(t *testing.T) {
 // TestTrialParts: the held-out samples, the candidate sizes and the net
 // gain.
 func TestTrialParts(t *testing.T) {
-	var samples [][]byte
+	var samples []sample
 	for i := range 8 {
-		samples = append(samples, []byte{byte(i)})
+		samples = append(samples, newSample(fmt.Sprintf("p%d", i), []byte{byte(i)}))
 	}
 	training, held := splitHeldOut(samples)
-	if !slices.EqualFunc(held, [][]byte{{3}, {7}}, bytes.Equal) || len(training) != 6 || training[3][0] != 4 {
-		t.Errorf("held out %v, training %v", held, training)
+	if got := samplePaths(held); !slices.Equal(got, []string{"p3", "p4", "p5", "p7"}) {
+		t.Errorf("held out %v", got)
+	}
+	if got := samplePaths(training); !slices.Equal(got, []string{"p0", "p1", "p2", "p6"}) {
+		t.Errorf("training %v", got)
 	}
 
 	for _, tc := range []struct {
@@ -434,7 +438,8 @@ func sampleTreeOf(t *testing.T) (*testutil.Tree, *Writer, CreateConfig) {
 }
 
 // TestSampleTree: the samples are of the files with content, and not of the
-// archive, old or new. Over the budget, every k-th file is read.
+// archive, old or new. Over the budget, the files that a hash of the path
+// chooses are read.
 func TestSampleTree(t *testing.T) {
 	_, w, cfg := sampleTreeOf(t)
 	// The size from the open file: on Windows, a stat by path gives the size
@@ -448,8 +453,29 @@ func TestSampleTree(t *testing.T) {
 		t.Fatalf("the file that is being written, %s, is not in the tree", w.tmpPath)
 	}
 	samples, total, err := sampleTree(w, cfg, 20)
-	if err != nil || total != 40 || !slices.EqualFunc(samples, [][]byte{[]byte("aaaaaaaaaa"), []byte("cccccccccc")}, bytes.Equal) {
-		t.Errorf("samples %q, total %d, %v; want a and c of 40 bytes", samples, total, err)
+	if err != nil || total != 40 || !slices.Equal(samplePaths(samples), []string{"s/b", "s/c"}) {
+		t.Errorf("samples %v, total %d, %v; want b and c of 40 bytes", samplePaths(samples), total, err)
+	}
+	for _, s := range samples {
+		if want := strings.Repeat(path.Base(s.path), 10); string(s.data) != want {
+			t.Errorf("%s: sample %q, want %q", s.path, s.data, want)
+		}
+	}
+}
+
+// TestSampleTreeGivenTwice: a path that is given twice, as in `x x`, counts
+// once, and is read once, within the budget.
+func TestSampleTreeGivenTwice(t *testing.T) {
+	_, w, cfg := sampleTreeOf(t)
+	cfg.Paths = []string{"s/a", "s/a", "s/b", "s/b"}
+	samples, total, err := sampleTree(w, cfg, 20)
+	if err != nil || total != 20 || !slices.Equal(samplePaths(samples), []string{"s/a", "s/b"}) {
+		t.Errorf("samples %v, total %d, %v; want a and b once, of 20 bytes", samplePaths(samples), total, err)
+	}
+	cfg.Paths = []string{"s/a", "s/a"}
+	samples, total, err = sampleTree(w, cfg, 10)
+	if err != nil || total != 10 || len(samples) != 1 {
+		t.Errorf("samples %v, total %d, %v; want a once, within 10 bytes", samplePaths(samples), total, err)
 	}
 }
 
@@ -457,13 +483,13 @@ func TestSampleTree(t *testing.T) {
 // sample, not an empty one.
 func TestSampleTreeSkipsAFileThatFails(t *testing.T) {
 	_, w, cfg := sampleTreeOf(t)
-	var samples [][]byte
+	var samples []sample
 	err := withSrc(&faultFS{failOp: "read"}, &openSet{}, func() (err error) {
 		samples, _, err = sampleTree(w, cfg, 20)
 		return err
 	})
-	if err != nil || !slices.EqualFunc(samples, [][]byte{[]byte("cccccccccc")}, bytes.Equal) {
-		t.Errorf("samples %q, %v; want c alone", samples, err)
+	if err != nil || !slices.Equal(samplePaths(samples), []string{"s/c"}) {
+		t.Errorf("samples %v, %v; want s/c alone", samplePaths(samples), err)
 	}
 }
 
@@ -476,8 +502,9 @@ func TestSampleMembers(t *testing.T) {
 	tree.Text("s/z/b", 0o644, "bravo")
 	r := openDict(t, mkArchive(t, tree, false, "s"), false)
 	samples, total, err := sampleMembers(r, r.Members(), 1<<20)
-	if err != nil || total != 10 || !slices.EqualFunc(samples, [][]byte{[]byte("alpha"), []byte("bravo")}, bytes.Equal) {
-		t.Errorf("samples %q, total %d, %v", samples, total, err)
+	if err != nil || total != 10 || !slices.Equal(samplePaths(samples), []string{"s/a", "s/z/b"}) ||
+		string(samples[0].data) != "alpha" || string(samples[1].data) != "bravo" {
+		t.Errorf("samples %v, total %d, %v", samplePaths(samples), total, err)
 	}
 }
 
@@ -508,9 +535,15 @@ func TestChooseDictSizeWithNothingHeldOut(t *testing.T) {
 		trained++
 		return saved(n, p, samples, size, id)
 	}
-	samples, _ := jsonSamples()
+	all, _ := jsonSamples()
+	var samples []sample
+	for _, s := range all {
+		if !isHeldOut(s.key) && len(samples) < heldOut-1 {
+			samples = append(samples, s)
+		}
+	}
 	w := &Writer{codecName: "zstd", params: codec.Params{"train": "on"}, concurrency: 1}
-	if size, err := w.chooseDictSize(samples[:heldOut-1], 1<<20); size != 0 || err != nil || trained != 0 {
+	if size, err := w.chooseDictSize(samples, 1<<20); size != 0 || err != nil || trained != 0 {
 		t.Errorf("%d, %v, %d candidates trained; want none", size, err, trained)
 	}
 }
@@ -524,7 +557,7 @@ func TestTrainIDFault(t *testing.T) {
 	samples, total := jsonSamples()
 	w := &Writer{codecName: "zstd", params: codec.Params{"train": "16K"}}
 	rep := &recordingReporter{}
-	err := w.useDictionary(func(int) ([][]byte, int, error) { return samples, total, nil }, rep.Warn)
+	err := w.useDictionary(func(int) ([]sample, int, error) { return samples, total, nil }, rep.Warn)
 	if err != nil || len(w.index.Dicts) != 0 || len(rep.warnings) != 1 || !strings.Contains(rep.warnings[0], "no random bytes") {
 		t.Errorf("%v, dictionaries %+v, warnings %q", err, w.index.Dicts, rep.warnings)
 	}
