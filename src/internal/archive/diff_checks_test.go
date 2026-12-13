@@ -226,6 +226,80 @@ func TestDiffHardlinkToATombstone(t *testing.T) {
 	}
 }
 
+// TestDiffSeparateMembersOnOneFile: two members that are separate files in the
+// archive, and one file on disk, are a difference of the second member, with
+// the path of the first in Disk (bug review B4-4).
+func TestDiffSeparateMembersOnOneFile(t *testing.T) {
+	tree := testutil.NewTree(t)
+	tree.Text("h/a", 0o644, "the content")
+	tree.Text("h/b", 0o644, "the content")
+	settle(tree)
+	archive := mkArchive(t, tree, false, "h")
+	if err := os.Remove(tree.Path("h/b")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(tree.Path("h/a"), tree.Path("h/b")); err != nil {
+		t.Skipf("no hardlink here: %v", err)
+	}
+	settle(tree)
+	res, err := DiffArchive(DiffConfig{Archive: archive, BaseDir: tree.Root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Differences) != 1 {
+		t.Fatalf("differences %+v, want one", res.Differences)
+	}
+	if d := res.Differences[0]; d.Path != "h/b" || d.Kind != DiffHardlink || d.Disk != "h/a" || d.Archive != "" {
+		t.Errorf("difference %+v, want h/b hardlink with Disk h/a", d)
+	}
+}
+
+// TestDiffLinkOutsideTheTree: a file that has a link outside the compared
+// tree is not a difference. That link is not a fault of the archive.
+func TestDiffLinkOutsideTheTree(t *testing.T) {
+	tree := testutil.NewTree(t)
+	tree.Text("h/a", 0o644, "the content")
+	tree.Text("h/b", 0o644, "another")
+	settle(tree)
+	archive := mkArchive(t, tree, false, "h")
+	if err := os.Link(tree.Path("h/a"), filepath.Join(t.TempDir(), "outside")); err != nil {
+		t.Skipf("no hardlink here: %v", err)
+	}
+	res, err := DiffArchive(DiffConfig{Archive: archive, BaseDir: tree.Root})
+	if err != nil || len(res.Differences) != 0 {
+		t.Errorf("differences %v, %v; want none", found(res), err)
+	}
+}
+
+// TestDiffExtractedHardlinks: a tree that extraction made has no difference,
+// for a hardlink pair and for two links to a target that -d removed. Extraction
+// links the names of one content, and --diff groups them the same way.
+func TestDiffExtractedHardlinks(t *testing.T) {
+	tree := testutil.NewTree(t)
+	tree.Text("d/a", 0o644, "the content")
+	tree.Hardlink("d/b", "d/a")
+	tree.Hardlink("d/c", "d/a")
+	tree.Text("d/e", 0o644, "other")
+	tree.Hardlink("d/f", "d/e")
+	settle(tree)
+	for _, remove := range []bool{false, true} {
+		archive := mkArchive(t, tree, false, "d")
+		if remove {
+			if _, err := DeleteMembers(DeleteConfig{Archive: archive, Patterns: []string{"d/a"}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dest := t.TempDir()
+		if _, err := Extract(ExtractConfig{Archive: archive, Destination: dest, Reporter: &recordingReporter{}}); err != nil {
+			t.Fatalf("Extract: %v", err)
+		}
+		res, err := DiffArchive(DiffConfig{Archive: archive, BaseDir: dest, Reporter: &recordingReporter{}})
+		if err != nil || len(res.Differences) != 0 {
+			t.Errorf("target removed %v: differences %v, %v; want none", remove, found(res), err)
+		}
+	}
+}
+
 // TestDiffDevice: a device with other numbers is a difference.
 func TestDiffDevice(t *testing.T) {
 	if fi, err := os.Lstat("/dev/null"); err != nil || fi.Mode()&fs.ModeCharDevice == 0 {

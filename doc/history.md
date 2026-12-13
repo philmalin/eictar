@@ -981,6 +981,13 @@ but no version of eictar writes one.
   (extract), `--json` (list), and `-C` (create, append, update, extract,
   `--diff` and `--diff-extract`). A value from the configuration file does
   not cause the error.
+- `--diff` now reports two members that are separate files in the archive
+  and one file on disk (v1.1.5 review, B4-4). Before, `h/a` and `h/b` with
+  the same content, then `rm h/b; ln h/a h/b`, gave "no differences". Now
+  the second member is reported as
+  `h/b: a hardlink of h/a on disk, not in the archive`, and the exit code
+  is 1. A disk file that has a link outside the compared tree is not a
+  difference.
 - Documentation fixes from the v1.1.5 review (area 4, D1 to D15). The
   design, the README and testing.md now agree with the code. `-n` applies
   to `--repair`, and `--repair -n` takes the lock. design.eml §6.2 again

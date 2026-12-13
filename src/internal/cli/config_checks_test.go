@@ -321,6 +321,7 @@ func TestDiffRefusalsAndLines(t *testing.T) {
 		want string
 	}{
 		{archive.Difference{Kind: archive.DiffHardlink, Path: "a", Archive: "b\x1b"}, `a: not a hardlink of b\x1b`},
+		{archive.Difference{Kind: archive.DiffHardlink, Path: "a", Disk: "b\x1b"}, `a: a hardlink of b\x1b on disk, not in the archive`},
 		{archive.Difference{Kind: archive.DiffLink, Path: "l", Archive: `x\y`, Disk: "z"}, `l: link target differs: archive "x\\y", disk "z"`},
 	} {
 		if got := differenceLine(tc.d, printable); got != tc.want {

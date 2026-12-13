@@ -60,14 +60,18 @@ type DiffConfig struct {
 
 // The kinds of a Difference, in the order that a path reports them.
 const (
-	DiffMissing  = "missing"  // the member is not on disk
-	DiffExtra    = "extra"    // the disk has a path that the archive does not
-	DiffType     = "type"     // one is a file, the other a directory, ...
-	DiffSize     = "size"     // a file of another size
-	DiffContent  = "content"  // a file of the same size with other bytes
-	DiffLink     = "link"     // a symbolic link with another target
-	DiffHardlink = "hardlink" // not the same file as its hardlink target
-	DiffDevice   = "device"   // other device numbers
+	DiffMissing = "missing" // the member is not on disk
+	DiffExtra   = "extra"   // the disk has a path that the archive does not
+	DiffType    = "type"    // one is a file, the other a directory, ...
+	DiffSize    = "size"    // a file of another size
+	DiffContent = "content" // a file of the same size with other bytes
+	DiffLink    = "link"    // a symbolic link with another target
+	// DiffHardlink: with Archive set, a hardlink member that is not the same
+	// file as its target (Archive is the target). With Disk set, a member that
+	// is one file on disk with another member that the archive keeps separate
+	// (Disk is that other member).
+	DiffHardlink = "hardlink"
+	DiffDevice   = "device" // other device numbers
 	DiffMode     = "mode"
 	DiffOwner    = "owner"
 	DiffMTime    = "mtime"
@@ -357,7 +361,10 @@ type differ struct {
 	seen      map[string]bool // the members found on disk
 	extraDirs map[string]bool // the directories reported as not in the archive
 	links     []linkCheck
-	compared  int
+	// inodes holds the first member met on each disk file that has more than
+	// one name, to find separate members that are one file on disk.
+	inodes   map[inodeKey]linkedMember
+	compared int
 
 	jobs chan contentJob
 	wg   sync.WaitGroup
@@ -397,6 +404,13 @@ type contentJob struct {
 type linkCheck struct {
 	m    *format.Member
 	info os.FileInfo
+}
+
+// linkedMember is the first member met on a disk file: its path, and the ID
+// of the member that holds its content.
+type linkedMember struct {
+	path    string
+	content uint64
 }
 
 func (d *differ) add(diffs ...Difference) {
@@ -663,6 +677,10 @@ func (d *differ) visit(e entry) error {
 	if m.Type == format.TypeHardlink && sameType {
 		d.links = append(d.links, linkCheck{m: m, info: e.Info})
 	}
+	if sameType && (m.Type == format.TypeReg || m.Type == format.TypeHardlink) &&
+		e.Kind == kindFile && e.Sys.HasID && e.Sys.Nlink > 1 {
+		d.checkOneInode(m, e)
+	}
 	if d.updateHeap != nil {
 		d.updateHeap()
 	}
@@ -677,6 +695,26 @@ func (d *differ) visit(e entry) error {
 		d.progress.Advance(int64(c.Size))
 	}
 	return nil
+}
+
+// checkOneInode finds a disk file that has the names of two members that
+// hold different content: the archive has two files, and the disk has one.
+// Extraction links the names of one content (a hardlink and its target, or
+// two links to one target, live or not), and nothing else.
+func (d *differ) checkOneInode(m *format.Member, e entry) {
+	key := inodeKey{e.Sys.Dev, e.Sys.Ino}
+	id := contentOf(m, d.byID).ID
+	first, ok := d.inodes[key]
+	if !ok {
+		if d.inodes == nil {
+			d.inodes = map[inodeKey]linkedMember{}
+		}
+		d.inodes[key] = linkedMember{path: m.Path, content: id}
+		return
+	}
+	if first.content != id {
+		d.add(Difference{Path: m.Path, Kind: DiffHardlink, Disk: first.path})
+	}
 }
 
 // checkHardlinks checks that each hardlink on disk is the same file as its

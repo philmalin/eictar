@@ -2570,6 +2570,14 @@ update), <code>-O</code>, <code>-k</code>, <code>--overwrite</code> and
 <code>-C</code> (create, append, update, extract, <code>--diff</code>
 and <code>--diff-extract</code>). A value from the configuration file
 does not cause the error.</li>
+<li><code>--diff</code> now reports two members that are separate files
+in the archive and one file on disk (v1.1.5 review, B4-4). Before,
+<code>h/a</code> and <code>h/b</code> with the same content, then
+<code>rm h/b; ln h/a h/b</code>, gave “no differences”. Now the second
+member is reported as
+<code>h/b: a hardlink of h/a on disk, not in the archive</code>, and the
+exit code is 1. A disk file that has a link outside the compared tree is
+not a difference.</li>
 <li>Documentation fixes from the v1.1.5 review (area 4, D1 to D15). The
 design, the README and testing.md now agree with the code.
 <code>-n</code> applies to <code>--repair</code>, and

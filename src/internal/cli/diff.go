@@ -88,6 +88,7 @@ func differenceLine(d archive.Difference, show func(string) string) string {
 	d.Path = show(d.Path)
 	if d.Kind == archive.DiffHardlink {
 		d.Archive = show(d.Archive)
+		d.Disk = show(d.Disk)
 	}
 	names := make([]string, len(d.Names))
 	for i, n := range d.Names {
@@ -114,6 +115,9 @@ func differenceLine(d archive.Difference, show func(string) string) string {
 	case archive.DiffContent:
 		return d.Path + ": content differs"
 	case archive.DiffHardlink:
+		if d.Disk != "" {
+			return fmt.Sprintf("%s: a hardlink of %s on disk, not in the archive", d.Path, d.Disk)
+		}
 		return fmt.Sprintf("%s: not a hardlink of %s", d.Path, d.Archive)
 	case archive.DiffXattrs:
 		return fmt.Sprintf("%s: extended attributes differ: %s", d.Path, strings.Join(d.Names, ", "))

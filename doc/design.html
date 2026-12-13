@@ -4573,6 +4573,16 @@ these items:</div>
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
+    For regular files and hardlinks, that two separate members are not one
+    file on disk. Two names of one content (a hardlink and its target, or
+    two links to one target) can be one file, as extraction makes them. The
+    program only looks at disk files that have more than one name. It
+    reports the second member, and names the first member that it met on the
+    same file. A link to a file outside the compared tree is not a
+    difference.
+  </div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par">
     The mode, except for a symbolic link (<a href = "#symbolic-links">§7.6</a>).
   </div>
   </li>
