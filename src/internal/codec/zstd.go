@@ -18,12 +18,19 @@ func init() { Register(zstdFactory{}) }
 // zstd parameter ranges. The level range matches the zstd command line so a
 // number a user already knows means the same thing here.
 //
-// The library has four speeds, not 22 levels: 1-2 is its fastest, 3-5 its
-// default, 6-9 better, and 10-22 best (EncoderLevelFromZstd). Thus 12 and 19
-// give the same archive. The default is 12, the best speed: about 5% smaller
-// than 3 on source code, and about 3.4 times slower to create, with the same
-// extraction speed (doc/design.eml 10.2). 12 rather than 19, so that it stays
-// a sensible level if the library gains finer ones.
+// The library has four speeds, not 22 levels, in v1.20.5: 1-2 is its fastest,
+// 3-5 its default, 6-9 better, and 10-22 best (EncoderLevelFromZstd). Thus 12
+// and 19 give the same archive. A later version of the library adds a fifth
+// speed, ultra, for 18 to 22. It is about 2 to 8 times as long to create as
+// best, depending on the settings, and about 1% smaller, so with it 19 gives
+// another archive than 12. The speed tables (zstdSpeeds) are keyed by the
+// speed's name, so this code builds with both, and a speed that is not in
+// them is an error.
+//
+// The default is 12, the best speed: about 5% smaller than 3 on source code,
+// and about 3.4 times slower to create, with the same extraction speed
+// (doc/design.eml 10.2). 12 rather than 19, so that it stays a sensible level
+// if the library gains finer ones.
 const (
 	zstdLevelMin, zstdLevelMax, zstdLevelDefault = 1, 22, 12
 	zstdLongMin, zstdLongMax                     = 10, 30
@@ -116,7 +123,11 @@ func (f zstdFactory) newEncoderWith(p Params, o EncoderOptions) (Encoder, error)
 	// so a window larger than the chunk holds nothing, but the library
 	// allocates it: 300 MB for each state at long=27. A window of the chunk,
 	// rounded up to a power of 2, gives the same result.
-	if w := zstdWindow(window, level, o.MaxChunk); w != window || window != 0 {
+	w, err := zstdWindow(window, level, o.MaxChunk)
+	if err != nil {
+		return nil, err
+	}
+	if w != window || window != 0 {
 		opts = append(opts, zstd.WithWindowSize(w))
 	}
 	if dictionary != nil {
@@ -345,9 +356,13 @@ func (z *zstdDecoder) Close() error {
 // zstdWindow is the window that the encoder uses: the one asked for (0: the
 // library's for the level), but no larger than a chunk needs. The library
 // takes a power of 2 from 1 KiB to 512 MiB.
-func zstdWindow(window, level, maxChunk int) int {
+func zstdWindow(window, level, maxChunk int) (int, error) {
+	speed, err := zstdSpeedOf(level)
+	if err != nil {
+		return 0, err
+	}
 	if window == 0 {
-		window = zstdLevelWindow(level)
+		window = speed.window
 	}
 	if maxChunk > 0 {
 		need := 1 << 10
@@ -356,15 +371,42 @@ func zstdWindow(window, level, maxChunk int) int {
 		}
 		window = min(window, need)
 	}
-	return window
+	return window, nil
 }
 
-// zstdLevelWindow is the library's window for each of its speeds.
-func zstdLevelWindow(level int) int {
-	if zstd.EncoderLevelFromZstd(level) == zstd.SpeedBestCompression {
-		return 8 << 20
+// zstdSpeed is what eictar knows about one speed of the library: its window,
+// and the memory of one encoder state (see encodeMemory).
+type zstdSpeed struct {
+	window int // the library's default window
+	// base is the memory of a state beyond two buffers of the window, for a
+	// window of 4 MiB or less. wideBase is the same for a larger window, when
+	// that is not the same as base: the tables of ultra grow with the window.
+	base, wideBase int64
+	// dict is the memory that a dictionary adds.
+	dict int64
+}
+
+// zstdSpeeds has one row for each speed of the library, by the name that it
+// gives the speed. It is keyed by name, not by the library's constants, so
+// that this code builds with a release that does not have all the speeds
+// (ultra comes after v1.20.5). A speed that is not here is an error
+// (zstdSpeedOf), not a guess. TestZstdSpeedsAreKnown checks every level.
+var zstdSpeeds = map[string]zstdSpeed{
+	"fastest": {window: 4 << 20, base: 1 << 20, dict: 1 << 20},
+	"default": {window: 4 << 20, base: 4 << 20, dict: 2 << 20},
+	"better":  {window: 4 << 20, base: 7 << 20, dict: 5 << 20},
+	"best":    {window: 8 << 20, base: 36 << 20, dict: 36 << 20},
+	"ultra":   {window: 8 << 20, base: 52 << 20, wideBase: 84 << 20, dict: 11 << 20},
+}
+
+// zstdSpeedOf is the row of the speed that the library gives a level.
+func zstdSpeedOf(level int) (zstdSpeed, error) {
+	name := zstd.EncoderLevelFromZstd(level).String()
+	s, ok := zstdSpeeds[name]
+	if !ok {
+		return zstdSpeed{}, fmt.Errorf("parameter level: the zstd library gives level %d the speed %q, which this program does not know", level, name)
 	}
-	return 4 << 20
+	return s, nil
 }
 
 // encodeMemory is what one encoder state holds, from measurements: a base for
@@ -376,6 +418,18 @@ func zstdLevelWindow(level int) int {
 // the library keeps tables for it beside the tables of the state, and the
 // heap grew by 0.5, 1.5, 4.4 and 35 MB (a dictionary of 64 KiB or 1 MiB, the
 // same growth for both). The extra is that, rounded up.
+//
+// Ultra was measured the same way with the fork of the library that has it, in
+// a later pass: 57.4 MiB with a window of 4 MiB, 97.4 MiB with a window of 8
+// MiB, and 9.4 MiB more with a dictionary of 1 MiB (0.9 with one of 64 KiB).
+// The same program gave 42.6 MiB for the best speed, 1.3 MiB below the first
+// pass, so 1.3 MiB is added before the round up. The tables of ultra grow with
+// the window, up to 8 MiB, and the best speed does not. A later check on
+// .gocache input, to 50 frames, found the ultra state about 1 MiB above the
+// two-call numbers, so the rows are steady-state numbers after many frames:
+// 52 MiB, 84 MiB with a window above 4 MiB, and 11 MiB for a dictionary of 1
+// MiB. The library's note of 80 MB more with a dictionary is for dictionaries
+// up to 8 MiB, and eictar caps them at 1 MiB.
 func (zstdFactory) encodeMemory(p Params, maxChunk int, dict bool) (int64, error) {
 	level, err := intParam(p, "level", zstdLevelDefault, zstdLevelMin, zstdLevelMax)
 	if err != nil {
@@ -389,22 +443,22 @@ func (zstdFactory) encodeMemory(p Params, maxChunk int, dict bool) (int64, error
 	if _, ok := p["long"]; ok {
 		window = 1 << long
 	}
-	speed := zstd.EncoderLevelFromZstd(level)
-	base := map[zstd.EncoderLevel]int64{
-		zstd.SpeedFastest:           1 << 20,
-		zstd.SpeedDefault:           4 << 20,
-		zstd.SpeedBetterCompression: 7 << 20,
-		zstd.SpeedBestCompression:   36 << 20,
-	}[speed]
-	if dict {
-		base += map[zstd.EncoderLevel]int64{
-			zstd.SpeedFastest:           1 << 20,
-			zstd.SpeedDefault:           2 << 20,
-			zstd.SpeedBetterCompression: 5 << 20,
-			zstd.SpeedBestCompression:   36 << 20,
-		}[speed]
+	speed, err := zstdSpeedOf(level)
+	if err != nil {
+		return 0, err
 	}
-	return base + 2*int64(zstdWindow(window, level, maxChunk)), nil
+	w, err := zstdWindow(window, level, maxChunk)
+	if err != nil {
+		return 0, err
+	}
+	base := speed.base
+	if w > 4<<20 && speed.wideBase != 0 {
+		base = speed.wideBase
+	}
+	if dict {
+		base += speed.dict
+	}
+	return base + 2*int64(w), nil
 }
 
 // window is the long window that p asks for, or 0 when p does not set long.

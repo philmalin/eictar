@@ -905,6 +905,13 @@ compresses at the same time, and about 80 MB with a dictionary. The program
 makes such a state only when a worker needs one, and no more of them than fit
 in a sixteenth of the RAM, or in half of
 .BR \-\-memory\-limit .
+A later version of the zstd library has a fifth speed, ultra, for the levels 18
+to 22. With it,
+.B level=19
+makes a smaller archive than
+.BR level=12 ,
+in more time, and holds about 60 MB for each worker (100 MB with a window
+above 4 MiB).
 .IP
 .B train
 makes a dictionary from the start of each file before the compression, and

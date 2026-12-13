@@ -3529,6 +3529,21 @@ Go sources and module files, with 32 CPUs, gave these results:
 | 12 or 19 | best | 90.4 MB | 0.72 s | 0.09 s |
 }
 
+{b:A later version of the library has a fifth speed.} The release in {C:go.mod},
+v1.20.5, has the four speeds above, and the text above is true for it. A later
+version adds {C:ultra} for the levels 18 to 22, so that {C:level=19} gives another
+archive than {C:level=12}. The program knows the memory and the window of
+{C:ultra} (a window of 8 MiB, and 52 MB of state, or 84 MB with a window above
+4 MiB, and 11 MB more with a dictionary). The speed tables of the program are
+keyed by the name of the speed, so the program builds with both versions. A speed
+that is not in the tables is an error, not a memory of 0. A measurement with a
+fork of the library that has {C:ultra}, on 635 MB of the Go module cache with 32
+CPUs, gave an archive 1.3% smaller at {C:level=19} than at {C:level=12}, and a
+create that took about 2 to 8 times as long, depending on the settings: 1.21 s
+and 6.32 s with no limit, 2.1 s and 16.0 s with {C:--memory-limit 512M}, and 4.4 s
+and 9.8 s with {C:train=64K}. The peaks under {C:--memory-limit 512M} were 558 MB
+and 575 MB. On the {C:src/} directory of the program, the archive was 4.5% smaller.
+
 {b:The default level is 12}, the best speed. It is approximately 5% smaller
 than level 3, and a create takes approximately 3.4 times as long. The speed
 of extraction does not change. The default is 12, not 19, so that it stays a sensible level if the

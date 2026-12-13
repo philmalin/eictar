@@ -1178,3 +1178,18 @@ but no version of eictar writes one.
   a pair, the old layout made another device, and `create` stored the numbers
   wrongly. Now `meta` has the codec of FreeBSD 12 (`sys/types.h`) for
   both the node that is made and the numbers that are read.
+- The zstd speed tables are keyed by the name of the speed, and know the
+  `ultra` speed of a later version of klauspost/compress (levels 18 to 22).
+  The tables were keyed by the constants of the library, and a speed that was
+  not in them gave a memory of 0. With a library that has ultra, a create at
+  `level=19` held 1.72 GB with `--memory-limit 512M`, where level 12 held
+  0.57 GB. Now `ultra` has a row (window 8 MiB, 52 MB of base, or 84 MB for a
+  window above 4 MiB, and 11 MB more with a dictionary), and a speed that has
+  no row is an error, not a 0. The release in go.mod, v1.20.5, has
+  no ultra speed and does not change. With a library that has ultra, a create
+  of the Go module cache (635 MB, 32 CPUs) at `level=19` took about 2 to 8
+  times as long as at 12, depending on the settings (1.21 s and 6.32 s with
+  no limit, 2.1 s and 16.0 s with `--memory-limit 512M`, 4.4 s and 9.8 s with
+  `train=64K`), and made an archive 1.3% smaller. The peaks with
+  `--memory-limit 512M` were 558 MB and 575 MB. No format change
+  (design.eml §10.2).

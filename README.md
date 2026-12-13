@@ -146,7 +146,8 @@ eictar --list-codecs                       # every codec and its parameters
 
 The zstd library of eictar has four speeds, not 22 levels. Levels 1 and 2
 are the fastest, 3 to 5 the default speed, 6 to 9 better, and 10 to 22 the
-best. Thus `level=12` and `level=19` make the same archive. On source code,
+best. Thus `level=12` and `level=19` make the same archive. (A later version
+of the library makes 18 to 22 a slower, smaller ultra speed.) On source code,
 level 12 is about 5% smaller than level 3 and about 3 times slower to
 create. Extraction is as fast at every level.
 

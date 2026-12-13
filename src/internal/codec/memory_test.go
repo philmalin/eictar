@@ -250,8 +250,12 @@ func TestZstdPoolGivesTheLibraryFrames(t *testing.T) {
 			samples = append(samples, c[o:o+2000])
 		}
 	}
-	for _, level := range []int{1, 3, 7, 12} {
+	for _, level := range []int{1, 3, 7, 12, 19} {
 		p := Params{"level": fmt.Sprint(level)}
+		window, err := zstdWindow(0, level, chunk)
+		if err != nil {
+			t.Fatal(err)
+		}
 		dict, err := TrainDict("zstd", p, samples, 16<<10, 99)
 		if err != nil {
 			t.Fatal(err)
@@ -260,7 +264,7 @@ func TestZstdPoolGivesTheLibraryFrames(t *testing.T) {
 			opts := []zstd.EOption{
 				zstd.WithEncoderLevel(zstd.EncoderLevelFromZstd(level)),
 				zstd.WithEncoderConcurrency(4),
-				zstd.WithWindowSize(zstdWindow(0, level, chunk)),
+				zstd.WithWindowSize(window),
 			}
 			if d != nil {
 				opts = append(opts, zstd.WithEncoderDict(d))
@@ -314,6 +318,64 @@ func TestEncodeMemoryDictionary(t *testing.T) {
 	}
 	if got, _ := EncodeMemory("xz", nil, 4*mib, true); got != 7*4*mib+2*mib {
 		t.Errorf("xz with a dictionary flag: %d, want the same as without", got)
+	}
+}
+
+// TestZstdSpeedsAreKnown: every level gets a speed that the tables know. A
+// library with a speed that eictar does not know (ultra came after v1.20.5)
+// would otherwise give a memory of 0.
+func TestZstdSpeedsAreKnown(t *testing.T) {
+	for level := zstdLevelMin; level <= zstdLevelMax; level++ {
+		name := zstd.EncoderLevelFromZstd(level).String()
+		if _, ok := zstdSpeeds[name]; !ok {
+			t.Errorf("level %d: the library speed %q is not in zstdSpeeds", level, name)
+		}
+		if _, err := EncodeMemory("zstd", Params{"level": fmt.Sprint(level)}, 4<<20, false); err != nil {
+			t.Errorf("level %d: %v", level, err)
+		}
+	}
+}
+
+// TestZstdUnknownSpeedIsAnError: a speed that is not in the tables is an
+// error from the memory and from the encoder, before any work.
+func TestZstdUnknownSpeedIsAnError(t *testing.T) {
+	best := zstdSpeeds["best"]
+	delete(zstdSpeeds, "best")
+	defer func() { zstdSpeeds["best"] = best }()
+	p := Params{"level": "12"}
+	if got, err := EncodeMemory("zstd", p, 4<<20, false); err == nil {
+		t.Errorf("EncodeMemory of an unknown speed: %d, no error", got)
+	}
+	if _, err := NewEncoderWith("zstd", p, EncoderOptions{Concurrency: 1, MaxChunk: 4 << 20}); err == nil {
+		t.Error("an encoder for an unknown speed was made")
+	}
+	if _, err := NewEncoderWith("zstd", Params{"level": "12", "long": "20"}, EncoderOptions{Concurrency: 1}); err == nil {
+		t.Error("an encoder for an unknown speed, with long, was made")
+	}
+}
+
+// TestEncodeMemoryUltra: the numbers of the ultra speed, measured with a
+// library that has it (see encodeMemory). With a window of 4 MiB or less, and
+// with a window of 8 MiB, whose tables are larger.
+func TestEncodeMemoryUltra(t *testing.T) {
+	if zstd.EncoderLevelFromZstd(19).String() != "ultra" {
+		t.Skip("the library has no ultra speed")
+	}
+	const mib = 1 << 20
+	for _, tc := range []struct {
+		chunk int
+		dict  bool
+		want  int64
+	}{
+		{4 * mib, false, 52*mib + 2*4*mib},
+		{4 * mib, true, 63*mib + 2*4*mib},
+		{8 * mib, false, 84*mib + 2*8*mib},
+		{8 * mib, true, 95*mib + 2*8*mib},
+	} {
+		got, err := EncodeMemory("zstd", Params{"level": "19"}, tc.chunk, tc.dict)
+		if err != nil || got != tc.want {
+			t.Errorf("level 19, chunks of %d, dictionary %v: %d, %v; want %d", tc.chunk, tc.dict, got, err, tc.want)
+		}
 	}
 }
 

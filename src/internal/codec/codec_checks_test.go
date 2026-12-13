@@ -284,7 +284,7 @@ func TestEncodeMemoryEdges(t *testing.T) {
 		{"zstd", Params{"level": "1"}, 4 * mib, 1*mib + 2*4*mib},
 		{"zstd", Params{"level": "3"}, 4 * mib, 4*mib + 2*4*mib},
 		{"zstd", Params{"level": "7"}, 4 * mib, 7*mib + 2*4*mib},
-		{"zstd", Params{"level": "19"}, 0, 36*mib + 2*8*mib},
+		{"zstd", Params{"level": "12"}, 0, 36*mib + 2*8*mib}, // best (19 is ultra with a newer library)
 		{"zstd", Params{"level": "3", "long": "27"}, 4 * mib, 4*mib + 2*4*mib},
 		{"xz", nil, 0, 7*8*mib + 2*mib},
 		{"s2", nil, 4 * mib, 2*4*mib + mib},
