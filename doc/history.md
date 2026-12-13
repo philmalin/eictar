@@ -1212,3 +1212,9 @@ but no version of eictar writes one.
   `train=64K`), and made an archive 1.3% smaller. The peaks with
   `--memory-limit 512M` were 558 MB and 575 MB. No format change
   (design.eml §10.2).
+- The documents now say that a state of the best speed has a fixed size, about
+  34 MiB of tables in the library, whatever the size of the input. A small
+  tree with many workers has a large peak: on `src/` (2.7 MB) at level 12,
+  157 MB with `-j4` and 1,098 MB with `-j32`, and 87 MB with
+  `-j32 --memory-limit 256M`. A lower `-j` or a `--memory-limit` avoids the
+  cost, and the archive is the same. No code change (design.eml §8.2).

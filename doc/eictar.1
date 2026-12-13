@@ -913,6 +913,11 @@ compresses at the same time, and about 80 MB with a dictionary. The program
 makes such a state only when a worker needs one, and no more of them than fit
 in a sixteenth of the RAM, or in half of
 .BR \-\-memory\-limit .
+The state has the same size for a small file. On a small tree, a lower
+.B \-j
+or
+.B \-\-memory\-limit
+avoids the cost, and the archive is the same.
 A later version of the zstd library has a fifth speed, ultra, for the levels 18
 to 22. With it,
 .B level=19
