@@ -120,6 +120,9 @@ type Writer struct {
 	params      codec.Params
 	concurrency int
 	addedCodec  bool
+	// memoryLimit is --memory-limit, or 0. The dictionary training keeps
+	// within it (fitInput and limitTraining in dict.go).
+	memoryLimit int64
 	// dedup finds content that the archive holds already (doc/design.eml
 	// 4.3). It is nil under --no-dedup, and for a compact.
 	dedup *dedup

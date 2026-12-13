@@ -3,7 +3,9 @@ package codec
 import (
 	"bytes"
 	"fmt"
+	"math/rand/v2"
 	"runtime"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -376,6 +378,123 @@ func TestEncodeMemoryUltra(t *testing.T) {
 		if err != nil || got != tc.want {
 			t.Errorf("level 19, chunks of %d, dictionary %v: %d, %v; want %d", tc.chunk, tc.dict, got, err, tc.want)
 		}
+	}
+}
+
+// randomSamples are n samples of 32 KiB that do not repeat: lines of words
+// from a vocabulary of random words, and in each sixteenth sample, random text
+// like a hash or a compressed file. The trainer's maps grow with the hashes
+// that differ, and sourceLike repeats too much to make them grow.
+func randomSamples(n int) [][]byte {
+	rng := rand.New(rand.NewPCG(1, 2))
+	word := func() string {
+		b := make([]byte, 3+rng.IntN(7))
+		for i := range b {
+			b[i] = byte('a' + rng.IntN(26))
+		}
+		return string(b)
+	}
+	vocab := make([]string, 600)
+	for i := range vocab {
+		vocab[i] = word()
+	}
+	const size = 32 << 10
+	out := make([][]byte, n)
+	for i := range out {
+		b := make([]byte, 0, size)
+		for len(b) < size {
+			if i%16 == 15 {
+				b = append(b, byte(' '+rng.IntN(95)))
+				continue
+			}
+			b = append(b, vocab[rng.IntN(len(vocab))]...)
+			b = append(b, ' ', byte('0'+rng.IntN(10)), '\n')
+		}
+		out[i] = b[:size]
+	}
+	return out
+}
+
+// trainPeak is the peak of the heap in use during a train call, less the heap
+// in use before it. The heap in use is the live data and the garbage that the
+// collector has not freed.
+//
+// soft is the soft memory limit of the runtime while it runs, as the writer
+// sets it, or 0 for none. The model holds with it.
+func trainPeak(t *testing.T, in [][]byte, dictSize int, soft int64) int64 {
+	t.Helper()
+	if soft > 0 {
+		defer debug.SetMemoryLimit(debug.SetMemoryLimit(soft))
+	}
+	runtime.GC()
+	var base runtime.MemStats
+	runtime.ReadMemStats(&base)
+	var peak atomic.Uint64
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			var m runtime.MemStats
+			runtime.ReadMemStats(&m)
+			if m.HeapInuse > peak.Load() {
+				peak.Store(m.HeapInuse)
+			}
+			select {
+			case <-stop:
+				return
+			case <-time.After(10 * time.Millisecond): // ReadMemStats stops the world
+			}
+		}
+	}()
+	start := time.Now()
+	_, err := TrainDict("zstd", nil, in, dictSize, 40000)
+	t.Logf("trained %d samples for a dictionary of %d in %v", len(in), dictSize, time.Since(start).Round(time.Second))
+	close(stop)
+	<-done
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int64(peak.Load()) - int64(base.HeapInuse)
+}
+
+// TestTrainMemory: the estimate is above the peak heap in use of a train
+// call, with the soft memory limit that the writer sets (the estimate plus
+// the input). In the tight case it is not more than twice the peak either, so
+// that halving the constants fails the test. The loose cases are a small
+// input, and a dictionary larger than the input. The tight case is 25 MiB of
+// input with a dictionary of 256 KiB, which has the least margin of the cases
+// measured, and it is skipped when it would be slow (-short, -race). A codec
+// with no dictionaries is an error.
+func TestTrainMemory(t *testing.T) {
+	for _, tc := range []struct {
+		mib, dict int
+		slow      bool
+	}{
+		{1, 64 << 10, false},
+		{1, 1 << 20, false},
+		{25, 256 << 10, true},
+	} {
+		if tc.slow && (testing.Short() || raceDetector) {
+			continue
+		}
+		in := randomSamples(tc.mib * 32) // 32 samples for each MiB
+		want, err := TrainMemory("zstd", nil, int64(tc.mib)<<20, int64(tc.dict))
+		got := trainPeak(t, in, tc.dict, want+int64(tc.mib)<<20)
+		// The tight case also checks that the estimate is not more than twice
+		// the peak, so that constants that are too low or too high fail.
+		if err != nil || got > want || (tc.slow && got < want/2) {
+			t.Errorf("%d MiB of samples, dictionary of %d: the peak is %d MiB, the estimate %d MiB (%v); want the peak below it, and above half of it for the tight case",
+				tc.mib, tc.dict, got>>20, want>>20, err)
+		}
+	}
+	small, _ := TrainMemory("zstd", nil, 1<<20, 1<<10)
+	more, _ := TrainMemory("zstd", Params{"level": "3"}, 64<<20, 1<<10)
+	larger, _ := TrainMemory("zstd", nil, 1<<20, 1<<20)
+	if small <= 0 || more <= small || larger <= small {
+		t.Errorf("the estimate is %d for 1 MiB, %d for 64 MiB, %d with a larger dictionary", small, more, larger)
+	}
+	if got, err := TrainMemory("xz", nil, 1<<20, 1<<10); err == nil {
+		t.Errorf("xz has no dictionaries, and the estimate is %d, no error", got)
 	}
 }
 

@@ -524,6 +524,54 @@ func (f zstdFactory) train(p Params, samples [][]byte, size int, id uint32) ([]b
 	return nil, fmt.Errorf("the dictionary trainer could not keep the dictionary within %d bytes", size)
 }
 
+// The peak live heap of the trainer, for samples of inputBytes and a
+// dictionary of dictSize bytes: zstdTrainFixed, plus zstdTrainPerByte times
+// the input, plus zstdTrainPerDictByte times the dictionary, which counts at
+// most a quarter of the input. The input part is the maps of the hashes of
+// the samples. The dictionary part is the entries that the trainer keeps for
+// the dictionary, each with two maps. The fixed part is the encoder that the
+// trainer uses at the end, and room for the garbage that is not freed yet.
+//
+// The model holds with the soft memory limit that the writer sets while it
+// trains, which is the estimate plus the input (Writer.limitTraining).
+// Without it, the garbage of the maps grows more: 721 MiB at 25 MiB with a
+// dictionary of 256 KiB, and 1327 MiB at 50 MiB with 512 KiB.
+//
+// Measured with klauspost/compress v1.20.5 (HashBytes 6, level 3) on 32 KiB
+// samples of files of the module cache: the peak of the heap in use less its
+// start, in MiB:
+//
+//	input     dict 4 KiB   dict 110 KiB   dict 1 MiB
+//	 1 MiB        41             69            132
+//	 4 MiB       154            187            334
+//	16 MiB       249            290            607
+//	64 MiB       349            347            589
+//
+// And on text that does not repeat (randomSamples in the tests), with the
+// soft limit set, against the estimate, in MiB:
+//
+//	input / dict    peak   estimate   margin
+//	1.6 / 16 KiB      71        169     138%
+//	1 / 1 MiB         72        303     320%
+//	16 / 1 MiB       699       1038      48%
+//	25 / 256 KiB     620        735      19%
+//	50 / 512 KiB    1094       1340      22%
+//	100 / 1 MiB     1864       2550      37%
+//
+// The estimate is at least 15% above each value. It is much larger than the
+// peak for large inputs, where the maps hold the same hashes many times.
+const (
+	zstdTrainFixed       = 130 << 20
+	zstdTrainPerByte     = 18
+	zstdTrainPerDictByte = 620
+)
+
+// trainMemory is the estimate of train. It does not depend on the level.
+func (zstdFactory) trainMemory(_ Params, inputBytes, dictSize int64) int64 {
+	inputBytes = max(inputBytes, 0)
+	return zstdTrainFixed + zstdTrainPerByte*inputBytes + zstdTrainPerDictByte*min(max(dictSize, 0), inputBytes/4)
+}
+
 // buildZstdDict is the trainer of the library. A test replaces it with one
 // that panics: since klauspost/compress v1.20.2, no input that is known
 // makes the trainer panic.

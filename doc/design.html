@@ -2185,6 +2185,47 @@ costs as much as all the smaller ones together, and the rule lets only one
 run. More parallel candidates made the measurement slower, not faster.
 Results after the stop point are not used, so the choice does not depend on
 <tt class="code">-j</tt>.</div>
+<div class="par"><b><tt class="code">--memory-limit</tt> bounds the training.</b> The samples stay in memory during
+the training, and the trainer holds many times its input: the library
+builds maps of the hashes of the samples, and entries for the dictionary.
+The writer estimates the peak live heap of the trainer as 130 MiB, plus 18
+times its input, plus 620 times the dictionary size, which counts at most a
+quarter of the input. The constants come from measurements of one trainer
+call on samples of the module cache with klauspost/compress v1.20.5, and on
+text that does not repeat. The model holds with the soft memory limit that
+eictar sets while it trains (below), and not without it: with no soft limit,
+the garbage of the maps made a peak of 721 MiB at 25 MiB of input and a
+dictionary of 256 KiB, against 620 MiB with it. With the soft limit, the
+estimate is 19% to 320% above each value measured, and a test checks the
+tightest case, 25 MiB of input with a dictionary of 256 KiB. With the limit,
+the sample budget is the largest that makes the samples and the estimate fit
+in the limit, for the largest dictionary that the size can give (the size of
+<tt class="code">train=SIZE</tt>, and 1 MiB for <tt class="code">train=auto</tt>). It is at least 1 MiB, and never
+more than the budget without a limit. For <tt class="code">train=auto</tt>, each candidate
+trains on the input that fits for its own size, with the budget held and two
+candidates at once, and the final training takes the input that fits for the
+chosen size. While it trains, the writer sets the soft memory limit of the Go
+runtime to the memory that the fits accepted: the budget held, plus the larger
+of the final training and two trainers of the candidates, plus the memory in
+use apart from the samples, and at least <tt class="code">--memory-limit</tt>. When every fit
+succeeded, it is not above <tt class="code">--memory-limit</tt> plus the memory in use apart
+from the samples. A floor can make it more. This keeps the garbage of the
+trainer from growing to the size of its live data. Without
+<tt class="code">--memory-limit</tt>, or with <tt class="code">GOMEMLIMIT</tt> set, nothing changes. When the limit
+cuts the samples below 100 times the dictionary size, the writer prints a
+notice, and the dictionary can be worse. When the limit is small, the budget
+is the 1 MiB floor, and the training can go over the limit. The floor applies to a
+limit below 149 MiB plus 620 times the dictionary size, which counts up to 256 KiB: 304 MiB
+for <tt class="code">train=1M</tt> and <tt class="code">train=auto</tt>, and 159 MiB for <tt class="code">train=16K</tt>. For
+<tt class="code">train=auto</tt>, the trials of the candidates of 128 KiB and more have a
+floor of their own, 512 KiB of input. For a limit from 304 MiB to about 435
+MiB, two such trainers need more than the limit, up to 130 MiB more, and those
+trials can go past it. The budget depends only on the limit and the sizes, so
+the same limit gives the same samples on each run, for any <tt class="code">-j</tt>. On the module
+cache with <tt class="code">train=1M --memory-limit 256M</tt>, the peak went from 0.86 GB to
+0.34 GB. The same create with no dictionary peaks at 0.31 GB. The compression
+that follows does not add to this: the training ends before the encoders
+start.</div>
 <div class="par"><b>Other settings were worse.</b> Candidates trained on 10 times their size
 chose worse sizes. Trial compression at level 3 chose worse sizes, +4.6% at
 worst. The final dictionary needs 100 times its size: a dictionary from 20
@@ -3633,6 +3674,10 @@ close to one state plus two chunks costs time, because the data in flight is
 small and the collector runs often: 3 files of 300 MB of random data with
 <tt class="code">--memory-limit 64M</tt> took 25% to 30% more wall time and 45% to 60% more CPU
 than before, and the process used a third of the memory.</div>
+<div class="par">The training of a dictionary (<tt class="code">zstd:train</tt>) comes before the compression, and
+<tt class="code">--memory-limit</tt> bounds it too: the samples and the trainer must fit in the
+limit, down to a floor of 1 MiB of samples (<a href = "#dictionaries-m10">§4.2</a>). The
+encoders are not counted again, because the training ends before they start.</div>
 <div class="par"><b>The soft memory limit of a create.</b> While the pipeline of a create, an
 append or <tt class="code">--recompress</tt> runs, the program sets the soft memory limit of the
 Go runtime. At the start, the limit is the memory in use, plus the budget, plus

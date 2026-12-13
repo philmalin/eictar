@@ -297,6 +297,9 @@ type dictFactory interface {
 	// trainSize is the dictionary size that p asks for, TrainAuto, or 0.
 	trainSize(p Params) (int, error)
 	train(p Params, samples [][]byte, size int, id uint32) ([]byte, error)
+	// trainMemory is the peak live heap of train for inputBytes of samples
+	// and a dictionary of dictSize bytes.
+	trainMemory(p Params, inputBytes, dictSize int64) int64
 	dictID(dict []byte) (uint32, error)
 }
 
@@ -336,6 +339,26 @@ func TrainDict(name string, p Params, samples [][]byte, size int, id uint32) ([]
 		return nil, fmt.Errorf("codec %s has no dictionaries", name)
 	}
 	return df.train(p, samples, size, id)
+}
+
+// TrainMemory estimates the peak live heap of the dictionary trainer for
+// inputBytes of samples and a dictionary of dictSize bytes, not counting the
+// samples. The writer uses it to keep the training within --memory-limit
+// (doc/design.eml 4.2). The estimate comes from measurements and is rounded
+// up. It fails for a codec with no dictionaries.
+func TrainMemory(name string, p Params, inputBytes, dictSize int64) (int64, error) {
+	f, err := Lookup(name)
+	if err != nil {
+		return 0, err
+	}
+	if p, err = normalize(p, f.Describe()); err != nil {
+		return 0, err
+	}
+	df, ok := f.(dictFactory)
+	if !ok {
+		return 0, fmt.Errorf("codec %s has no dictionaries", name)
+	}
+	return df.trainMemory(p, inputBytes, dictSize), nil
 }
 
 // DictID reads the id that a dictionary of the codec carries.

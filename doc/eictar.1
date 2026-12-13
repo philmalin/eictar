@@ -735,6 +735,14 @@ machine. When the program writes an archive, the size also counts the
 compression states: they use up to half of it, and the data has the rest.
 The size does not bound the index, which grows with the number of files: with
 a small size and very many files, the program uses more than the size.
+The size also bounds the training of a dictionary (the
+.B train
+key of
+.BR zstd ):
+the program takes fewer files as samples when the size is small, and the
+dictionary can then be worse. The samples are at least 1 MiB, so the
+training can use more than a small size (see
+.BR train ).
 The program also sets the soft memory limit of the Go runtime while it
 writes, unless
 .B GOMEMLIMIT
@@ -932,6 +940,24 @@ train at the same time, and no more than
 sets the size, 4 KiB to 1 MiB, and does not measure.
 .B \-\-info
 shows the size of the dictionary.
+.IP
+eictar estimates that the trainer needs 130 MiB, plus 18 times the bytes of
+its samples, plus 620 times the dictionary size (at most a quarter of the
+samples count). With
+.BR \-\-memory\-limit ,
+the program takes as many samples as fit with the trainer, and at least
+1 MiB, and it says so when it takes fewer than 100 times the dictionary
+size. A small limit gives fewer samples and a worse dictionary. Below
+149 MiB plus 620 times the dictionary size, which counts up to 256 KiB (304 MiB for
+.B train=1M
+and
+.BR train=auto ,
+159 MiB for
+.BR train=16K )
+it takes 1 MiB, and the training can use more than the limit. With
+.BR train=auto ,
+a limit from 304 MiB to about 435 MiB can also be too small for the trials
+of the large sizes.
 .IP
 Use
 .B train

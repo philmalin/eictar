@@ -965,6 +965,25 @@ but no version of eictar writes one.
   399 KB for `train=16K`. Now a hash of the archive path decides which files
   are held out and which are sampled (design.eml §4.2). The same tree gives
   394 KB with `train=auto`. No format change.
+- `--memory-limit` now bounds the training of a dictionary (dictionary
+  review, D2). Before, the samples (up to 100 MiB) and the trainers were
+  outside the limit: on the Go module cache (635 MB), `-Z zstd:train=1M
+  --memory-limit 256M` peaked at 0.86 GB, and a create with no dictionary
+  peaks at 0.31 GB. Now the writer estimates the live heap of the trainer
+  (130 MiB, plus 18 times its input, plus 620 times the dictionary size,
+  which counts at most a quarter of the input), and takes the largest sample
+  budget that fits in the limit, and at least 1 MiB. For `train=auto`, each
+  candidate trains on the input that fits for its own size, two at once, and
+  the final training on the input that fits for the chosen size. While it
+  trains, the writer sets the soft memory limit of the Go runtime, and the
+  estimate holds with it. The same create peaks at 0.34 GB. When the limit
+  cuts the samples below 100 times the dictionary size, a notice says so,
+  and the dictionary can be worse. Below the floor (149 MiB plus 620 times
+  the dictionary size, which counts up to 256 KiB: 304 MiB for `train=1M` and `train=auto`, 159 MiB for
+  `train=16K`), the training can go over the limit. With `train=auto`, the
+  trials of the large sizes have a floor of their own, and a limit from 304
+  MiB to about 435 MiB can be too small for them. Without `--memory-limit`,
+  nothing changes. No format change (design.eml §4.2, §8.1).
 - A failed append that cannot cut the archive back to its old length now
   says so (v1.1.5 review, B2-3). Before, the error showed only the first
   failure, and the archive could keep bytes after its old trailer with no

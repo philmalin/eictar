@@ -116,6 +116,7 @@ func CreateArchive(cfg CreateConfig) (Stats, error) {
 	if cfg.NoDedup {
 		w.dedup = nil
 	}
+	w.memoryLimit = cfg.MemoryLimit
 	if err := w.useDictionary(func(budget int) ([]sample, int, error) { return sampleTree(w, cfg, budget) }, warnOf(cfg.Reporter)); err != nil {
 		err = withCleanup(err, w.Abort())
 		return stats, err

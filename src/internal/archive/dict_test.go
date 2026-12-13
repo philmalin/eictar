@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/philmalin/eictar/src/internal/codec"
+	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/testutil"
 )
 
@@ -505,7 +506,7 @@ func TestChooseDictSizeScales(t *testing.T) {
 	samples, total := jsonSamples()
 	size := func(concurrency, total int) int {
 		w := &Writer{codecName: "zstd", params: codec.Params{"train": "on"}, concurrency: concurrency}
-		n, err := w.chooseDictSize(samples, total)
+		n, err := w.chooseDictSize(samples, total, sampleFactor*format.MaxDictSize)
 		if err != nil {
 			t.Fatal(err)
 		}

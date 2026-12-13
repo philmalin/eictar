@@ -29,6 +29,9 @@ const (
 	// sampleFactor bounds the samples: at most this many times the
 	// dictionary size, which is what zstd's own trainer asks for.
 	sampleFactor = 100
+	// trainFloor is the smallest sample budget that --memory-limit can
+	// give: less would not make a useful dictionary.
+	trainFloor = 1 << 20
 
 	// The measurement of train=auto (doc/design.eml 4.2). Each candidate
 	// size trains on trialFactor times its size of samples, from the files
@@ -126,16 +129,37 @@ func (w *Writer) useDictionary(sampler func(budget int) ([]sample, int, error), 
 			return w.switchEncoder(d.ID, content)
 		}
 	}
-	budget := sampleFactor * size
-	if size == codec.TrainAuto {
-		budget = sampleFactor * format.MaxDictSize
+	// The budget is for the largest dictionary that the size can give.
+	auto := size == codec.TrainAuto
+	largest := size
+	if auto {
+		largest = format.MaxDictSize
+	}
+	budget, err := w.fitInput(sampleFactor*largest, trainFloor, func(input int) (int64, error) {
+		return w.trainNeed(int64(input), input, largest, 1)
+	})
+	if err != nil {
+		return err
 	}
 	samples, total, err := sampler(budget)
 	if err != nil {
 		return err
 	}
-	if size == codec.TrainAuto {
-		if size, err = w.chooseDictSize(samples, total); err != nil {
+	var sizes, caps []int
+	if auto {
+		sizes = trialSizes(total)
+		if caps, err = w.trialCaps(sizes, budget); err != nil {
+			return err
+		}
+	}
+	restore, err := w.limitTraining(samples, budget, largest, caps, sizes)
+	if err != nil {
+		return err
+	}
+	defer restore()
+	inputCap := budget
+	if auto {
+		if size, err = w.chooseDictSize(samples, total, budget); err != nil {
 			return err
 		}
 		if size == 0 {
@@ -144,7 +168,20 @@ func (w *Writer) useDictionary(sampler func(budget int) ([]sample, int, error), 
 			}
 			return nil
 		}
-		samples = pick(samples, sampleFactor*size)
+		if inputCap, err = w.fitInput(sampleFactor*size, trainFloor, func(input int) (int64, error) {
+			return w.trainNeed(int64(input), input, size, 1)
+		}); err != nil {
+			return err
+		}
+		samples = pick(samples, inputCap)
+	}
+	// The limit cut the samples when it allows less than the dictionary
+	// asks for, and the files had more.
+	if min(inputCap, budget) < sampleFactor*size && warn != nil {
+		want := min(sampleFactor*size, total)
+		if got := sampleBytes(samples); got < want {
+			warn("the memory limit leaves %d of the %d bytes of samples for the dictionary, so it can compress less well", got, want)
+		}
 	}
 	content, id, err := w.train(dataOf(samples), size)
 	if err != nil {
@@ -157,6 +194,106 @@ func (w *Writer) useDictionary(sampler func(budget int) ([]sample, int, error), 
 		return err
 	}
 	return w.switchEncoder(id, content)
+}
+
+// trainNeed is the memory of a training under --memory-limit: held bytes of
+// samples that stay in memory, and trainers trainers that each take input
+// bytes of samples and make a dictionary of size bytes (codec.TrainMemory).
+func (w *Writer) trainNeed(held int64, input, size int, trainers int64) (int64, error) {
+	tm, err := codec.TrainMemory(w.codecName, w.params, int64(input), int64(size))
+	return held + trainers*tm, err
+}
+
+// fitInput is the largest number of bytes of samples, not above upper, for
+// which need is within --memory-limit (doc/design.eml 4.2), and not below
+// floor. need is not decreasing. With no limit, it is upper. Below the floor
+// the training can go over the limit.
+//
+// The result depends on the limit, the codec and the sizes only, so it is the
+// same from run to run and does not depend on -j.
+func (w *Writer) fitInput(upper, floor int, need func(input int) (int64, error)) (int, error) {
+	if w.memoryLimit <= 0 {
+		return upper, nil
+	}
+	fits := func(n int) (bool, error) {
+		v, err := need(n)
+		return v <= w.memoryLimit, err
+	}
+	if ok, err := fits(upper); ok || err != nil {
+		return upper, err
+	}
+	// The largest n in [floor, upper) that fits, or floor.
+	lo, hi := min(floor, upper), upper
+	for lo+1 < hi {
+		mid := lo + (hi-lo)/2
+		ok, err := fits(mid)
+		if err != nil {
+			return 0, err
+		}
+		if ok {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo, nil
+}
+
+// trialCaps is the input of each candidate size of train=auto under
+// --memory-limit: what fits for its own size, with budget bytes of samples
+// held and trialLookahead trainers at once, and not below half of the floor.
+// With no limit it is trialFactor times the size.
+func (w *Writer) trialCaps(sizes []int, budget int) ([]int, error) {
+	caps := make([]int, len(sizes))
+	for i, size := range sizes {
+		var err error
+		caps[i], err = w.fitInput(trialFactor*size, trainFloor/2, func(input int) (int64, error) {
+			return w.trainNeed(int64(budget), input, size, trialLookahead)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return caps, nil
+}
+
+// limitTraining sets the soft memory limit of the Go runtime for the
+// training, and returns the function that sets it back. Without it, the heap
+// grows to twice its live size before a collection, and the garbage of the
+// trainer is more than the trainer holds. The limit is what the fits
+// accepted: the memory that is not the samples, plus the budget that is
+// held, plus the larger of the final training (for the largest size) and the
+// trials that run at once, and at least --memory-limit. It is not above
+// --memory-limit plus the memory in use apart from the samples, except where
+// a floor applied. With no --memory-limit, or with GOMEMLIMIT set, it does
+// nothing.
+func (w *Writer) limitTraining(samples []sample, budget, largest int, caps, sizes []int) (restore func(), err error) {
+	if w.memoryLimit <= 0 || os.Getenv("GOMEMLIMIT") != "" {
+		return func() {}, nil
+	}
+	peak, err := codec.TrainMemory(w.codecName, w.params, int64(budget), int64(largest))
+	if err != nil {
+		return nil, err
+	}
+	for i, c := range caps {
+		tm, err := codec.TrainMemory(w.codecName, w.params, int64(c), int64(sizes[i]))
+		if err != nil {
+			return nil, err
+		}
+		peak = max(peak, trialLookahead*tm)
+	}
+	other := max(0, memoryInUse()-int64(sampleBytes(samples)))
+	prev := setMemoryLimit(max(w.memoryLimit, other+int64(budget)+peak))
+	return func() { setMemoryLimit(prev) }, nil
+}
+
+// sampleBytes is the size of the samples.
+func sampleBytes(samples []sample) int {
+	n := 0
+	for _, s := range samples {
+		n += len(s.data)
+	}
+	return n
 }
 
 // train makes a dictionary with an id that the archive does not have.
@@ -190,7 +327,8 @@ type dictTrial struct {
 // chooseDictSize measures which dictionary size makes the smallest archive
 // (doc/design.eml 4.2), or returns 0 when no size saves more than it costs.
 // total is the size of the samples of all the files, of which samples may be
-// a part that a hash of the paths chooses.
+// a part that a hash of the paths chooses. budget is the sample budget that
+// the sampler had, which --memory-limit counts as held while the trainers run.
 //
 // The candidates are 4 KiB, 8 KiB, and so on up to the 1 MiB limit, and at
 // most half of total. Each trains on the files but one in heldOut, which a
@@ -203,7 +341,7 @@ type dictTrial struct {
 // two candidates in a row with no gain. The candidates run in parallel, but
 // a candidate past the stop point is not used, so the choice does not depend
 // on -j.
-func (w *Writer) chooseDictSize(samples []sample, total int) (int, error) {
+func (w *Writer) chooseDictSize(samples []sample, total, budget int) (int, error) {
 	training, held := splitHeldOut(samples)
 	held = pick(held, trialBudget)
 	heldBytes := 0
@@ -213,6 +351,14 @@ func (w *Writer) chooseDictSize(samples []sample, total int) (int, error) {
 	sizes := trialSizes(total)
 	if heldBytes == 0 || len(sizes) == 0 {
 		return 0, nil
+	}
+	// With --memory-limit, the trainers that run at once and the samples
+	// that are held must fit in it: each candidate takes the input that
+	// fits for its own size, with trialLookahead trainers at once. Without
+	// it, a candidate takes trialFactor times its size.
+	caps, err := w.trialCaps(sizes, budget)
+	if err != nil {
+		return 0, err
 	}
 
 	// compressed is the size of the held-out files with dict, or without a
@@ -241,7 +387,7 @@ func (w *Writer) chooseDictSize(samples []sample, total int) (int, error) {
 	}
 	return runTrials(len(sizes), max(1, w.concurrency), func(i int) (dictTrial, error) {
 		t := dictTrial{size: sizes[i]}
-		dict, err := trainDict(w.codecName, w.params, dataOf(pick(training, trialFactor*t.size)), t.size, trialID)
+		dict, err := trainDict(w.codecName, w.params, dataOf(pick(training, caps[i])), t.size, trialID)
 		if err != nil {
 			return t, nil // a candidate that cannot be trained has no gain
 		}

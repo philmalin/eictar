@@ -543,7 +543,7 @@ func TestChooseDictSizeWithNothingHeldOut(t *testing.T) {
 		}
 	}
 	w := &Writer{codecName: "zstd", params: codec.Params{"train": "on"}, concurrency: 1}
-	if size, err := w.chooseDictSize(samples, 1<<20); size != 0 || err != nil || trained != 0 {
+	if size, err := w.chooseDictSize(samples, 1<<20, sampleFactor*format.MaxDictSize); size != 0 || err != nil || trained != 0 {
 		t.Errorf("%d, %v, %d candidates trained; want none", size, err, trained)
 	}
 }
