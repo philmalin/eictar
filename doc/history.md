@@ -1227,8 +1227,8 @@ but no version of eictar writes one.
   `-h`, and a path that an exclusion removes is not checked. The exit code is
   the same (4).
 - The error of a path no longer has the name of an `os.Root` call. It read
-  `statat Site_Visit: no such file or directory`, and now reads
-  `stat Site_Visit: no such file or directory`.
+  `statat Missing: no such file or directory`, and now reads
+  `stat Missing: no such file or directory`.
 - With `train=auto`, a tree with too few files to measure a dictionary on had
   the notice "a dictionary saves less than its own size", which was not the
   reason. Now the notice is "there are too few files to measure a dictionary
