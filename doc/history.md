@@ -1218,3 +1218,18 @@ but no version of eictar writes one.
   157 MB with `-j4` and 1,098 MB with `-j32`, and 87 MB with
   `-j32 --memory-limit 256M`. A lower `-j` or a `--memory-limit` avoids the
   cost, and the archive is the same. No code change (design.eml §8.2).
+- A path that does not exist now stops `-c`, `-r` and `-u` first. Before, the
+  run asked for the passphrase twice, did the dictionary pass, and only then
+  reported the path. With `-e` and `train=auto`, a mistyped name gave the
+  prompts and a notice about the dictionary before the error. Now each
+  requested path gets an `lstat` before the prompt, the archive file and any
+  dictionary work. A link that leads nowhere exists and is archived without
+  `-h`, and a path that an exclusion removes is not checked. The exit code is
+  the same (4).
+- The error of a path no longer has the name of an `os.Root` call. It read
+  `statat Site_Visit: no such file or directory`, and now reads
+  `stat Site_Visit: no such file or directory`.
+- With `train=auto`, a tree with too few files to measure a dictionary on had
+  the notice "a dictionary saves less than its own size", which was not the
+  reason. Now the notice is "there are too few files to measure a dictionary
+  on". The old notice stays for a measurement that finds no gain.

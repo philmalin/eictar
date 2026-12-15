@@ -3701,6 +3701,12 @@ for a passphrase and before it does any work, so a mistake never costs two
 entries of a passphrase. Create with {C:-e} and {C:--encrypt-archive} check the three
 values together, the typed ones and the defaults.
 
+{b:A requested path that does not exist stops create, {C:-r} and {C:-u} before any prompt.}
+The program does an {C:lstat} of each requested path first, before the passphrase, the
+archive file and the dictionary pass. A link that leads nowhere exists, and is
+archived without {C:-h}. A path that an exclusion removes is not checked. The
+error is the same, with exit 4, and it names the call as {C:stat}.
+
 The program reads the passphrase from the terminal with echo off. {b:On
 create, and for the new passphrase of a change, it asks two times}, because
 a mistyped passphrase cannot be recovered. No part of the program can find

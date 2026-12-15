@@ -161,6 +161,11 @@ func runCreate(o *Options, stdout, stderr io.Writer) error {
 		return err
 	}
 
+	// A path that is not there is found before the passphrase is asked for.
+	if err := archive.CheckPaths(cfg); err != nil {
+		return err
+	}
+
 	if o.Encrypt {
 		// A setting that this machine cannot afford is found before the
 		// prompt, not after two entries of the passphrase.

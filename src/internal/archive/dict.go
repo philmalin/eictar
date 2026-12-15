@@ -145,6 +145,12 @@ func (w *Writer) useDictionary(sampler func(budget int) ([]sample, int, error), 
 	if err != nil {
 		return err
 	}
+	if auto && nothingToMeasure(samples, total) {
+		if warn != nil {
+			warn("compressing without a dictionary: there are too few files to measure a dictionary on")
+		}
+		return nil
+	}
 	var sizes, caps []int
 	if auto {
 		sizes = trialSizes(total)
@@ -342,6 +348,9 @@ type dictTrial struct {
 // a candidate past the stop point is not used, so the choice does not depend
 // on -j.
 func (w *Writer) chooseDictSize(samples []sample, total, budget int) (int, error) {
+	if nothingToMeasure(samples, total) {
+		return 0, nil
+	}
 	training, held := splitHeldOut(samples)
 	held = pick(held, trialBudget)
 	heldBytes := 0
@@ -349,9 +358,6 @@ func (w *Writer) chooseDictSize(samples []sample, total, budget int) (int, error
 		heldBytes += len(s.data)
 	}
 	sizes := trialSizes(total)
-	if heldBytes == 0 || len(sizes) == 0 {
-		return 0, nil
-	}
 	// With --memory-limit, the trainers that run at once and the samples
 	// that are held must fit in it: each candidate takes the input that
 	// fits for its own size, with trialLookahead trainers at once. Without
@@ -398,6 +404,20 @@ func (w *Writer) chooseDictSize(samples []sample, total, budget int) (int, error
 		t.net, t.ok = netGain(base, n, len(dict), total, heldBytes), true
 		return t, nil
 	})
+}
+
+// nothingToMeasure is true when chooseDictSize has nothing to measure: no
+// sample is held out, or the held-out samples have no bytes, or the files
+// are too small for any candidate size. That is not the same as a measurement
+// that finds no gain.
+func nothingToMeasure(samples []sample, total int) bool {
+	_, held := splitHeldOut(samples)
+	for _, s := range pick(held, trialBudget) {
+		if len(s.data) > 0 {
+			return len(trialSizes(total)) == 0
+		}
+	}
+	return true
 }
 
 // trainDict and trialEncoder are the trainer and the encoder of the

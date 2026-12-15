@@ -194,13 +194,76 @@ func atPathErr(err error, src string) error {
 }
 
 // atPath puts src in place of the name in an error of os.Root, which knows
-// only the name inside its directory.
+// only the name inside its directory, and gives the operation its plain name.
 func atPath(err error, src string) error {
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
-		return &fs.PathError{Op: pe.Op, Path: src, Err: pe.Err}
+		return &fs.PathError{Op: plainOp(pe.Op), Path: src, Err: pe.Err}
 	}
 	return err
+}
+
+// rootOps maps the operation names that os.Root puts in its errors to the
+// names that the os package uses for the same call.
+var rootOps = map[string]string{
+	"openat":     "open",
+	"statat":     "stat",
+	"readlinkat": "readlink",
+	"mkdirat":    "mkdir",
+	"removeat":   "remove",
+	"renameat":   "rename",
+	"linkat":     "link",
+	"symlinkat":  "symlink",
+	"chmodat":    "chmod",
+	"chownat":    "chown",
+	"lchownat":   "lchown",
+	"chtimesat":  "chtimes",
+}
+
+// plainOp is the name of an operation of os.Root without its "at": the user
+// did not call an *at function, and the names mean nothing to them.
+func plainOp(op string) string {
+	if p, ok := rootOps[op]; ok {
+		return p
+	}
+	return op
+}
+
+// CheckPaths reports the first requested path of cfg that the walk cannot
+// lstat, as the walk would: the walk stops at such a path, in any mode. It
+// lets a run stop before it asks for a passphrase or reads files for a
+// dictionary. A link that leads nowhere exists: Lstat does not follow it, and
+// the walk archives it. A path that an exclusion removes is not walked, so it
+// is not checked.
+func CheckPaths(cfg CreateConfig) error {
+	for _, p := range cfg.Paths {
+		src := p
+		if cfg.BaseDir != "" && !filepath.IsAbs(p) {
+			src = filepath.Join(cfg.BaseDir, p)
+		}
+		if stored, _, err := fsutil.StorePath(p); err == nil && stored != fsutil.RootPath &&
+			(fsutil.MatchAny(cfg.Exclude, stored) || cfg.ExcludeRegex.MatchAny(stored)) {
+			continue
+		}
+		// Lstat what the walk lstats: the cleaned path, as openParent does. A
+		// trailing "/" would make the kernel follow a link and need a
+		// directory.
+		target := src
+		if clean := filepath.Clean(src); filepath.Base(clean) != "." && filepath.Base(clean) != ".." &&
+			filepath.Base(clean) != string(filepath.Separator) {
+			target = clean
+		}
+		// The walk stops at an error of this lstat, whatever it is.
+		_, err := srcPaths.Lstat(target)
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			return &fs.PathError{Op: "stat", Path: src, Err: pe.Err}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // fail applies onError to an error of the walk at src. top is the requested

@@ -63,6 +63,12 @@ func AppendArchive(cfg AppendConfig) (Stats, error) {
 	if err := cfg.checkPolicies(); err != nil {
 		return Stats{}, err
 	}
+	// The walk stops at a path that is not there, in -r and in -u. Stop
+	// before the passphrase of the archive is asked for, and before any
+	// dictionary work.
+	if err := CheckPaths(cfg.CreateConfig); err != nil {
+		return Stats{}, err
+	}
 
 	workers := cfg.Workers
 	if workers < 1 {

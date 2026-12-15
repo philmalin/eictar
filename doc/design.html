@@ -5923,6 +5923,11 @@ that memory (<a href = "#3-argon2id-default">§A.3</a>). The program checks thes
 for a passphrase and before it does any work, so a mistake never costs two
 entries of a passphrase. Create with <tt class="code">-e</tt> and <tt class="code">--encrypt-archive</tt> check the three
 values together, the typed ones and the defaults.</div>
+<div class="par"><b>A requested path that does not exist stops create, <tt class="code">-r</tt> and <tt class="code">-u</tt> before any prompt.</b>
+The program does an <tt class="code">lstat</tt> of each requested path first, before the passphrase, the
+archive file and the dictionary pass. A link that leads nowhere exists, and is
+archived without <tt class="code">-h</tt>. A path that an exclusion removes is not checked. The
+error is the same, with exit 4, and it names the call as <tt class="code">stat</tt>.</div>
 <div class="par">The program reads the passphrase from the terminal with echo off. <b>On
 create, and for the new passphrase of a change, it asks two times</b>, because
 a mistyped passphrase cannot be recovered. No part of the program can find

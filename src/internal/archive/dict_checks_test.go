@@ -46,7 +46,7 @@ func TestUseDictionaryBudget(t *testing.T) {
 		warn   string
 	}{
 		{"16K", sampleFactor * 16 << 10, "there are no files to learn from"},
-		{"auto", sampleFactor * format.MaxDictSize, "saves less than its own size"},
+		{"auto", sampleFactor * format.MaxDictSize, "too few files to measure"},
 	} {
 		w := &Writer{codecName: "zstd", params: codec.Params{"train": tc.train}}
 		budget := 0

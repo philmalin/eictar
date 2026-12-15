@@ -89,6 +89,12 @@ type CreateConfig struct {
 func CreateArchive(cfg CreateConfig) (Stats, error) {
 	var stats Stats
 
+	// A path that is not there stops the run before the passphrase, the
+	// archive file and the dictionary.
+	if err := CheckPaths(cfg); err != nil {
+		return stats, err
+	}
+
 	workers := cfg.Workers
 	if workers < 1 {
 		workers = runtime.GOMAXPROCS(0)
