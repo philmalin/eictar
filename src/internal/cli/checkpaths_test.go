@@ -16,7 +16,9 @@ func TestCreateChecksPathsBeforePassphrase(t *testing.T) {
 	code := Run([]string{"--no-config", "-cef", filepath.Join(dir, "a.ect"), "--passphrase-file", filepath.Join(dir, "none"),
 		"-C", dir, "Site_Visit"}, &stdout, &stderr)
 	msg := stderr.String()
-	if code != ExitIO || !strings.Contains(msg, "stat "+filepath.Join(dir, "Site_Visit")+": ") ||
+	// The CLI shows a backslash doubled (printable), so on Windows the path in
+	// the message is not the path as Join gives it.
+	if code != ExitIO || !strings.Contains(msg, "stat "+printable(filepath.Join(dir, "Site_Visit"))+": ") ||
 		strings.Contains(msg, "statat") || strings.Contains(msg, "passphrase") {
 		t.Errorf("exit %d, stderr %q", code, msg)
 	}
