@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title> eictar - Source Code Review (Gemini)</title>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <style>
+@media all
+{
+   body {
+      font-family      : Bitter,Merriweather,Bookman Old Style,serif ;
+      font-size        : 12pt;
+      font-weight      : normal;
+      text-align       : justify;
+      background-color : white;
+      line-height      : 1.3;
+   }
+   td.npar {
+      text-align : justify;
+   }
+   div.npar {
+      margin-left : 3em;
+      margin-block-start  : 1em;
+      margin-block-end    : 1em;
+   }
+   div.npar_nbr {
+      position    : absolute;
+      margin-left : -3em;
+      width       : 3em;
+   }
+   div.par {
+      margin-block-start  : 1em;
+      margin-block-end    : 1em;
+      margin-inline-start : 0px;
+      margin-inline-end   : 0px;
+   }
+   div.style-block {
+      margin-block-start  : 1em;
+      margin-block-end    : 1em;
+      margin-inline-start : 0px;
+      margin-inline-end   : 0px;
+   }
+   td.npar div.par {
+      margin-block-start  : 0.25em;
+      margin-block-end    : 0.25em;
+   }
+   div.quote {
+      box-sizing         : border-box;
+      margin-left        : 3%;
+      color              : #222222;
+      width              : 94%;
+      border-left        : 2.5pt solid #777777;
+      padding-left       : 0.5em;
+      padding-right      : 0.5em;
+      padding-top        : 0.25em;
+      padding-bottom     : 0.25em;
+      margin-block-start : 1em;
+      margin-block-end   : 1em;
+   }
+   div.quote :first-child {
+      margin-top : 0.5pt;
+   }
+   div.quote :last-child {
+      margin-bottom : 0.5pt;
+   }
+   div.caption {
+      margin-left  : 3%;
+      margin-right : 3%;
+      /* text-align   : center; */
+   }
+   div.caption p {
+      margin-top  : 0.5em;
+   }
+   span.npar {
+      position    : absolute;
+      margin-left : -3em;
+      width       : 3em;
+   }
+   .code {
+      font-family : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size : 11.0pt;
+      text-align  : left;
+   }
+   .small {
+      font-size : 80%;
+   }
+   .em {
+      font-family : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-weight : bold;
+   }
+   .italic {
+      font-style       : italic;
+   }
+   .hl {
+      font-family      : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-weight      : bold;
+      background-color : #eeeeee;
+   }
+   .comment {
+      font-family          : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-style           : italic;
+      background-color     : #FAFFFA;
+      border               : thin solid #6DBA6D;
+      padding              : 0.1em;
+      line-height          : 175%;
+      box-decoration-break : clone;
+   }
+   .comment-block {
+      font-family      : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      background-color : #FAFFFA;
+      border           : thin solid #6DBA6D;
+      padding          : 5pt;
+      padding-top      : 0pt;
+      padding-bottom   : 0pt;
+      margin           : 1em;
+   }
+   .phead {
+      font-family        : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size          : 105%;
+      font-weight        : bold;
+      text-align         : left;
+      margin-block-start : 1em;
+      margin-block-end   : 0.2em;
+   }
+   .header {
+      font-family        : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size          : 110%;
+      font-weight        : bold;
+      text-align         : left;
+      border-bottom      : thin solid #777777;
+      background-color   : #eeeeee;
+      margin-block-start : 1em;
+      margin-block-end   : 0.5em;
+   }
+   .inline-strong {
+      font-family : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-weight : bold;
+   }
+   .inline-border {
+      border  : thin solid #777777;
+      padding : 1px;
+   }
+   .important {
+      border        : thin solid #cc0000;
+      border-radius : 4px;
+      padding       : 3px;
+      color         : #aa0000;
+      margin-left   : 15%;
+      margin-right  : 15%;
+      font-family   : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size     : 100%;
+      font-weight   : bold;
+   }
+   .title {
+      font-family : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size   : 210%;
+      font-weight : bold;
+      text-align  : left;
+   }
+   .author {
+      font-family : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size   : 120%;
+      font-weight : bold;
+      text-align  : left;
+   }
+   .summary {
+      font-family : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size   : 100%;
+      font-style  : italic;
+      font-weight : normal;
+   }
+   .definition-name {
+      font-family : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-weight : bold;
+   }
+   .definition-body {
+      font-family : Bitter,Merriweather,Bookman Old Style,serif ;
+      font-weight : normal;
+   }
+   sub {
+      font-size : 75%;
+   }
+   sup {
+      font-size : 75%;
+   }
+   .symbol {
+      font-family : MathJax_Main,Times New Roman,serif;
+   }
+   tt {
+      font-family : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size : 11.0pt;
+      font-weight : normal;
+   }
+   tt.code {
+      color : #CC0000;
+      background-color : #8A8A8A12;
+   }
+   h1 {
+      font-family      : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 165%;
+      font-weight      : bold;
+      text-align       : left;
+      border-bottom    : medium solid #777777;
+      background-color : #eeeeee;
+   }
+   h2 {
+      font-family      : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 145%;
+      font-weight      : bold;
+      text-align       : left;
+      border-bottom    : thin solid #777777;
+      background-color : #eeeeee;
+   }
+   h3 {
+      font-family      : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 130%;
+      font-weight      : bold;
+      text-align       : left;
+      background-color : #eeeeee;
+   }
+   h4 {
+      font-family      : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 120%;
+      font-weight      : bold;
+      text-align       : left;
+      margin-block-end : 0.4em;
+   }
+   h5 {
+      font-family      : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 110%;
+      font-weight      : bold;
+      text-align       : left;
+      margin-block-end : 0.3em;
+   }
+   h6 {
+      font-family      : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 105%;
+      font-weight      : bold;
+      text-align       : left;
+      margin-block-end : 0.2em;
+   }
+   ol {
+      font-weight  : normal;
+      text-align   : justify;
+      margin-right : 2em;
+   }
+   ul {
+      font-weight  : normal;
+      text-align   : justify;
+      margin-right : 2em;
+   }
+   li .par {
+      margin-block-start : 0.5em;
+      margin-block-end   : 0.5em;
+   }
+   table {
+      margin-block-start : 1em;
+      margin-block-end   : 1em;
+      font-size          : 100%;
+      font-weight        : normal;
+      border-collapse    : collapse;
+   }
+   th {
+      background-color : #E6F0FF;
+      font-family      : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-weight      : bold;
+      text-align       : left;
+      vertical-align   : top;
+      padding          : 0.2em;
+   }
+   td p {
+      /* top/bottom right/left */
+      margin : 0.75em 0.1em;
+   }
+   td.smargin p {
+      /* top/bottom right/left */
+      margin : 0.25em 0.1em;
+   }
+   td {
+      vertical-align : top;
+      padding        : 0.2em;
+   }
+   table.contents {
+      border-collapse : collapse;
+      width           : 80%
+   }
+   td.contents-1 {
+      font-family    : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size      : 120%;
+      font-weight    : bold;
+      text-align     : left;
+      vertical-align : top;
+   }
+   td.contents-2 {
+      font-family    : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size      : 100%;
+      font-weight    : normal;
+      text-align     : left;
+      vertical-align : top
+   }
+   td.contents-3 {
+      font-family    : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size      : 100%;
+      font-weight    : normal;
+      text-align     : left;
+      vertical-align : top
+   }
+   td.contents-4 {
+      font-family    : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size      : 100%;
+      font-style     : italic;
+      text-align     : left;
+      vertical-align : top
+   }
+   td.contents-5 {
+      font-family    : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size      : 100%;
+      font-style     : italic;
+      text-align     : left;
+      vertical-align : top
+   }
+   td.thead {
+      background-color : #E6F0FF;
+      font-family      : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-weight      : bold;
+      text-align       : left;
+      vertical-align   : top
+   }
+   div.image {
+      width             : 100%;
+      page-break-inside : avoid;
+      margin-top        : 1.25em;
+      margin-bottom     : 1.25em;
+   }
+   .code-container {
+      background-color: #FAFCFF;
+      border          : thin solid #718FBC;
+      border-radius   : 2pt;
+      font-family     : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size       : 85%;
+      text-align      : left;
+      counter-reset   : line;
+      margin-top      : 1.25em;
+      margin-bottom   : 1.25em;
+      width           : fit-content;
+      line-height     : 110%;
+   }
+   .code-header {
+      border-bottom: thin solid #718FBC;
+      font-weight  : bold;
+      counter-reset: line;
+      padding      : 0.4em;
+   }
+   .code-container .noLineNum {
+      display       : block;
+      word-break    : break-all;
+      overflow-wrap : break-word;
+      padding-top   : 0.075em;
+      padding-bottom: 0.075em;
+      margin-left   : 0.5em;
+      margin-right  : 0.5em;
+      text-align    : left;
+   }
+   .code-container .lineNum {
+      display       : block;
+      word-break    : break-all;
+      overflow-wrap : break-word;
+      padding-top   : 0.075em;
+      padding-bottom: 0.075em;
+      margin-left   : 3.5em;
+      margin-right  : 0.5em;
+      text-align    : left;
+      border-left   : thin solid #718FBC;
+   }
+   .code-container .lineNum:before {
+      counter-increment: line;
+      content          : counter(line);
+      display          : inline-block;
+      margin-left      : -3.5em;
+      padding-right    : 0.7em;
+      margin-right     : 0.7em;
+      text-align       : right;
+      width            : 3em;
+   }
+   table.code-table {
+      background-color : #FAFCFF;
+      border           : thin solid #718FBC;
+      /*margin           : 0.1em;*/
+   }
+   table.code-inner-table {
+      margin           : 0.1em;
+      padding          : 0px;
+      border-spacing   : 0px;
+   }
+   th.code-table {
+      background-color : #FAFCFF;
+      border-bottom    : thin solid #718FBC;
+      font-family      : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size        : 11.0pt;
+      font-weight      : bold;
+   }
+   td.code-left {
+      font-family  : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size    : 11.0pt;
+      font-weight  : normal;
+      padding      : 0px;
+      text-align   : right;
+      border-right : thin solid #718FBC;
+   }
+   td.code-right {
+      font-family  : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size    : 11.0pt;
+      font-weight  : normal;
+      padding      : 0px;
+      text-align   : left;
+   }
+   table.panel-table {
+      border        : thin solid #777777;
+      font-family   : Bitter,Merriweather,Bookman Old Style,serif ;
+      text-align    : justify;
+      margin-top    : 1.5em;
+      margin-bottom : 1.5em;
+   }
+   th.panel-table {
+      border-bottom    : thin solid #777777;
+      font-family      : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 100%;
+      font-weight      : bold;
+      text-align       : left;
+      vertical-align   : middle;
+      padding          : 0.125em 0.25em;
+   }
+   td.panel-table {
+      padding : 0.125em 0.25em;
+      overflow-wrap: anywhere;
+   }
+   th.panel-table p {
+      margin : 0.5em 0.1em;
+   }
+   td.panel-table p {
+      margin : 0.5em 0.1em;
+      overflow-wrap: anywhere;
+   }
+   table.forum-table {
+      border        : thin solid #777777;
+      font-family   : Bitter,Merriweather,Bookman Old Style,serif ;
+      text-align    : justify;
+      margin-top    : 1.5em;
+      margin-bottom : 1.5em;
+   }
+   th.forum-table {
+      border-bottom    : thin solid #777777;
+      font-family      : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 100%;
+      font-weight      : bold;
+      text-align       : left;
+      vertical-align   : middle;
+      padding          : 0.125em 0.25em;
+   }
+   td.forum-table {
+      padding : 0.125em 0.25em;
+      overflow-wrap: anywhere;
+   }
+   th.forum-table p {
+      margin : 0.5em 0.1em;
+   }
+   th.forum-table .par {
+      margin-block-start  : 0.125em;
+      margin-block-end    : 0.125em;
+      margin-inline-start : 0px;
+      margin-inline-end   : 0px;
+   }
+   td.forum-table p {
+      margin : 0.5em 0.1em;
+      overflow-wrap: anywhere;
+   }
+   table.class-desc {
+      border      : 1.5px solid #777777;
+   }
+   th.class-desc {
+      font-family      : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      /*background-color : #dddddd;*/
+      background-color : #E6F0FF;;
+      border-bottom    : 1.5px solid #777777;
+      vertical-align   : top;
+   }
+   td.class-desc-sec {
+      border-bottom  : 1.5px solid #777777;
+      border-top     : 1.5px solid #777777;
+      font-weight    : bold;
+      font-family    : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      vertical-align : top
+   }
+   td.class-desc-item {
+      font-family    : Bitter,Merriweather,Bookman Old Style,serif ;
+      border-bottom  : 1.5px solid #777777;
+      border-top     : 1.5px solid #777777;
+      vertical-align : top;
+   }
+   td.class-desc-head {
+      font-weight    : bold;
+      font-family    : Inter, Open Sans, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      vertical-align : top
+   }
+   .emath {
+      font-family    : MathJax_Main,Times New Roman,serif;
+      font-size      : 115%;
+      --sr           : .75;  /* '--' denotes variable */
+   }
+   div.emath {
+      margin    : .5em 0 .5em 3%;
+      max-width : 97%;
+   }
+   span.emath { margin: 0 .05em; }
+   span.emath table.matrix { font-size: 80%; }
+   .emath .gr { font-family: MathJax_Math, MathJax_Main, serif; font-style: italic; }
+   .emath i { font-family: MathJax_Math, MathJax_Main, serif; }
+   .emath .s3 { margin-left: .1667em; }   /* thin,   3 mu */
+   .emath .s4 { margin-left: .2222em; }   /* medium, 4 mu */
+   .emath .s5 { margin-left: .2778em; }   /* thick,  5 mu */
+   .emath table.matrix { display: inline-table; vertical-align: middle;
+                         border-collapse: collapse; margin: .1em 0; }
+   .emath td.matrix {
+      vertical-align : middle;
+      text-align     : center;
+      padding        : .15em .25em;
+      line-height    : 1.2;
+   }
+   .emath td.matrix:first-child { padding-left: .1em; }
+   .emath td.matrix:last-child { padding-right: .1em; }
+   .emath .fence        { display: inline-flex; align-items: stretch; }
+   .emath .fence > .body,
+   .emath .fence > .dg  { align-self: baseline; }
+   .emath .fence > .dg  { line-height: normal; }
+   .emath .d0 { font-family: MathJax_Main; }
+   .emath .d1 { font-family: MathJax_Size1; }
+   .emath .d2 { font-family: MathJax_Size2; }
+   .emath .d3 { font-family: MathJax_Size3; }
+   .emath .d4 { font-family: MathJax_Size4; }
+   /* [ ] | : borders, any height */
+   .emath .bk   { flex: none; box-sizing: border-box; width: .28em;
+                  margin: .05em .08em; border: 0 solid; }
+   .emath .bk.L { border-width: max(1px,.05em) 0 max(1px,.05em) .07em; }
+   .emath .bk.R { border-width: max(1px,.05em) .07em max(1px,.05em) 0; }
+   .emath .bk.V { width: 0; border-left-width: max(1px,.06em); margin: .05em .12em; }
+   /* ( ) { } : pieces from MathJax_Size4 */
+   .emath .xd         { display: flex; flex-direction: column; flex: none;
+                        font-family: MathJax_Size4; line-height: 0; will-change: transform; }
+   .emath .xd > .pc   { display: block; flex: none; }
+   .emath .xd > .pc > span { position: relative; }
+   .emath .xd > .ext  { flex: 1 1 0; min-height: 0; overflow: hidden; margin: -.02em 0; }
+   .emath .xd > .ext > span { display: block; line-height: 0; height: .3em;
+                              transform: scaleY(40); transform-origin: 0 0; }
+   .emath .xd.P       { width: .875em; }
+   .emath .xd.P > .pc { height: 1.809em; }
+   .emath .xd.P > .t > span { top: .904em; }
+   .emath .xd.P > .b > span { top: .915em; }
+   .emath .xd.P > .ext > span { padding-top: .36em; }   /* ink top .61 - .25 */
+   .emath .xd.C       { width: .889em; }
+   .emath .xd.C > .t, .emath .xd.C > .b { height: .909em; }
+   .emath .xd.C > .m  { height: 1.82em; }
+   .emath .xd.C > .t > span { top: .649em; }
+   .emath .xd.C > .m > span { top: .91em; }
+   .emath .xd.C > .b > span { top: -.24em; }
+   .emath .xd.C > .ext > span { padding-top: .06em; }   /* ink top .31 - .25 */
+   .emath .fraction {
+      display        : inline-block;
+      text-align     : center;
+      vertical-align : -.064em;
+      margin         : 0 .1em;
+   }
+   .emath .fraction > .ftop {
+      display       : block;
+      padding       : 0 .15em .12em;
+      border-bottom : max(1px, .06em) solid;
+   }
+   .emath .fraction > .fdl {
+      display     : block;
+      line-height : 0;
+   }
+   .emath .fraction .fbottom {
+      display        : inline-block;
+      vertical-align : top;
+      line-height    : 1.2;
+      padding        : .12em .15em 0;
+   }
+   .emath .sup, .emath .sub { font-size: calc(var(--sr) * 100%); line-height: 0; }
+   .emath .sup { vertical-align: calc( .45em / var(--sr));  }   /* 0.45 em of the parent */
+   .emath .sub { vertical-align: calc(-.25em / var(--sr)); }   /* 0.25 em of the parent */
+   .emath .ss {
+      display        : inline-block;
+      font-size      : calc(var(--sr) * 100%);
+      line-height    : calc(.7125 / var(--sr));
+      vertical-align : calc(-.25em / var(--sr));
+      text-align     : left;
+   }
+   .emath .ss > span { display: block; }
+   .emath .bigop {
+      font-family : MathJax_Size2, Times New Roman, serif;
+   }
+   .emath .ss.ssint { vertical-align: calc(-.9em / var(--sr)); }
+   .emath .ss.ssint > span:first-child { margin-left: calc(.39em / var(--sr)); }
+   .emath .ss.ssint > span:last-child  { margin-top: calc(1.275em / var(--sr)); }
+   .emath .ss.ssop  { vertical-align: calc(-.4875em / var(--sr)); }
+   .emath .ss.ssop  > span:last-child  { margin-top: calc(.4575em / var(--sr)); }
+   .emath .sum {
+      display        : inline-block;
+      text-align     : center;
+      vertical-align : -.71em;
+      margin         : 0 .1em;
+      padding-top    : .1em;
+   }
+   .emath .sum > .stop {
+      display     : block;
+      font-size   : calc(var(--sr) * 100%);
+      line-height : 1.1;
+      padding-bottom: .1em;
+   }
+   .emath .sum > .smiddle {
+      display     : block;
+      font-family : MathJax_Size2, Times New Roman, serif;
+      line-height : 1.3;
+   }
+   .emath .sum > .sbl {
+      display     : block;
+      line-height : 0;
+   }
+   .emath .sum .sbottom {
+      display        : inline-block;
+      vertical-align : top;
+      font-size      : calc(var(--sr) * 100%);
+      line-height    : 1.1;
+   }
+   .emath .sum > .stop .based > .sub,
+   .emath .sum > .stop .based > .ss { margin-bottom: 0; }
+   .emath .acc     { display: inline-block; position: relative; line-height: 1; }
+   .emath .acc.lc > *,
+   .emath .acc.uc > * { line-height: 0; }
+   .emath .acc.uc  { padding-top: .1em; }
+   .emath .acc.bx  { padding-top: .3em; }
+   .emath .acc > .a,
+   .emath .acc > .ln { position: absolute; left: 0; right: 0; }
+   /* glyph accents */
+   .emath .acc > .a       { line-height: 0; text-align: center; font-style: normal;
+                            bottom: .5em; }
+   .emath .acc.uc > .a    { bottom: .74em; }
+   .emath .acc.bx > .a    { bottom: auto; top: .47em; }
+   .emath .acc > .a.td    { letter-spacing: -.32em; padding-right: .32em; }
+   .emath .acc.it > .a    { left: .1em;  right: -.1em;  }
+   .emath .acc.it.uc > .a { left: .16em; right: -.16em; }
+   /* line accents */
+   .emath .acc > .ln      { bottom: .78em; margin: 0 .03em;
+                            border-top: max(1px, .04em) solid; }
+   .emath .acc.uc > .ln   { bottom: 1.02em; }
+   .emath .acc.bx > .ln   { bottom: calc(100% - .25em); }
+   .emath .acc.it > .ln    { left: .08em; right: -.04em; }
+   .emath .acc.it.uc > .ln { left: .14em; right: -.1em;  }
+   .emath .acc > .ln.d { height: .06em; border-bottom: max(1px, .04em) solid; }
+   .emath .acc > .ln.t { height: .16em; border-bottom: max(1px, .04em) solid;
+      background: linear-gradient(currentColor, currentColor) center / 100% max(1px, .04em) no-repeat; }
+   .emath .based {
+      display     : inline-flex;
+      align-items : flex-end;
+   }
+   .emath .based > .sup,
+   .emath .based > .sub,
+   .emath .based > .ss  { line-height: 1; }
+   .emath .based > .sup { align-self: flex-start; margin-top: calc(-.15em / var(--sr)); }
+   .emath .based > .sub { margin-bottom: calc(-.15em / var(--sr)); }
+   .emath .based > .ss {
+      display         : flex;
+      flex-direction  : column;
+      justify-content : space-between;
+      align-self      : stretch;
+      margin          : calc(-.15em / var(--sr)) 0;
+   }
+   /* Third level and deeper: no further reduction. */
+   .emath :is(.sup, .sub, .ss, .stop, .sbottom)
+          :is(.sup, .sub, .ss, .stop, .sbottom)
+          :is(.sup, .sub, .ss, .stop, .sbottom) { --sr: 1; }
+   .emath .quotation {
+      font-family : Bitter,Merriweather,Bookman Old Style,serif ;
+      font-size   : 90%;
+   }
+   .emath .root        { display: inline-flex; align-items: stretch; margin: 0 .1em; }
+   .emath .root > .rad { align-self: baseline; padding: .12em .1em 0 .05em;
+                         border-top: max(1px, .06em) solid; }
+   .emath .root > .sign {
+      width: .6em; flex: none;
+      background: no-repeat 0 0 / 100% 100% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 100' preserveAspectRatio='none'%3E%3Cpath d='M0 57 L12 48 L28.5 87 L55 0 L60 0 L28 100 L24 100 L8 53 L1.5 58.5 Z'/%3E%3C/svg%3E");
+   }
+}
+@media screen
+{
+   body
+   {
+      margin-left  : 2.5em;
+      margin-right : 2.5em;
+   }
+}
+@media print
+{
+   @page {
+      margin: 10mm;
+      padding: 0;
+      size: A4;
+   }
+   body {
+      font-family : Bitter,Merriweather,Bookman Old Style,serif ;
+      font-size   : 10.5pt;
+      font-weight : normal;
+      text-align  : justify;
+      background-color : white;
+   }
+   h1 {
+      font-family        : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size          : 165%;
+      font-weight        : bold;
+      text-align         : left;
+      border-bottom      : medium solid #777777;
+      page-break-before  : always;
+      page-break-after   : avoid;
+   }
+   h2 {
+      font-family      : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 145%;
+      font-weight      : bold;
+      text-align       : left;
+      border-bottom    : thin solid #777777;
+      background-color : #eeeeee;
+      page-break-after : avoid;
+   }
+   h3 {
+      font-family      : Inter Light, Open Sans Light, IBM Plex Sans Light, IBM Plex Sans, Public Sans,Trebuchet MS,DejaVu Sans,sans-serif;
+      font-size        : 130%;
+      font-weight      : bold;
+      text-align       : left;
+      background-color : #eeeeee;
+      page-break-after : avoid;
+   }
+   ol {
+      font-weight : normal;
+      text-align  : justify;
+   }
+   ul {
+      font-weight : normal;
+      text-align  : justify;
+   }
+   .code-container {
+      font-size       : 80%;
+   }
+   div.new_page {
+      page-break-before  : always;
+   }
+   .code {
+      font-family : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size : 9.66pt;
+      text-align  : left;
+   }
+   tt {
+      font-family : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size : 9.66pt;
+      font-weight : normal;
+   }
+   tt.code {
+      color : #CC0000;
+      background-color : #8A8A8A12;
+   }
+   th.code-table {
+      background-color : #FAFCFF;
+      border-bottom    : thin solid #718FBC;
+      font-family      : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size        : 9.66pt;
+      font-weight      : bold;
+   }
+   td.code-left {
+      font-family  : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size    : 9.66pt;
+      font-weight  : normal;
+      padding      : 0px;
+      text-align   : right;
+      border-right : thin solid #718FBC;
+   }
+   td.code-right {
+      font-family  : CommitMono,DejaVu Sans Mono,PT Mono,Consolas,monospace;
+      font-size    : 9.66pt;
+      font-weight  : normal;
+      padding      : 0px;
+      text-align   : left;
+   }
+}
+  </style>
+</head>
+
+<body>
+<div class="title" style="text-align : center;"><b>eictar - Source Code Review</b></div>
+<table style="width : 94%;margin-left : 3%;border-top:1px solid #777777;border-bottom:1px solid #777777;">
+<tbody><tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Date </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 2026-12-29 </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Scope </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> All non-test Go source files under <tt class="code">src/&#8203;cmd/&#8203;eictar/&#8203;</tt> and <tt class="code">src/&#8203;internal/&#8203;</tt> (<tt class="code">format</tt>, <tt class="code">crypt</tt>, <tt class="code">codec</tt>, <tt class="code">pipeline</tt>, <tt class="code">archive</tt>, <tt class="code">meta</tt>, <tt class="code">fsutil</tt>, <tt class="code">interrupt</tt>, <tt class="code">cli</tt>) </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Baseline </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Post-v1.1.5 working tree, compared against <tt class="code">doc/design.eml</tt>, <tt class="code">doc/history.md</tt>, <tt class="code">doc/Security_Audit.eml</tt>, and <tt class="code">doc/Security_Audit_Pass_2.eml</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Method </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Full static code review of <tt class="code">src/</tt>. Tests and builds were not run. </div>
+</td>
+</tr>
+</tbody>
+</table>
+<div class="par">This document records findings from a static review of the <tt class="code">eictar</tt> source
+tree. It groups findings into security concerns, code issues, and
+optimisations. Defects already fixed in v1.1.5 or documented as accepted
+limits in <tt class="code">doc/design.eml</tt> and <tt class="code">doc/Security_Audit_Pass_2.eml</tt> are not
+repeated here.</div>
+<div class="contents">
+<table class="contents">
+<tr>
+<td class="contents-1" width="3%"><div style="display:inline;white-space:nowrap;">1</div></td>
+<td class="contents-1" colspan="2"><a href="#summary"> Summary</a></td>
+</tr>
+<tr>
+<td class="contents-1" width="3%"><div style="display:inline;white-space:nowrap;">2</div></td>
+<td class="contents-1" colspan="2"><a href="#security"> Security Concerns</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">2.1</div></td>
+<td class="contents-2"><a href="#s1"> S1. Two-pass archive path check on Windows (Medium)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">2.2</div></td>
+<td class="contents-2"><a href="#s2"> S2. unsafe.Pointer to uintptr conversion outside syscall call (Medium)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">2.3</div></td>
+<td class="contents-2"><a href="#s3"> S3. Unbounded read of --passphrase-file (Low)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">2.4</div></td>
+<td class="contents-2"><a href="#s4"> S4. First passphrase buffer is not zeroed if the second prompt fails (Low)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">2.5</div></td>
+<td class="contents-2"><a href="#s5"> S5. PlanExtract uses os.OpenRoot instead of openBeneath (Low)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">2.6</div></td>
+<td class="contents-2"><a href="#s6"> S6. Encryption metadata is not checked against Header.Encrypted() (Low)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">2.7</div></td>
+<td class="contents-2"><a href="#s7"> S7. Default POSIX ACLs on parent directory break makeStage (Low, Unix)</a></td>
+</tr>
+<tr>
+<td class="contents-1" width="3%"><div style="display:inline;white-space:nowrap;">3</div></td>
+<td class="contents-1" colspan="2"><a href="#issues"> Code Issues and Bugs</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">3.1</div></td>
+<td class="contents-2"><a href="#i1"> I1. renameNew falls back to os.Rename on unrelated link errors (Low)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">3.2</div></td>
+<td class="contents-2"><a href="#i2"> I2. sampleTree tracks picked files by 64-bit hash instead of exact path (Low)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">3.3</div></td>
+<td class="contents-2"><a href="#i3"> I3. Operator precedence in mixKey differs from its comment (Minor)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">3.4</div></td>
+<td class="contents-2"><a href="#i4"> I4. parseSize in codec/zstd.go overflows int on 32-bit targets (Minor)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">3.5</div></td>
+<td class="contents-2"><a href="#i5"> I5. Six tuning flags are silently accepted where unused (Low)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">3.6</div></td>
+<td class="contents-2"><a href="#i6"> I6. Minor inconsistencies (Minor)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">3.7</div></td>
+<td class="contents-2"><a href="#i7"> I7. walker tracks w.entered only for symlinked directories under -h (Minor)</a></td>
+</tr>
+<tr>
+<td class="contents-1" width="3%"><div style="display:inline;white-space:nowrap;">4</div></td>
+<td class="contents-1" colspan="2"><a href="#optimisations"> Optimisations</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">4.1</div></td>
+<td class="contents-2"><a href="#o1"> O1. Cache ContentKey() inside crypt.Keys (High on encrypted archives)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">4.2</div></td>
+<td class="contents-2"><a href="#o2"> O2. Reuse BLAKE3 hashers and copy buffers per worker (High on small files)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">4.3</div></td>
+<td class="contents-2"><a href="#o3"> O3. Buffer writes in copyDicts and copyBlobs (High on compact)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">4.4</div></td>
+<td class="contents-2"><a href="#o4"> O4. Stream JSON listing output (High on very large archives)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">4.5</div></td>
+<td class="contents-2"><a href="#o5"> O5. Merge ID maps in Index.Validate and cache costWalker field maps (Medium)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">4.6</div></td>
+<td class="contents-2"><a href="#o6"> O6. Avoid repeated path.Clean and strings.Split in fsutil (Medium)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">4.7</div></td>
+<td class="contents-2"><a href="#o7"> O7. Smaller syscall, channel, and allocation savings (Low)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">4.8</div></td>
+<td class="contents-2"><a href="#o8"> O8. differ.walk disables exclude pruning on disk under --strip-components (Low)</a></td>
+</tr>
+<tr>
+<td class="contents-1" width="3%"><div style="display:inline;white-space:nowrap;">5</div></td>
+<td class="contents-1" colspan="2"><a href="#sound"> Areas Reviewed With No New Defects</a></td>
+</tr>
+</table></div>
+<div style="page-break-inside:avoid;">
+<h1 id="summary">1&#x00A0;&#x00A0; Summary</h1>
+<div class="par">The codebase is clean and well defended against common archiver attacks.
+The review found no critical remote exploit. It found 7 security concerns
+(2 medium, 5 low), 7 code issues (all low or minor), and 8 optimisation
+opportunities (4 high impact on specific workloads).</div>
+</div>
+<table style="width : 94%;margin-left : 3%;border-top:2px solid #777777;border-bottom:2px solid #777777;">
+<thead style="border-bottom:2px solid #777777;;">
+<td class="thead" style="padding: 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;vertical-align:middle;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> ID </div>
+</td>
+<td class="thead" style="padding: 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;vertical-align:middle;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Category </div>
+</td>
+<td class="thead" style="padding: 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;vertical-align:middle;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Impact </div>
+</td>
+<td class="thead" style="padding: 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;vertical-align:middle;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Summary </div>
+</td>
+</thead>
+<tbody><tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#s1">S1</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Security </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Medium (Windows) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Two-pass <tt class="code">resolveArchive</tt> skips links inside link targets and allows TOCTOU </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#s2">S2</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Security </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Medium (FreeBSD/NetBSD) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">unsafe.Pointer</tt> to <tt class="code">uintptr</tt> conversion outside syscall call in <tt class="code">xattr_extattr.go</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#s3">S3</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Security </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Unbounded <tt class="code">io.ReadAll</tt> on <tt class="code">--passphrase-file</tt> and unzeroed tail bytes </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#s4">S4</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Security </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> First passphrase buffer is not zeroed when the second prompt fails </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#s5">S5</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Security </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">PlanExtract</tt> (<tt class="code">-xn</tt>) uses <tt class="code">os.OpenRoot</tt> instead of <tt class="code">openBeneath</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#s6">S6</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Security </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">validateMemberRanges</tt> does not match <tt class="code">Enc</tt> fields to <tt class="code">Header.Encrypted()</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#s7">S7</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Security </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low (Unix) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Parent directory default POSIX ACL breaks <tt class="code">makeStage</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#i1">I1</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Issue </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">renameNew</tt> falls back to <tt class="code">os.Rename</tt> on unrelated <tt class="code">os.Link</tt> errors </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#i2">I2</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Issue </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">sampleTree</tt> tracks picked files by 64-bit hash instead of exact path </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#i3">I3</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Issue </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Minor </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Operator precedence in <tt class="code">mixKey</tt> differs from its comment </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#i4">I4</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Issue </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Minor (32-bit) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">parseSize</tt> in <tt class="code">codec/zstd.go</tt> overflows <tt class="code">int</tt> on 32-bit targets </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#i5">I5</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Issue </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Six tuning flags are silently accepted on operations that ignore them </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#i6">I6</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Issue </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Minor </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Minor inconsistencies in <tt class="code">longColumns</tt>, <tt class="code">DiffArchive</tt>, <tt class="code">sys_freebsd.go</tt>, and generation wrap </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#i7">I7</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Issue </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Minor </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">walker</tt> tracks <tt class="code">w.entered</tt> only for symlinked directories under <tt class="code">-h</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#o1">O1</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Optimisation </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> High (encrypted) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Cache <tt class="code">ContentKey()</tt> in <tt class="code">crypt.Keys</tt> to avoid HKDF per member </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#o2">O2</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Optimisation </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> High (small files) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Reuse BLAKE3 hashers and copy buffers per worker in <tt class="code">encrypt</tt>, <tt class="code">diff</tt>, and <tt class="code">diffextract</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#o3">O3</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Optimisation </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> High (compact) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Buffer writes with <tt class="code">bufio.Writer</tt> in <tt class="code">copyDicts</tt> and <tt class="code">copyBlobs</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#o4">O4</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Optimisation </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> High (large <tt class="code">--json</tt>) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Stream <tt class="code">writeJSONList</tt> instead of buffering the full JSON array </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#o5">O5</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Optimisation </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Medium </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Merge two ID maps in <tt class="code">Index.Validate</tt> and cache <tt class="code">costWalker.fieldsOf</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#o6">O6</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Optimisation </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Medium </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Avoid repeated <tt class="code">path.Clean</tt> and <tt class="code">strings.Split</tt> in <tt class="code">fsutil</tt> </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#o7">O7</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Optimisation </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Small syscall, channel, and buffer savings across six packages </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#o8">O8</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Optimisation </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">differ.walk</tt> disables exclude pruning on disk when <tt class="code">--strip-components</tt> is set </div>
+</td>
+</tr>
+</tbody>
+</table>
+<div style="page-break-inside:avoid;">
+<h1 id="security">2&#x00A0;&#x00A0; Security Concerns</h1>
+<h2 id="s1">2.1&#x00A0;&#x00A0; S1. Two-pass archive path check on Windows (Medium)</h2>
+</div>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;resolve_windows.&#8203;go:21-38</tt>.</div>
+<div class="par">On Unix, <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;resolve_other.&#8203;go</tt> fixes Audit Pass 2
+findings 15 and 16 by resolving and checking every symbolic link in one pass.
+On Windows, <tt class="code">resolveArchive</tt> still runs <tt class="code">checkLinks(path)</tt> first and
+calls <tt class="code">filepath.EvalSymlinks(path)</tt> second.</div>
+<div class="par">This leaves two gaps:</div>
+<ol>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> <tt class="code">checkLinks</tt> inspects only the components of the path as typed. If a caller-owned symbolic link or junction points to a directory that holds another user's link or junction, <tt class="code">checkLinks</tt> does not inspect that nested link before <tt class="code">EvalSymlinks</tt> follows it.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;"> If another user swaps a link between <tt class="code">checkLinks</tt> and <tt class="code">EvalSymlinks</tt>, <tt class="code">EvalSymlinks</tt> follows the new link with no owner check. <tt class="code">createTarget</tt> and <tt class="code">CompactArchive</tt> still compare the opened file against <tt class="code">before</tt> via <tt class="code">openedAsSeen</tt>, which blocks some swaps, but does not block a pre-existing untrusted link inside a link target.</div>
+  </li>
+</ol>
+<div class="par">Fix: replace the two-pass logic in <tt class="code">resolve_windows.go</tt> with a single-pass
+resolver bounded by <tt class="code">maxLinks</tt> (40), matching <tt class="code">resolve_other.go</tt>. Call
+<tt class="code">mayFollowLink</tt> on every symbolic link and junction before expanding its
+target.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="s2">2.2&#x00A0;&#x00A0; S2. unsafe.Pointer to uintptr conversion outside syscall call (Medium)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;meta/&#8203;xattr_extattr.&#8203;go:39-40,51-53,95-100,111-115</tt>.</div>
+</div>
+<div class="par">The helper <tt class="code">bufPtr</tt> converts <tt class="code">unsafe.Pointer(&amp;buf[0])</tt> to <tt class="code">uintptr</tt> and
+returns it. Callers pass that <tt class="code">uintptr</tt> to <tt class="code">unix.ExtattrListFd</tt>,
+<tt class="code">unix.ExtattrGetFd</tt>, <tt class="code">ExtattrListFile</tt>, and <tt class="code">ExtattrListLink</tt>. In
+<tt class="code">SetXattr</tt>, the local variable <tt class="code">p</tt> stores
+<tt class="code">uintptr(unsafe.Pointer(&amp;value[0]))</tt> before line 115 passes <tt class="code">p</tt> to
+<tt class="code">unix.ExtattrSetFd</tt>.</div>
+<div class="code-container" style="page-break-inside : avoid;">
+<div class="noLineNum" style="padding-top:0.5em;"><b style="color : #0000AA;">func</b>&#x00A0;<div style="display:inline;color : #BB1111;">bufPtr</div>(buf&#x00A0;[]<div style="display:inline;color : #AA6622;">byte</div>)&#x00A0;<div style="display:inline;color : #AA6622;">uintptr</div>&#x00A0;{</div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;<b style="color : #0000AA;">if</b>&#x00A0;<div style="display:inline;color : #BB1111;">len</div>(buf)&#x00A0;==&#x00A0;<div style="display:inline;color : #FF4444;">0</div>&#x00A0;{</div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;&#x00A0;<b style="color : #0000AA;">return</b>&#x00A0;<div style="display:inline;color : #FF4444;">0</div></div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;}</div>
+<div class="noLineNum">&#x00A0;&#x00A0;&#x00A0;&#x00A0;<b style="color : #0000AA;">return</b>&#x00A0;<div style="display:inline;color : #AA6622;">uintptr</div>(unsafe.<div style="display:inline;color : #AA6622;">Pointer</div>(&amp;buf[<div style="display:inline;color : #FF4444;">0</div>]))</div>
+<div class="noLineNum" style="padding-bottom:0.5em;">}</div>
+</div>
+<div class="par">Go's <tt class="code">unsafe.Pointer</tt> rules allow converting a pointer to <tt class="code">uintptr</tt> only
+directly inside a syscall argument expression. Returning or storing the
+<tt class="code">uintptr</tt> lets the compiler treat <tt class="code">buf</tt> or <tt class="code">value</tt> as dead before the
+kernel call finishes. Under stack growth or concurrent garbage collection,
+the runtime can reclaim or move the backing array while the syscall uses the
+raw address.</div>
+<div class="par">Fix: convert <tt class="code">uintptr(unsafe.Pointer(&amp;buf[0]))</tt> inline at each syscall call
+site, and call <tt class="code">runtime.KeepAlive(buf)</tt> or <tt class="code">runtime.KeepAlive(value)</tt>
+after the syscall (matching <tt class="code">src/&#8203;internal/&#8203;meta/&#8203;sys_netbsd.&#8203;go:44-45</tt>).</div>
+<div style="page-break-inside:avoid;">
+<h2 id="s3">2.3&#x00A0;&#x00A0; S3. Unbounded read of --passphrase-file (Low)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;passphrase.&#8203;go:71</tt>.</div>
+</div>
+<div class="par"><tt class="code">fromFile</tt> opens <tt class="code">p.file</tt>, rejects directories, and calls
+<tt class="code">io.ReadAll(f)</tt> before keeping only the bytes before the first newline.</div>
+<div class="par">Passing a very large file or a special file such as <tt class="code">/dev/zero</tt> or a named
+pipe causes unbounded memory allocation before any error appears. In
+addition, if the file holds more than one line, callers zero only the
+returned slice (<tt class="code">data[:i]</tt>). The bytes after the newline stay in memory
+unzeroed.</div>
+<div class="par">Fix: require <tt class="code">fi.Mode().IsRegular()</tt>, read only the first line through
+<tt class="code">io.LimitReader</tt> with a cap such as 64 KiB, and zero any discarded tail
+bytes before returning.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="s4">2.4&#x00A0;&#x00A0; S4. First passphrase buffer is not zeroed if the second prompt fails (Low)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;passphrase.&#8203;go:121-143</tt>.</div>
+</div>
+<div class="par">In <tt class="code">prompt</tt>, when <tt class="code">p.confirm</tt> is true and the second <tt class="code">readPassword(fd)</tt>
+call returns an error at line 132, the function returns without calling
+<tt class="code">zeroBytes(first)</tt>. Line 140 zeros <tt class="code">first</tt> on a mismatch, and callers
+zero it on success.</div>
+<div class="par">Fix: call <tt class="code">zeroBytes(first)</tt> on every error return after line 121.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="s5">2.5&#x00A0;&#x00A0; S5. PlanExtract uses os.OpenRoot instead of openBeneath (Low)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;plan.&#8203;go:153</tt>.</div>
+</div>
+<div class="par">Real extraction (<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;extract.&#8203;go:142</tt>) wraps the
+destination in <tt class="code">openBeneath</tt>, which refuses symbolic links at every
+directory component, including links that stay inside the destination.
+<tt class="code">PlanExtract</tt> (<tt class="code">-xn</tt>) calls <tt class="code">os.OpenRoot(dest)</tt> directly.</div>
+<div class="par">If the destination contains an internal relative symlink such as
+<tt class="code">sub -&gt; ../other</tt>, <tt class="code">eictar -xn</tt> follows <tt class="code">sub</tt> during <tt class="code">shouldSkip</tt>
+and <tt class="code">Lstat</tt>. It reports <tt class="code">extract</tt> or <tt class="code">replace</tt> with exit 0. When the
+user runs <tt class="code">eictar -x</tt>, extraction refuses the member with exit 3
+(<tt class="code">ErrUnsafePath</tt>). This breaks the rule in <tt class="code">doc/design.eml</tt> that a dry
+run follows the same checks as the real operation.</div>
+<div class="par">Fix: use <tt class="code">openBeneath(dest)</tt> in <tt class="code">PlanExtract</tt> when <tt class="code">dest</tt> exists.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="s6">2.6&#x00A0;&#x00A0; S6. Encryption metadata is not checked against Header.Encrypted() (Low)</h2>
+<div class="par">Files: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;reader.&#8203;go:297,315,535</tt>,
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:657</tt>.</div>
+</div>
+<div class="par"><tt class="code">validateMemberRanges</tt> checks that a dictionary's on-disk length equals
+<tt class="code">d.Size + crypt.Overhead</tt> when <tt class="code">d.Enc != nil</tt>. It does not make sure
+that <tt class="code">(d.Enc != nil) == r.hdr.Encrypted()</tt>, nor that <tt class="code">m.Enc == nil</tt>
+when <tt class="code">r.hdr.Encrypted()</tt> is false.</div>
+<div class="par">If a crafted plaintext archive sets <tt class="code">m.Enc != nil</tt> on a member or
+<tt class="code">d.Enc != nil</tt> on a dictionary, <tt class="code">writeMember</tt> or <tt class="code">loadDict</tt> returns
+"member is encrypted and no passphrase was supplied" (or the dictionary
+equivalent). That error maps to exit 4 instead of exit 3
+(<tt class="code">ErrCorruptIndex</tt>), which misclassifies a corrupt archive as an I/O
+error.</div>
+<div class="par">Fix: enforce <tt class="code">(d.Enc != nil) == r.hdr.Encrypted()</tt> for every dictionary
+and <tt class="code">m.Enc == nil</tt> for every member of a plaintext archive inside
+<tt class="code">validateMemberRanges</tt>.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="s7">2.7&#x00A0;&#x00A0; S7. Default POSIX ACLs on parent directory break makeStage (Low, Unix)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;stage_unix.&#8203;go:84</tt>.</div>
+</div>
+<div class="par"><tt class="code">makeStage</tt> creates a staging directory with <tt class="code">mkdirAt(parent, name, 0o700)</tt>
+and refuses it if <tt class="code">fi.Mode().Perm()&amp;0o077 != 0</tt>.</div>
+<div class="par">If the parent directory carries a POSIX default ACL that grants group or
+other permissions (common on shared directories), the kernel derives the new
+directory's group or other mode bits from that default ACL rather than from
+<tt class="code">0o700</tt>. <tt class="code">makeStage</tt> then refuses the directory as unsafe and fails
+extraction of any symlink, FIFO, or device node with exit 3
+(<tt class="code">ErrUnsafePath</tt>).</div>
+<div class="par">This fails closed and is not a security bypass. Document this behavior in
+<tt class="code">doc/design.eml</tt> or clarify the error message if default ACLs are not
+supported on staging parents.</div>
+<div style="page-break-inside:avoid;">
+<h1 id="issues">3&#x00A0;&#x00A0; Code Issues and Bugs</h1>
+<h2 id="i1">3.1&#x00A0;&#x00A0; I1. renameNew falls back to os.Rename on unrelated link errors (Low)</h2>
+</div>
+<div class="par">Files: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;file_other.&#8203;go:33-43</tt>,
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go:545-551</tt>.</div>
+<div class="par">When creating a new archive with no existing file to lock, <tt class="code">renameNew</tt>
+calls <tt class="code">hardLink(oldpath, newpath)</tt>. If that call fails for any reason, and
+<tt class="code">os.Lstat(newpath)</tt> returns <tt class="code">fs.ErrNotExist</tt>, it falls back to
+<tt class="code">os.Rename(oldpath, newpath)</tt>. That fallback is meant only for filesystems
+without hard links (such as FAT or some FUSE mounts), not for errors such as
+<tt class="code">EACCES</tt>, <tt class="code">ENOSPC</tt>, or <tt class="code">EDQUOT</tt>.</div>
+<div class="par">Also, if <tt class="code">hardLink</tt> succeeds and the subsequent <tt class="code">os.Remove(oldpath)</tt>
+fails, <tt class="code">renameNew</tt> returns that error. <tt class="code">Writer.Close</tt> then treats the
+rename as failed and reports "replacing <i>path</i>" even though the new
+archive is already committed at <tt class="code">newpath</tt>.</div>
+<div class="par">Fix: fall back to <tt class="code">os.Rename</tt> only on errors that mean hard links are
+unsupported (<tt class="code">ENOTSUP</tt>, <tt class="code">EOPNOTSUPP</tt>, <tt class="code">ENOSYS</tt>, <tt class="code">EXDEV</tt>, or
+<tt class="code">EPERM</tt>). Treat an <tt class="code">os.Remove(oldpath)</tt> failure after a successful link
+as non-fatal, or emit a warning that the temporary link remains.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="i2">3.2&#x00A0;&#x00A0; I2. sampleTree tracks picked files by 64-bit hash instead of exact path (Low)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:781</tt>.</div>
+</div>
+<div class="par">In <tt class="code">sampleTree</tt>, the first walk deduplicates paths with
+<tt class="code">seen := map[string]bool{}</tt>. The second walk tracks selected files with
+<tt class="code">picked := map[uint64]bool{}</tt> keyed by the 64-bit FNV-1a hash
+<tt class="code">pathKey(e.Stored)</tt>, and deletes entries by hash.</div>
+<div class="par">If two paths ever share a 64-bit hash, the second walk selects the wrong
+file or reads only one of the two. Using exact paths costs nothing because
+<tt class="code">seen</tt> already holds them.</div>
+<div class="par">Fix: change <tt class="code">picked</tt> to <tt class="code">map[string]bool</tt> keyed by <tt class="code">e.Stored</tt>.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="i3">3.3&#x00A0;&#x00A0; I3. Operator precedence in mixKey differs from its comment (Minor)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:88-90</tt>.</div>
+</div>
+<div class="par">The comment states "a splitmix64 step on key^seed". The code writes:</div>
+<div class="code-container" style="page-break-inside : avoid;">
+<div class="noLineNum" style="padding-top:0.5em;padding-bottom:0.5em;">z&#x00A0;:=&#x00A0;key&#x00A0;^&#x00A0;seed&#x00A0;+&#x00A0;0<div style="display:inline;color : #BB1111;">x9e3779b97f4a7c15</div></div>
+</div>
+<div class="par">In Go, <tt class="code">+</tt> binds tighter than <tt class="code">^</tt>, so this evaluates as
+<tt class="code">key ^ (seed + 0x9e3779b97f4a7c15)</tt>. Both seeds are constants, so the two
+mixing functions still stay distinct. Parenthesizing
+<tt class="code">(key ^ seed) + 0x9e3779b97f4a7c15</tt> matches standard splitmix64 and the
+comment.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="i4">3.4&#x00A0;&#x00A0; I4. parseSize in codec/zstd.go overflows int on 32-bit targets (Minor)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;codec/&#8203;zstd.&#8203;go:624</tt>.</div>
+</div>
+<div class="code-container" style="page-break-inside : avoid;">
+<div class="noLineNum" style="padding-top:0.5em;">n,&#x00A0;err&#x00A0;:=&#x00A0;strconv.<div style="display:inline;color : #AA6622;">Atoi</div>(s[:i])</div>
+<div class="noLineNum" style="padding-bottom:0.5em;"><b style="color : #0000AA;">if</b>&#x00A0;err&#x00A0;!=&#x00A0;nil&#x00A0;||&#x00A0;n&#x00A0;&gt;&#x00A0;<div style="display:inline;color : #FF4444;">1</div>&lt;&lt;<div style="display:inline;color : #FF4444;">40</div>&#x00A0;{</div>
+</div>
+<div class="par">On 32-bit architectures (<tt class="code">386</tt>, <tt class="code">arm</tt>), <tt class="code">1&lt;&lt;40</tt> overflows <tt class="code">int</tt> at
+compile time. Release builds target <tt class="code">amd64</tt> and <tt class="code">arm64</tt>, so releases are
+unaffected. Using <tt class="code">strconv.ParseInt(s[:i], 10, 64)</tt> makes the package
+compile on 32-bit platforms as well.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="i5">3.5&#x00A0;&#x00A0; I5. Six tuning flags are silently accepted where unused (Low)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;options.&#8203;go:692</tt>.</div>
+</div>
+<div class="par"><tt class="code">doc/design.eml</tt> specifies that typing an option on the command line for
+an operation that does not use it returns exit 2. The <tt class="code">scoped</tt> slice in
+<tt class="code">validate</tt> enforces this for most flags, but omits <tt class="code">--workers</tt>,
+<tt class="code">--memory-limit</tt>, <tt class="code">--chunk-size</tt>, <tt class="code">--spill-threshold</tt>, <tt class="code">--keep-going</tt>,
+and <tt class="code">--progress</tt>. For example, <tt class="code">eictar -t -f a.ect --chunk-size 1M</tt> and
+<tt class="code">eictar --info -f a.ect --keep-going</tt> exit 0 while ignoring those flags.</div>
+<div class="par">Fix: add these six flags to <tt class="code">scoped</tt> (checked via <tt class="code">o.explicit[...]</tt> so
+values from configuration files remain ignored). Note that <tt class="code">--compact</tt>
+uses worker and chunk flags only with <tt class="code">--recompress</tt>, and
+<tt class="code">--encrypt-archive</tt> uses <tt class="code">--workers</tt> and <tt class="code">--memory-limit</tt>.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="i6">3.6&#x00A0;&#x00A0; I6. Minor inconsistencies (Minor)</h2>
+<ul>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;ops.&#8203;go:495</tt>: <tt class="code">longColumns</tt> slices <tt class="code">m.Digest[:8]</tt> for a deduplicated member without checking <tt class="code">len(m.Digest) &gt;= 8</tt>. Line 507 checks the length for regular blobs. <tt class="code">Index.Validate</tt> guarantees 32 bytes for validated archives, so this cannot panic on normal input, but matching the check is safer.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;diff.&#8203;go:235,243</tt>: <tt class="code">defer d.scratch.close()</tt> runs a second time after the explicit <tt class="code">d.scratch.close()</tt> call at line 243. <tt class="code">os.RemoveAll</tt> is idempotent when removal succeeds, so this is harmless, but a failed removal runs twice.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">src/&#8203;internal/&#8203;meta/&#8203;sys_freebsd.&#8203;go:32</tt>: <tt class="code">mkfifoat</tt> omits <tt class="code">runtime.KeepAlive(p)</tt> after <tt class="code">unix.Syscall</tt>, unlike <tt class="code">src/&#8203;internal/&#8203;meta/&#8203;sys_netbsd.&#8203;go:45</tt>. Inline conversion keeps <tt class="code">p</tt> alive under Go's rules, so this is only a consistency gap.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;"> <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go:303</tt> and <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go:399</tt>: <tt class="code">r.tr.Generation + 1</tt> wraps to 0 on a crafted archive with <tt class="code">Generation == math.MaxUint64</tt>. Refusing <tt class="code">math.MaxUint64</tt> on append or compact avoids wrap.</div>
+  </li>
+</ul>
+</div>
+<div style="page-break-inside:avoid;">
+<h2 id="i7">3.7&#x00A0;&#x00A0; I7. walker tracks w.entered only for symlinked directories under -h (Minor)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;walk.&#8203;go:385-388</tt>.</div>
+</div>
+<div class="par">Under <tt class="code">-h</tt>, <tt class="code">walk</tt> records the resolved path in <tt class="code">w.entered</tt> only when
+<tt class="code">e.Followed</tt> is true. If a real directory is walked directly (so
+<tt class="code">e.Followed</tt> is false) and contains a symlink pointing back to itself or an
+ancestor, <tt class="code">walk</tt> traverses the ancestor a second time before detecting the
+loop on the symlink. It still terminates with a loop error, after one extra
+traversal.</div>
+<div class="par">Fix: record resolved paths for entered directories whenever
+<tt class="code">w.opt.dereference</tt> is true, or accept the extra pass.</div>
+<div style="page-break-inside:avoid;">
+<h1 id="optimisations">4&#x00A0;&#x00A0; Optimisations</h1>
+<h2 id="o1">4.1&#x00A0;&#x00A0; O1. Cache ContentKey() inside crypt.Keys (High on encrypted archives)</h2>
+</div>
+<div class="par">Files: <tt class="code">src/&#8203;internal/&#8203;crypt/&#8203;keys.&#8203;go:231,272</tt>,
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;writer.&#8203;go:488</tt>,
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;encrypt.&#8203;go:106</tt>,
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;diff.&#8203;go:480</tt>.</div>
+<div class="par"><tt class="code">newDigest(keys)</tt> calls <tt class="code">keys.ContentKey()</tt> on every file hashed in an
+encrypted archive during create, extract, <tt class="code">--verify</tt>, <tt class="code">--diff</tt>,
+<tt class="code">--diff-extract</tt>, <tt class="code">--encrypt-archive</tt>, <tt class="code">loadDict</tt>, and
+<tt class="code">-u --update-mode=digest</tt>. Each call runs a full HKDF-SHA-256 derivation
+and allocates context and output buffers, even though <tt class="code">dataKey</tt> and
+<tt class="code">uuid</tt> never change for an archive.</div>
+<div class="par">Fix: compute <tt class="code">contentKey</tt> once in <tt class="code">NewKeys</tt> (or lazily with
+<tt class="code">sync.Once</tt>) and zero it in <tt class="code">Keys.Zero()</tt>.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="o2">4.2&#x00A0;&#x00A0; O2. Reuse BLAKE3 hashers and copy buffers per worker (High on small files)</h2>
+<div class="par">Files: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;encrypt.&#8203;go:106,201</tt>,
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;diff.&#8203;go:480</tt>,
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;diffextract.&#8203;go:360,364</tt>,
+<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;capture.&#8203;go:735</tt>.</div>
+</div>
+<div class="par"><tt class="code">capturer.digest()</tt> already reuses one BLAKE3 hasher (about 16 KiB each)
+across files. Four other hot paths still allocate fresh hashers or buffers
+per item:</div>
+<ul>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> <tt class="code">encryptBlobs</tt> Pass A allocates two fresh hashers (<tt class="code">keyed</tt> and <tt class="code">raw</tt>) per member.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">diff.go</tt> allocates a fresh hasher per file inside <tt class="code">sameContentOf</tt>.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">diffextract.go</tt> allocates a fresh hasher per file inside <tt class="code">extractFile</tt>.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;"> <tt class="code">allZero</tt> in <tt class="code">capture.go</tt> allocates a 64 KiB buffer per gap in a sparse file.</div>
+  </li>
+</ul>
+<div class="par">Fix: keep reusable <tt class="code">hash.Hash</tt> instances (reset with <tt class="code">Reset()</tt>) and copy
+buffers on each worker goroutine.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="o3">4.3&#x00A0;&#x00A0; O3. Buffer writes in copyDicts and copyBlobs (High on compact)</h2>
+<div class="par">Files: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go:292,651</tt>.</div>
+</div>
+<div class="par"><tt class="code">copyDicts</tt> and <tt class="code">copyBlobs</tt> call <tt class="code">io.Copy(w.f, ...)</tt> directly on an
+unbuffered <tt class="code">*os.File</tt>. On an archive with many small files, every file
+causes a separate write syscall. By contrast, <tt class="code">encryptBlobs</tt> Pass B
+(<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;encrypt.&#8203;go:163</tt>) wraps <tt class="code">w.f</tt> in a 1 MiB
+<tt class="code">bufio.NewWriterSize(w.f, 1&lt;&lt;20)</tt>.</div>
+<div class="par">Fix: wrap <tt class="code">w.f</tt> in a 1 MiB <tt class="code">bufio.Writer</tt> across <tt class="code">copyDicts</tt> and
+<tt class="code">copyBlobs</tt>, and flush once after <tt class="code">copyBlobs</tt>.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="o4">4.4&#x00A0;&#x00A0; O4. Stream JSON listing output (High on very large archives)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;ops.&#8203;go:706-764</tt>.</div>
+</div>
+<div class="par"><tt class="code">writeJSONList</tt> builds a <tt class="code">[]jsonMember</tt> slice for all listed members,
+encodes the whole array into an in-memory <tt class="code">bytes.Buffer</tt>, and allocates a
+second full copy in <tt class="code">escapeJSON</tt> if any C1 or bidi character appears. For
+archives with millions of members, this multiplies peak memory.</div>
+<div class="par">Fix: write the opening bracket, stream each encoded <tt class="code">jsonMember</tt> through
+<tt class="code">escapeJSON</tt> into a <tt class="code">bufio.Writer</tt>, and write the closing bracket. Peak
+memory drops from proportional to the member count to constant.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="o5">4.5&#x00A0;&#x00A0; O5. Merge ID maps in Index.Validate and cache costWalker field maps (Medium)</h2>
+<div class="par">Files: <tt class="code">src/&#8203;internal/&#8203;format/&#8203;index.&#8203;go:432,488</tt>,
+<tt class="code">src/&#8203;internal/&#8203;format/&#8203;cost.&#8203;go:57,267</tt>.</div>
+</div>
+<div class="par"><tt class="code">Index.Validate</tt> builds <tt class="code">types := make(map[uint64]MemberType, len(ix.Members))</tt>
+and then calls <tt class="code">validateData</tt>, which builds a second
+<tt class="code">byID := make(map[uint64]*Member, len(ix.Members))</tt>. A single <tt class="code">byID</tt> map
+serves duplicate ID checks, hardlink target checks, and shared-content owner
+checks, halving map allocation and insertion work on large indexes.</div>
+<div class="par">In <tt class="code">cost.go</tt>, <tt class="code">costWalker</tt> creates a new <tt class="code">fields</tt> reflection cache map
+on every <tt class="code">DecodeIndex</tt> call. Because the index struct types are static,
+caching <tt class="code">fieldsOf</tt> at package level (read-only after initialization)
+removes repeated reflection on every archive open.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="o6">4.6&#x00A0;&#x00A0; O6. Avoid repeated path.Clean and strings.Split in fsutil (Medium)</h2>
+<div class="par">Files: <tt class="code">src/&#8203;internal/&#8203;fsutil/&#8203;match.&#8203;go:22,40</tt>,
+<tt class="code">src/&#8203;internal/&#8203;fsutil/&#8203;path.&#8203;go:96,117</tt>.</div>
+</div>
+<div class="par"><tt class="code">Match</tt> calls <tt class="code">path.Clean(pattern)</tt> on every <tt class="code">(pattern, path)</tt> pair
+and allocates a slice with <tt class="code">strings.Split(memberPath, "/")</tt>.
+<tt class="code">MatchAnyOrParent</tt> repeats this work for each ancestor component.
+<tt class="code">IsStoredPath</tt> and <tt class="code">WindowsNameProblem</tt> also allocate with
+<tt class="code">strings.Split</tt>.</div>
+<div class="par">Fix: use <tt class="code">strings.SplitSeq</tt> (already used in <tt class="code">dest.go</tt>) to eliminate
+slice allocations, and pre-clean patterns once per run when matching against
+many members.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="o7">4.7&#x00A0;&#x00A0; O7. Smaller syscall, channel, and allocation savings (Low)</h2>
+<ul>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> <tt class="code">src/&#8203;internal/&#8203;pipeline/&#8203;spool.&#8203;go:104</tt>: <tt class="code">Spill()</tt> creates and unlinks an empty temporary file even when <tt class="code">len(s.buf) == 0 &amp;&amp; s.reserved == 0</tt>. Returning <tt class="code">nil</tt> when empty avoids useless syscalls and prevents a spurious failure when spilling frees zero bytes.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">src/&#8203;internal/&#8203;codec/&#8203;zstd.&#8203;go:146</tt> and <tt class="code">src/&#8203;internal/&#8203;codec/&#8203;codec.&#8203;go:171</tt>: <tt class="code">NewEncoderWith</tt> wraps every encoder in <tt class="code">limited</tt> (channel <tt class="code">slots</tt>), while <tt class="code">zstdEncoder</tt> already acquires its own <tt class="code">tokens</tt> channel of the same size. One channel is redundant.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:157,365</tt>: <tt class="code">useDictionary</tt> calls <tt class="code">w.trialCaps(sizes, budget)</tt>, and <tt class="code">chooseDictSize</tt> calls it a second time. Passing <tt class="code">caps</tt> into <tt class="code">chooseDictSize</tt> avoids repeating the binary searches.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go:779</tt>: <tt class="code">recompressOne</tt> calls <tt class="code">r.WriteMember(&amp;old, pw)</tt> with a <tt class="code">nil</tt> <tt class="code">decoderSet</tt>, allocating fresh chunk buffers and locking the shared decoder pool for every member. Reusing a <tt class="code">decoderSet</tt> removes that per-member overhead.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">src/&#8203;internal/&#8203;pipeline/&#8203;builder.&#8203;go:149</tt>: workers call <tt class="code">Encoder.Encode(nil, plain)</tt> and then <tt class="code">sealer.Seal(nil, out, ...)</tt>, allocating two buffers per encrypted chunk. When compression shrank the chunk (so <tt class="code">out</tt> does not alias <tt class="code">plain</tt>), sealing in place avoids the second allocation.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;ops.&#8203;go:92</tt> and <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;config.&#8203;go:345</tt>: <tt class="code">checkSpec</tt> and <tt class="code">addCodec</tt> build and close a full encoder solely to check codec parameters. A dedicated parameter-checking function avoids encoder setup and stops bumping <tt class="code">statesMade</tt>.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> <tt class="code">src/&#8203;internal/&#8203;crypt/&#8203;aead.&#8203;go:73,130,163</tt> and <tt class="code">src/&#8203;internal/&#8203;format/&#8203;trailer.&#8203;go:115</tt>: <tt class="code">chunkAAD</tt>, <tt class="code">indexAAD</tt>, <tt class="code">dictAAD</tt>, and <tt class="code">UnmarshalWithAnyMagic</tt> allocate small slices with <tt class="code">make</tt>. Fixed-size byte arrays allow stack allocation.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;"> <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;mutate.&#8203;go:1022,1072</tt>: when <tt class="code">--repair</tt> opens an encrypted archive whose newest trailer is intact but whose index digest fails, <tt class="code">OpenWith</tt> runs Argon2id once and <tt class="code">RepairArchiveWith</tt> runs Argon2id a second time in <tt class="code">base.unlock</tt>. Returning or caching the derived keys avoids the second KDF run.</div>
+  </li>
+</ul>
+</div>
+<div style="page-break-inside:avoid;">
+<h2 id="o8">4.8&#x00A0;&#x00A0; O8. differ.walk disables exclude pruning on disk under --strip-components (Low)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;diff.&#8203;go:547</tt>.</div>
+</div>
+<div class="par">When <tt class="code">cfg.StripComponents &gt; 0</tt>, <tt class="code">differ.walk</tt> sets <tt class="code">opt.exclude</tt>,
+<tt class="code">opt.regex</tt>, and <tt class="code">opt.excludeRegex</tt> to <tt class="code">nil</tt> because stored paths are
+longer than disk paths. The walk then enters excluded directories on disk
+before <tt class="code">inScope</tt> discards every entry inside them. On trees with large
+excluded directories (such as <tt class="code">node_modules</tt> or <tt class="code">.git</tt>), matching against
+the removed prefixes during the walk avoids unnecessary directory traversal.</div>
+<div style="page-break-inside:avoid;">
+<h1 id="sound">5&#x00A0;&#x00A0; Areas Reviewed With No New Defects</h1>
+<div class="par">The following areas were reviewed and showed no new defects:</div>
+</div>
+<ul>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;"> Key schedule and AEAD framing (<tt class="code">src/&#8203;internal/&#8203;crypt/&#8203;</tt>): random 256-bit data key wrapped with XChaCha20-Poly1305, distinct HKDF info strings per purpose, per-member and per-dict random salts, random 192-bit nonce for the sealed index, constant-time digest comparison, and strict panic on invalid non-nil keys in <tt class="code">IndexDigest</tt>.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> Format checks and CBOR limits (<tt class="code">src/&#8203;internal/&#8203;format/&#8203;</tt>): distinct <tt class="code">HeaderFlags</tt> and <tt class="code">TrailerFlags</tt> types, CRC check before field parsing, unknown-flag and non-zero reserved-byte refusal, case-sensitive CBOR field matching, duplicate-key rejection, and <tt class="code">costWalker</tt> handling of wrong-type values and non-string/non-int struct keys.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> Chunk stream boundaries (<tt class="code">src/&#8203;internal/&#8203;codec/&#8203;</tt>): <tt class="code">zstdFrameLen</tt> accurately walks RFC 8878 block headers, rejects skippable frames and trailing bytes, and bounds <tt class="code">maxMem</tt>. <tt class="code">decodeStream</tt> checks exact plaintext size, EOF, and <tt class="code">src.Len() == 0</tt>. <tt class="code">xz</tt> uses raw LZMA2 with hash-chain match finder and decoder dictionary capped to chunk size.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par"> Parallel member decoding (<tt class="code">src/&#8203;internal/&#8203;archive/&#8203;parallel_member.&#8203;go</tt>, <tt class="code">slots.go</tt>): helper buffer ownership is guarded by <tt class="code">run.written &lt;= i</tt> until the caller writes chunk <tt class="code">i</tt>, error ordering matches serial decoding, and <tt class="code">bufHeld</tt> accounting balances across <tt class="code">release</tt>, <tt class="code">dropBuffers</tt>, and <tt class="code">drain</tt>.</div>
+  </li>
+  <li style="padding-left:0.5em;"><div class="par" style="margin-bottom:0.10em;"> Signals and terminal handling (<tt class="code">src/&#8203;internal/&#8203;interrupt/&#8203;</tt>, <tt class="code">src/&#8203;internal/&#8203;cli/&#8203;password_unix.&#8203;go</tt>): ignored signals stay ignored, cleanup runs LIFO under a mutex that blocks concurrent registration or removal, and <tt class="code">readPassword</tt> registers termios restoration before disabling echo and handles EOF on hung-up terminals.</div>
+  </li>
+</ul>
+</body>
+</html>

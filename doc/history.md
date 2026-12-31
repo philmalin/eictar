@@ -1233,3 +1233,8 @@ but no version of eictar writes one.
   the notice "a dictionary saves less than its own size", which was not the
   reason. Now the notice is "there are too few files to measure a dictionary
   on". The old notice stays for a measurement that finds no gain.
+- Optimisation O1 (from `doc/gemini-review.eml`): `crypt.Keys` now derives
+  `contentKey` once in `NewKeys`, returns a defensive copy from `ContentKey()`,
+  and zeroes `contentKey` alongside `dataKey` in `Zero()`. Before, every call
+  to `newDigest` on an encrypted archive ran HKDF-SHA-256 per member. No
+  format change.

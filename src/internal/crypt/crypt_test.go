@@ -444,11 +444,30 @@ func TestIndexDigestIsKeyed(t *testing.T) {
 
 func TestZeroWipesTheMaster(t *testing.T) {
 	k := mustDerive(t, "passphrase")
+	before := k.ContentKey()
 	k.Zero()
 	for _, b := range k.dataKey {
 		if b != 0 {
-			t.Fatal("Zero left key material behind")
+			t.Fatal("Zero left data key material behind")
 		}
+	}
+	for _, b := range k.contentKey {
+		if b != 0 {
+			t.Fatal("Zero left content key material behind")
+		}
+	}
+	if bytes.Equal(k.ContentKey(), before) {
+		t.Fatal("ContentKey returned the old key after Zero")
+	}
+}
+
+func TestContentKeyReturnsACopy(t *testing.T) {
+	k := mustDerive(t, "passphrase")
+	first := k.ContentKey()
+	orig := bytes.Clone(first)
+	first[0] ^= 0xff
+	if !bytes.Equal(k.ContentKey(), orig) {
+		t.Fatal("mutating the returned ContentKey corrupted the cached key")
 	}
 }
 

@@ -2863,6 +2863,13 @@ dictionary on had the notice “a dictionary saves less than its own
 size”, which was not the reason. Now the notice is “there are too few
 files to measure a dictionary on”. The old notice stays for a
 measurement that finds no gain.</li>
+<li>Optimisation O1 (from <code>doc/gemini-review.eml</code>):
+<code>crypt.Keys</code> now derives <code>contentKey</code> once in
+<code>NewKeys</code>, returns a defensive copy from
+<code>ContentKey()</code>, and zeroes <code>contentKey</code> alongside
+<code>dataKey</code> in <code>Zero()</code>. Before, every call to
+<code>newDigest</code> on an encrypted archive ran HKDF-SHA-256 per
+member. No format change.</li>
 </ul>
 </body>
 </html>

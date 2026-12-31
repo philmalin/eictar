@@ -1,0 +1,429 @@
+{metadata n=title: eictar - Source Code Review (Gemini)}
+{metadata n=sections_numbered}
+
+{Sty title center:{b:eictar - Source Code Review}}
+
+{stable col=2 b== i=3% w=94%:
+| Date | 2026-12-29 |
+| Scope | All non-test Go source files under {C bc=/:src/cmd/eictar/} and {C bc=/:src/internal/} ({C:format}, {C:crypt}, {C:codec}, {C:pipeline}, {C:archive}, {C:meta}, {C:fsutil}, {C:interrupt}, {C:cli}) |
+| Baseline | Post-v1.1.5 working tree, compared against {C:doc/design.eml}, {C:doc/history.md}, {C:doc/Security_Audit.eml}, and {C:doc/Security_Audit_Pass_2.eml} |
+| Method | Full static code review of {C:src/}. Tests and builds were not run. |
+}
+
+This document records findings from a static review of the {C:eictar} source
+tree. It groups findings into security concerns, code issues, and
+optimisations. Defects already fixed in v1.1.5 or documented as accepted
+limits in {C:doc/design.eml} and {C:doc/Security_Audit_Pass_2.eml} are not
+repeated here.
+
+{contents l=2}
+
+{section 1 bid=summary: Summary}
+
+The codebase is clean and well defended against common archiver attacks.
+The review found no critical remote exploit. It found 7 security concerns
+(2 medium, 5 low), 7 code issues (all low or minor), and 8 optimisation
+opportunities (4 high impact on specific workloads).
+
+{stable col=4 header sb b== i=3% w=94%:
+| ID | Category | Impact | Summary |
+| {ref t=#s1:S1} | Security | Medium (Windows) | Two-pass {C:resolveArchive} skips links inside link targets and allows TOCTOU |
+| {ref t=#s2:S2} | Security | Medium (FreeBSD/NetBSD) | {C:unsafe.Pointer} to {C:uintptr} conversion outside syscall call in {C:xattr_extattr.go} |
+| {ref t=#s3:S3} | Security | Low | Unbounded {C:io.ReadAll} on {C:--passphrase-file} and unzeroed tail bytes |
+| {ref t=#s4:S4} | Security | Low | First passphrase buffer is not zeroed when the second prompt fails |
+| {ref t=#s5:S5} | Security | Low | {C:PlanExtract} ({C:-xn}) uses {C:os.OpenRoot} instead of {C:openBeneath} |
+| {ref t=#s6:S6} | Security | Low | {C:validateMemberRanges} does not match {C:Enc} fields to {C:Header.Encrypted()} |
+| {ref t=#s7:S7} | Security | Low (Unix) | Parent directory default POSIX ACL breaks {C:makeStage} |
+| {ref t=#i1:I1} | Issue | Low | {C:renameNew} falls back to {C:os.Rename} on unrelated {C:os.Link} errors |
+| {ref t=#i2:I2} | Issue | Low | {C:sampleTree} tracks picked files by 64-bit hash instead of exact path |
+| {ref t=#i3:I3} | Issue | Minor | Operator precedence in {C:mixKey} differs from its comment |
+| {ref t=#i4:I4} | Issue | Minor (32-bit) | {C:parseSize} in {C:codec/zstd.go} overflows {C:int} on 32-bit targets |
+| {ref t=#i5:I5} | Issue | Low | Six tuning flags are silently accepted on operations that ignore them |
+| {ref t=#i6:I6} | Issue | Minor | Minor inconsistencies in {C:longColumns}, {C:DiffArchive}, {C:sys_freebsd.go}, and generation wrap |
+| {ref t=#i7:I7} | Issue | Minor | {C:walker} tracks {C:w.entered} only for symlinked directories under {C:-h} |
+| {ref t=#o1:O1} | Optimisation | High (encrypted) | Cache {C:ContentKey()} in {C:crypt.Keys} to avoid HKDF per member |
+| {ref t=#o2:O2} | Optimisation | High (small files) | Reuse BLAKE3 hashers and copy buffers per worker in {C:encrypt}, {C:diff}, and {C:diffextract} |
+| {ref t=#o3:O3} | Optimisation | High (compact) | Buffer writes with {C:bufio.Writer} in {C:copyDicts} and {C:copyBlobs} |
+| {ref t=#o4:O4} | Optimisation | High (large {C:--json}) | Stream {C:writeJSONList} instead of buffering the full JSON array |
+| {ref t=#o5:O5} | Optimisation | Medium | Merge two ID maps in {C:Index.Validate} and cache {C:costWalker.fieldsOf} |
+| {ref t=#o6:O6} | Optimisation | Medium | Avoid repeated {C:path.Clean} and {C:strings.Split} in {C:fsutil} |
+| {ref t=#o7:O7} | Optimisation | Low | Small syscall, channel, and buffer savings across six packages |
+| {ref t=#o8:O8} | Optimisation | Low | {C:differ.walk} disables exclude pruning on disk when {C:--strip-components} is set |
+}
+
+{section 1 bid=security: Security Concerns}
+
+{section 2 bid=s1: S1. Two-pass archive path check on Windows (Medium)}
+
+File: {C bc=./:src/internal/archive/resolve_windows.go:21-38}.
+
+On Unix, {C bc=./:src/internal/archive/resolve_other.go} fixes Audit Pass 2
+findings 15 and 16 by resolving and checking every symbolic link in one pass.
+On Windows, {C:resolveArchive} still runs {C:checkLinks(path)} first and
+calls {C:filepath.EvalSymlinks(path)} second.
+
+This leaves two gaps:
+
+{list t=1:
+  {item: {C:checkLinks} inspects only the components of the path as typed. If a caller-owned symbolic link or junction points to a directory that holds another user's link or junction, {C:checkLinks} does not inspect that nested link before {C:EvalSymlinks} follows it.}
+  {item: If another user swaps a link between {C:checkLinks} and {C:EvalSymlinks}, {C:EvalSymlinks} follows the new link with no owner check. {C:createTarget} and {C:CompactArchive} still compare the opened file against {C:before} via {C:openedAsSeen}, which blocks some swaps, but does not block a pre-existing untrusted link inside a link target.}
+}
+
+Fix: replace the two-pass logic in {C:resolve_windows.go} with a single-pass
+resolver bounded by {C:maxLinks} (40), matching {C:resolve_other.go}. Call
+{C:mayFollowLink} on every symbolic link and junction before expanding its
+target.
+
+{section 2 bid=s2: S2. unsafe.Pointer to uintptr conversion outside syscall call (Medium)}
+
+File: {C bc=./:src/internal/meta/xattr_extattr.go:39-40,51-53,95-100,111-115}.
+
+The helper {C:bufPtr} converts {C:unsafe.Pointer(&buf[0])} to {C:uintptr} and
+returns it. Callers pass that {C:uintptr} to {C:unix.ExtattrListFd},
+{C:unix.ExtattrGetFd}, {C:ExtattrListFile}, and {C:ExtattrListLink}. In
+{C:SetXattr}, the local variable {C:p} stores
+{C:uintptr(unsafe.Pointer(&value[0]))} before line 115 passes {C:p} to
+{C:unix.ExtattrSetFd}.
+
+{code s=go:
+func bufPtr(buf []byte) uintptr \{
+    if len(buf) == 0 \{
+        return 0
+    \}
+    return uintptr(unsafe.Pointer(&buf[0]))
+\}}
+
+Go's {C:unsafe.Pointer} rules allow converting a pointer to {C:uintptr} only
+directly inside a syscall argument expression. Returning or storing the
+{C:uintptr} lets the compiler treat {C:buf} or {C:value} as dead before the
+kernel call finishes. Under stack growth or concurrent garbage collection,
+the runtime can reclaim or move the backing array while the syscall uses the
+raw address.
+
+Fix: convert {C:uintptr(unsafe.Pointer(&buf[0]))} inline at each syscall call
+site, and call {C:runtime.KeepAlive(buf)} or {C:runtime.KeepAlive(value)}
+after the syscall (matching {C bc=./:src/internal/meta/sys_netbsd.go:44-45}).
+
+{section 2 bid=s3: S3. Unbounded read of --passphrase-file (Low)}
+
+File: {C bc=./:src/internal/cli/passphrase.go:71}.
+
+{C:fromFile} opens {C:p.file}, rejects directories, and calls
+{C:io.ReadAll(f)} before keeping only the bytes before the first newline.
+
+Passing a very large file or a special file such as {C:/dev/zero} or a named
+pipe causes unbounded memory allocation before any error appears. In
+addition, if the file holds more than one line, callers zero only the
+returned slice ({C:data[:i]}). The bytes after the newline stay in memory
+unzeroed.
+
+Fix: require {C:fi.Mode().IsRegular()}, read only the first line through
+{C:io.LimitReader} with a cap such as 64 KiB, and zero any discarded tail
+bytes before returning.
+
+{section 2 bid=s4: S4. First passphrase buffer is not zeroed if the second prompt fails (Low)}
+
+File: {C bc=./:src/internal/cli/passphrase.go:121-143}.
+
+In {C:prompt}, when {C:p.confirm} is true and the second {C:readPassword(fd)}
+call returns an error at line 132, the function returns without calling
+{C:zeroBytes(first)}. Line 140 zeros {C:first} on a mismatch, and callers
+zero it on success.
+
+Fix: call {C:zeroBytes(first)} on every error return after line 121.
+
+{section 2 bid=s5: S5. PlanExtract uses os.OpenRoot instead of openBeneath (Low)}
+
+File: {C bc=./:src/internal/archive/plan.go:153}.
+
+Real extraction ({C bc=./:src/internal/archive/extract.go:142}) wraps the
+destination in {C:openBeneath}, which refuses symbolic links at every
+directory component, including links that stay inside the destination.
+{C:PlanExtract} ({C:-xn}) calls {C:os.OpenRoot(dest)} directly.
+
+If the destination contains an internal relative symlink such as
+{C:sub -> ../other}, {C:eictar -xn} follows {C:sub} during {C:shouldSkip}
+and {C:Lstat}. It reports {C:extract} or {C:replace} with exit 0. When the
+user runs {C:eictar -x}, extraction refuses the member with exit 3
+({C:ErrUnsafePath}). This breaks the rule in {C:doc/design.eml} that a dry
+run follows the same checks as the real operation.
+
+Fix: use {C:openBeneath(dest)} in {C:PlanExtract} when {C:dest} exists.
+
+{section 2 bid=s6: S6. Encryption metadata is not checked against Header.Encrypted() (Low)}
+
+Files: {C bc=./:src/internal/archive/reader.go:297,315,535},
+{C bc=./:src/internal/archive/dict.go:657}.
+
+{C:validateMemberRanges} checks that a dictionary's on-disk length equals
+{C:d.Size + crypt.Overhead} when {C:d.Enc != nil}. It does not make sure
+that {C:(d.Enc != nil) == r.hdr.Encrypted()}, nor that {C:m.Enc == nil}
+when {C:r.hdr.Encrypted()} is false.
+
+If a crafted plaintext archive sets {C:m.Enc != nil} on a member or
+{C:d.Enc != nil} on a dictionary, {C:writeMember} or {C:loadDict} returns
+"member is encrypted and no passphrase was supplied" (or the dictionary
+equivalent). That error maps to exit 4 instead of exit 3
+({C:ErrCorruptIndex}), which misclassifies a corrupt archive as an I/O
+error.
+
+Fix: enforce {C:(d.Enc != nil) == r.hdr.Encrypted()} for every dictionary
+and {C:m.Enc == nil} for every member of a plaintext archive inside
+{C:validateMemberRanges}.
+
+{section 2 bid=s7: S7. Default POSIX ACLs on parent directory break makeStage (Low, Unix)}
+
+File: {C bc=./:src/internal/archive/stage_unix.go:84}.
+
+{C:makeStage} creates a staging directory with {C:mkdirAt(parent, name, 0o700)}
+and refuses it if {C:fi.Mode().Perm()&0o077 != 0}.
+
+If the parent directory carries a POSIX default ACL that grants group or
+other permissions (common on shared directories), the kernel derives the new
+directory's group or other mode bits from that default ACL rather than from
+{C:0o700}. {C:makeStage} then refuses the directory as unsafe and fails
+extraction of any symlink, FIFO, or device node with exit 3
+({C:ErrUnsafePath}).
+
+This fails closed and is not a security bypass. Document this behavior in
+{C:doc/design.eml} or clarify the error message if default ACLs are not
+supported on staging parents.
+
+{section 1 bid=issues: Code Issues and Bugs}
+
+{section 2 bid=i1: I1. renameNew falls back to os.Rename on unrelated link errors (Low)}
+
+Files: {C bc=./:src/internal/archive/file_other.go:33-43},
+{C bc=./:src/internal/archive/writer.go:545-551}.
+
+When creating a new archive with no existing file to lock, {C:renameNew}
+calls {C:hardLink(oldpath, newpath)}. If that call fails for any reason, and
+{C:os.Lstat(newpath)} returns {C:fs.ErrNotExist}, it falls back to
+{C:os.Rename(oldpath, newpath)}. That fallback is meant only for filesystems
+without hard links (such as FAT or some FUSE mounts), not for errors such as
+{C:EACCES}, {C:ENOSPC}, or {C:EDQUOT}.
+
+Also, if {C:hardLink} succeeds and the subsequent {C:os.Remove(oldpath)}
+fails, {C:renameNew} returns that error. {C:Writer.Close} then treats the
+rename as failed and reports "replacing {i:path}" even though the new
+archive is already committed at {C:newpath}.
+
+Fix: fall back to {C:os.Rename} only on errors that mean hard links are
+unsupported ({C:ENOTSUP}, {C:EOPNOTSUPP}, {C:ENOSYS}, {C:EXDEV}, or
+{C:EPERM}). Treat an {C:os.Remove(oldpath)} failure after a successful link
+as non-fatal, or emit a warning that the temporary link remains.
+
+{section 2 bid=i2: I2. sampleTree tracks picked files by 64-bit hash instead of exact path (Low)}
+
+File: {C bc=./:src/internal/archive/dict.go:781}.
+
+In {C:sampleTree}, the first walk deduplicates paths with
+{C:seen := map[string]bool\{\}}. The second walk tracks selected files with
+{C:picked := map[uint64]bool\{\}} keyed by the 64-bit FNV-1a hash
+{C:pathKey(e.Stored)}, and deletes entries by hash.
+
+If two paths ever share a 64-bit hash, the second walk selects the wrong
+file or reads only one of the two. Using exact paths costs nothing because
+{C:seen} already holds them.
+
+Fix: change {C:picked} to {C:map[string]bool} keyed by {C:e.Stored}.
+
+{section 2 bid=i3: I3. Operator precedence in mixKey differs from its comment (Minor)}
+
+File: {C bc=./:src/internal/archive/dict.go:88-90}.
+
+The comment states "a splitmix64 step on key^seed". The code writes:
+
+{code s=go:
+z := key ^ seed + 0x9e3779b97f4a7c15}
+
+In Go, {C:+} binds tighter than {C:^}, so this evaluates as
+{C:key ^ (seed + 0x9e3779b97f4a7c15)}. Both seeds are constants, so the two
+mixing functions still stay distinct. Parenthesizing
+{C:(key ^ seed) + 0x9e3779b97f4a7c15} matches standard splitmix64 and the
+comment.
+
+{section 2 bid=i4: I4. parseSize in codec/zstd.go overflows int on 32-bit targets (Minor)}
+
+File: {C bc=./:src/internal/codec/zstd.go:624}.
+
+{code s=go:
+n, err := strconv.Atoi(s[:i])
+if err != nil || n > 1<<40 \{}
+
+On 32-bit architectures ({C:386}, {C:arm}), {C:1<<40} overflows {C:int} at
+compile time. Release builds target {C:amd64} and {C:arm64}, so releases are
+unaffected. Using {C:strconv.ParseInt(s[:i], 10, 64)} makes the package
+compile on 32-bit platforms as well.
+
+{section 2 bid=i5: I5. Six tuning flags are silently accepted where unused (Low)}
+
+File: {C bc=./:src/internal/cli/options.go:692}.
+
+{C:doc/design.eml} specifies that typing an option on the command line for
+an operation that does not use it returns exit 2. The {C:scoped} slice in
+{C:validate} enforces this for most flags, but omits {C:--workers},
+{C:--memory-limit}, {C:--chunk-size}, {C:--spill-threshold}, {C:--keep-going},
+and {C:--progress}. For example, {C:eictar -t -f a.ect --chunk-size 1M} and
+{C:eictar --info -f a.ect --keep-going} exit 0 while ignoring those flags.
+
+Fix: add these six flags to {C:scoped} (checked via {C:o.explicit[...]} so
+values from configuration files remain ignored). Note that {C:--compact}
+uses worker and chunk flags only with {C:--recompress}, and
+{C:--encrypt-archive} uses {C:--workers} and {C:--memory-limit}.
+
+{section 2 bid=i6: I6. Minor inconsistencies (Minor)}
+
+{list t=*:
+  {item: {C bc=./:src/internal/cli/ops.go:495}: {C:longColumns} slices {C:m.Digest[:8]} for a deduplicated member without checking {C:len(m.Digest) >= 8}. Line 507 checks the length for regular blobs. {C:Index.Validate} guarantees 32 bytes for validated archives, so this cannot panic on normal input, but matching the check is safer.}
+  {item: {C bc=./:src/internal/archive/diff.go:235,243}: {C:defer d.scratch.close()} runs a second time after the explicit {C:d.scratch.close()} call at line 243. {C:os.RemoveAll} is idempotent when removal succeeds, so this is harmless, but a failed removal runs twice.}
+  {item: {C bc=./:src/internal/meta/sys_freebsd.go:32}: {C:mkfifoat} omits {C:runtime.KeepAlive(p)} after {C:unix.Syscall}, unlike {C bc=./:src/internal/meta/sys_netbsd.go:45}. Inline conversion keeps {C:p} alive under Go's rules, so this is only a consistency gap.}
+  {item: {C bc=./:src/internal/archive/writer.go:303} and {C bc=./:src/internal/archive/mutate.go:399}: {C:r.tr.Generation + 1} wraps to 0 on a crafted archive with {C:Generation == math.MaxUint64}. Refusing {C:math.MaxUint64} on append or compact avoids wrap.}
+}
+
+{section 2 bid=i7: I7. walker tracks w.entered only for symlinked directories under -h (Minor)}
+
+File: {C bc=./:src/internal/archive/walk.go:385-388}.
+
+Under {C:-h}, {C:walk} records the resolved path in {C:w.entered} only when
+{C:e.Followed} is true. If a real directory is walked directly (so
+{C:e.Followed} is false) and contains a symlink pointing back to itself or an
+ancestor, {C:walk} traverses the ancestor a second time before detecting the
+loop on the symlink. It still terminates with a loop error, after one extra
+traversal.
+
+Fix: record resolved paths for entered directories whenever
+{C:w.opt.dereference} is true, or accept the extra pass.
+
+{section 1 bid=optimisations: Optimisations}
+
+{section 2 bid=o1: O1. Cache ContentKey() inside crypt.Keys (High on encrypted archives)}
+
+Files: {C bc=./:src/internal/crypt/keys.go:231,272},
+{C bc=./:src/internal/archive/writer.go:488},
+{C bc=./:src/internal/archive/encrypt.go:106},
+{C bc=./:src/internal/archive/diff.go:480}.
+
+{C:newDigest(keys)} calls {C:keys.ContentKey()} on every file hashed in an
+encrypted archive during create, extract, {C:--verify}, {C:--diff},
+{C:--diff-extract}, {C:--encrypt-archive}, {C:loadDict}, and
+{C:-u --update-mode=digest}. Each call runs a full HKDF-SHA-256 derivation
+and allocates context and output buffers, even though {C:dataKey} and
+{C:uuid} never change for an archive.
+
+Fix: compute {C:contentKey} once in {C:NewKeys} (or lazily with
+{C:sync.Once}) and zero it in {C:Keys.Zero()}.
+
+{section 2 bid=o2: O2. Reuse BLAKE3 hashers and copy buffers per worker (High on small files)}
+
+Files: {C bc=./:src/internal/archive/encrypt.go:106,201},
+{C bc=./:src/internal/archive/diff.go:480},
+{C bc=./:src/internal/archive/diffextract.go:360,364},
+{C bc=./:src/internal/archive/capture.go:735}.
+
+{C:capturer.digest()} already reuses one BLAKE3 hasher (about 16 KiB each)
+across files. Four other hot paths still allocate fresh hashers or buffers
+per item:
+
+{list t=*:
+  {item: {C:encryptBlobs} Pass A allocates two fresh hashers ({C:keyed} and {C:raw}) per member.}
+  {item: {C:diff.go} allocates a fresh hasher per file inside {C:sameContentOf}.}
+  {item: {C:diffextract.go} allocates a fresh hasher per file inside {C:extractFile}.}
+  {item: {C:allZero} in {C:capture.go} allocates a 64 KiB buffer per gap in a sparse file.}
+}
+
+Fix: keep reusable {C:hash.Hash} instances (reset with {C:Reset()}) and copy
+buffers on each worker goroutine.
+
+{section 2 bid=o3: O3. Buffer writes in copyDicts and copyBlobs (High on compact)}
+
+Files: {C bc=./:src/internal/archive/mutate.go:292,651}.
+
+{C:copyDicts} and {C:copyBlobs} call {C:io.Copy(w.f, ...)} directly on an
+unbuffered {C:*os.File}. On an archive with many small files, every file
+causes a separate write syscall. By contrast, {C:encryptBlobs} Pass B
+({C bc=./:src/internal/archive/encrypt.go:163}) wraps {C:w.f} in a 1 MiB
+{C:bufio.NewWriterSize(w.f, 1<<20)}.
+
+Fix: wrap {C:w.f} in a 1 MiB {C:bufio.Writer} across {C:copyDicts} and
+{C:copyBlobs}, and flush once after {C:copyBlobs}.
+
+{section 2 bid=o4: O4. Stream JSON listing output (High on very large archives)}
+
+File: {C bc=./:src/internal/cli/ops.go:706-764}.
+
+{C:writeJSONList} builds a {C:[]jsonMember} slice for all listed members,
+encodes the whole array into an in-memory {C:bytes.Buffer}, and allocates a
+second full copy in {C:escapeJSON} if any C1 or bidi character appears. For
+archives with millions of members, this multiplies peak memory.
+
+Fix: write the opening bracket, stream each encoded {C:jsonMember} through
+{C:escapeJSON} into a {C:bufio.Writer}, and write the closing bracket. Peak
+memory drops from proportional to the member count to constant.
+
+{section 2 bid=o5: O5. Merge ID maps in Index.Validate and cache costWalker field maps (Medium)}
+
+Files: {C bc=./:src/internal/format/index.go:432,488},
+{C bc=./:src/internal/format/cost.go:57,267}.
+
+{C:Index.Validate} builds {C:types := make(map[uint64]MemberType, len(ix.Members))}
+and then calls {C:validateData}, which builds a second
+{C:byID := make(map[uint64]*Member, len(ix.Members))}. A single {C:byID} map
+serves duplicate ID checks, hardlink target checks, and shared-content owner
+checks, halving map allocation and insertion work on large indexes.
+
+In {C:cost.go}, {C:costWalker} creates a new {C:fields} reflection cache map
+on every {C:DecodeIndex} call. Because the index struct types are static,
+caching {C:fieldsOf} at package level (read-only after initialization)
+removes repeated reflection on every archive open.
+
+{section 2 bid=o6: O6. Avoid repeated path.Clean and strings.Split in fsutil (Medium)}
+
+Files: {C bc=./:src/internal/fsutil/match.go:22,40},
+{C bc=./:src/internal/fsutil/path.go:96,117}.
+
+{C:Match} calls {C:path.Clean(pattern)} on every {C:(pattern, path)} pair
+and allocates a slice with {C:strings.Split(memberPath, "/")}.
+{C:MatchAnyOrParent} repeats this work for each ancestor component.
+{C:IsStoredPath} and {C:WindowsNameProblem} also allocate with
+{C:strings.Split}.
+
+Fix: use {C:strings.SplitSeq} (already used in {C:dest.go}) to eliminate
+slice allocations, and pre-clean patterns once per run when matching against
+many members.
+
+{section 2 bid=o7: O7. Smaller syscall, channel, and allocation savings (Low)}
+
+{list t=*:
+  {item: {C bc=./:src/internal/pipeline/spool.go:104}: {C:Spill()} creates and unlinks an empty temporary file even when {C:len(s.buf) == 0 && s.reserved == 0}. Returning {C:nil} when empty avoids useless syscalls and prevents a spurious failure when spilling frees zero bytes.}
+  {item: {C bc=./:src/internal/codec/zstd.go:146} and {C bc=./:src/internal/codec/codec.go:171}: {C:NewEncoderWith} wraps every encoder in {C:limited} (channel {C:slots}), while {C:zstdEncoder} already acquires its own {C:tokens} channel of the same size. One channel is redundant.}
+  {item: {C bc=./:src/internal/archive/dict.go:157,365}: {C:useDictionary} calls {C:w.trialCaps(sizes, budget)}, and {C:chooseDictSize} calls it a second time. Passing {C:caps} into {C:chooseDictSize} avoids repeating the binary searches.}
+  {item: {C bc=./:src/internal/archive/mutate.go:779}: {C:recompressOne} calls {C:r.WriteMember(&old, pw)} with a {C:nil} {C:decoderSet}, allocating fresh chunk buffers and locking the shared decoder pool for every member. Reusing a {C:decoderSet} removes that per-member overhead.}
+  {item: {C bc=./:src/internal/pipeline/builder.go:149}: workers call {C:Encoder.Encode(nil, plain)} and then {C:sealer.Seal(nil, out, ...)}, allocating two buffers per encrypted chunk. When compression shrank the chunk (so {C:out} does not alias {C:plain}), sealing in place avoids the second allocation.}
+  {item: {C bc=./:src/internal/cli/ops.go:92} and {C bc=./:src/internal/cli/config.go:345}: {C:checkSpec} and {C:addCodec} build and close a full encoder solely to check codec parameters. A dedicated parameter-checking function avoids encoder setup and stops bumping {C:statesMade}.}
+  {item: {C bc=./:src/internal/crypt/aead.go:73,130,163} and {C bc=./:src/internal/format/trailer.go:115}: {C:chunkAAD}, {C:indexAAD}, {C:dictAAD}, and {C:UnmarshalWithAnyMagic} allocate small slices with {C:make}. Fixed-size byte arrays allow stack allocation.}
+  {item: {C bc=./:src/internal/archive/mutate.go:1022,1072}: when {C:--repair} opens an encrypted archive whose newest trailer is intact but whose index digest fails, {C:OpenWith} runs Argon2id once and {C:RepairArchiveWith} runs Argon2id a second time in {C:base.unlock}. Returning or caching the derived keys avoids the second KDF run.}
+}
+
+{section 2 bid=o8: O8. differ.walk disables exclude pruning on disk under --strip-components (Low)}
+
+File: {C bc=./:src/internal/archive/diff.go:547}.
+
+When {C:cfg.StripComponents > 0}, {C:differ.walk} sets {C:opt.exclude},
+{C:opt.regex}, and {C:opt.excludeRegex} to {C:nil} because stored paths are
+longer than disk paths. The walk then enters excluded directories on disk
+before {C:inScope} discards every entry inside them. On trees with large
+excluded directories (such as {C:node_modules} or {C:.git}), matching against
+the removed prefixes during the walk avoids unnecessary directory traversal.
+
+{section 1 bid=sound: Areas Reviewed With No New Defects}
+
+The following areas were reviewed and showed no new defects:
+
+{list t=*:
+  {item: Key schedule and AEAD framing ({C bc=./:src/internal/crypt/}): random 256-bit data key wrapped with XChaCha20-Poly1305, distinct HKDF info strings per purpose, per-member and per-dict random salts, random 192-bit nonce for the sealed index, constant-time digest comparison, and strict panic on invalid non-nil keys in {C:IndexDigest}.}
+  {item: Format checks and CBOR limits ({C bc=./:src/internal/format/}): distinct {C:HeaderFlags} and {C:TrailerFlags} types, CRC check before field parsing, unknown-flag and non-zero reserved-byte refusal, case-sensitive CBOR field matching, duplicate-key rejection, and {C:costWalker} handling of wrong-type values and non-string/non-int struct keys.}
+  {item: Chunk stream boundaries ({C bc=./:src/internal/codec/}): {C:zstdFrameLen} accurately walks RFC 8878 block headers, rejects skippable frames and trailing bytes, and bounds {C:maxMem}. {C:decodeStream} checks exact plaintext size, EOF, and {C:src.Len() == 0}. {C:xz} uses raw LZMA2 with hash-chain match finder and decoder dictionary capped to chunk size.}
+  {item: Parallel member decoding ({C bc=./:src/internal/archive/parallel_member.go}, {C:slots.go}): helper buffer ownership is guarded by {C:run.written <= i} until the caller writes chunk {C:i}, error ordering matches serial decoding, and {C:bufHeld} accounting balances across {C:release}, {C:dropBuffers}, and {C:drain}.}
+  {item: Signals and terminal handling ({C bc=./:src/internal/interrupt/}, {C bc=./:src/internal/cli/password_unix.go}): ignored signals stay ignored, cleanup runs LIFO under a mutex that blocks concurrent registration or removal, and {C:readPassword} registers termios restoration before disabling echo and handles EOF on hung-up terminals.}
+}

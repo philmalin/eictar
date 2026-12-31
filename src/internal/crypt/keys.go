@@ -88,8 +88,9 @@ func (p KDFParams) MemoryBytes() int64 { return int64(p.Memory) * 1024 }
 // encrypts anything itself: every use derives a subkey bound to a purpose and
 // to the archive, so that a key for one job cannot serve another.
 type Keys struct {
-	dataKey []byte
-	uuid    [16]byte
+	dataKey    []byte
+	contentKey []byte
+	uuid       [16]byte
 }
 
 // WrappedKeySize is the size of a wrapped data key: the nonce, the key, and
@@ -111,7 +112,9 @@ func NewKeys(dataKey []byte, uuid [16]byte) (*Keys, error) {
 	if len(dataKey) != DataKeySize {
 		return nil, fmt.Errorf("crypt: data key is %d bytes, want %d", len(dataKey), DataKeySize)
 	}
-	return &Keys{dataKey: append([]byte(nil), dataKey...), uuid: uuid}, nil
+	k := &Keys{dataKey: append([]byte(nil), dataKey...), uuid: uuid}
+	k.contentKey = k.derive("eictar/v1/content", nil, nil, DigestSize)
+	return k, nil
 }
 
 // DeriveKEK runs the passphrase through Argon2id to make the key-encryption
@@ -227,9 +230,10 @@ func (k *Keys) derive(info string, extra []byte, salt []byte, n int) []byte {
 
 // ContentKey keys the member digests of an encrypted archive, so that a
 // digest in an index that is not sealed tells nothing about the content
-// (doc/design.eml 6.2).
+// (doc/design.eml 6.2). The key is derived once in NewKeys and copied on
+// return so callers cannot mutate the cached bytes.
 func (k *Keys) ContentKey() []byte {
-	return k.derive("eictar/v1/content", nil, nil, 32)
+	return append([]byte(nil), k.contentKey...)
 }
 
 // IndexKey seals the index. It is bound to the generation, so an index from
@@ -267,9 +271,13 @@ func (k *Keys) DictKey(salt []byte) ([]byte, error) {
 	return k.derive("eictar/v1/dict", nil, salt, 32), nil
 }
 
-// Zero wipes the data key. It is best-effort: Go may have copied it during a
-// stack or heap move, and there is no way to find those copies.
-func (k *Keys) Zero() { zero(k.dataKey) }
+// Zero wipes the data key and cached subkeys. It is best-effort: Go may have
+// copied them during a stack or heap move, and there is no way to find those
+// copies.
+func (k *Keys) Zero() {
+	zero(k.dataKey)
+	zero(k.contentKey)
+}
 
 func zero(b []byte) {
 	for i := range b {
