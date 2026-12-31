@@ -801,17 +801,19 @@ func recompressOne(r *Reader, w *Writer, b *pipeline.Builder, m format.Member, p
 // reported. pending holds only an error for each member, not content.
 func decodeInParallel(r *Reader, work []*format.Member, workers int, memoryLimit int64,
 	progress Progress, report func(*format.Member, error)) {
-	decodeInParallelWith(r, work, workers, memoryLimit, func(m *format.Member, set *decoderSet) error {
-		return r.writeMember(m, countWriter(io.Discard, progress), set, nil)
+	decodeInParallelWith(r, work, workers, memoryLimit, func(set *decoderSet) func(*format.Member) error {
+		return func(m *format.Member) error {
+			return r.writeMember(m, countWriter(io.Discard, progress), set, nil)
+		}
 	}, true, report)
 }
 
 // decodeInParallelWith is decodeInParallel with the work for each member
-// given as decode, which a worker calls with its own decoders. With share,
-// decode is writeMember with no onRaw, and the members of several chunks use
-// the slots that no worker holds (slotPool).
+// built once per worker by newWorker. With share, decode is writeMember with
+// no onRaw, and the members of several chunks use the slots that no worker
+// holds (slotPool).
 func decodeInParallelWith(r *Reader, work []*format.Member, workers int, memoryLimit int64,
-	decode func(*format.Member, *decoderSet) error, share bool, report func(*format.Member, error)) {
+	newWorker func(*decoderSet) func(*format.Member) error, share bool, report func(*format.Member, error)) {
 	if workers < 1 {
 		workers = runtime.GOMAXPROCS(0)
 	}
@@ -863,6 +865,7 @@ func decodeInParallelWith(r *Reader, work []*format.Member, workers int, memoryL
 				defer pool.release(set)
 			}
 			defer set.close()
+			decode := newWorker(set)
 			for {
 				b := int(next.Add(1) - 1)
 				if b >= batches {
@@ -870,7 +873,7 @@ func decodeInParallelWith(r *Reader, work []*format.Member, workers int, memoryL
 				}
 				errs := make([]error, starts[b+1]-starts[b])
 				for k := range errs {
-					errs[k] = decode(work[starts[b]+k], set)
+					errs[k] = decode(work[starts[b]+k])
 				}
 				results <- outcome{b, errs}
 			}

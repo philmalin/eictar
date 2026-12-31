@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"slices"
@@ -552,7 +553,13 @@ func (r *Reader) writeMember(m *format.Member, dst io.Writer, set *decoderSet, o
 			r.path, format.ErrCorruptIndex, m.Path)
 	}
 
-	hasher := newDigest(r.keys)
+	var hasher hash.Hash
+	if set != nil {
+		set.hasher.Reset()
+		hasher = set.hasher
+	} else {
+		hasher = newDigest(r.keys)
+	}
 	mc.sealer = sealer
 	mc.out = io.MultiWriter(dst, hasher)
 
@@ -815,6 +822,8 @@ type decoderSet struct {
 	// raw and plain are the buffers of writeMember: the chunk as read, and
 	// the chunk as decoded.
 	raw, plain []byte
+	// hasher is the content digest of writeMember, reset for each member.
+	hasher hash.Hash
 	// pool, when set, lets writeMember decode the chunks of a member with
 	// helpers on the free slots of the run (slotPool). The goroutine of the
 	// set holds one slot.
@@ -822,7 +831,7 @@ type decoderSet struct {
 }
 
 func (r *Reader) newDecoderSet() *decoderSet {
-	return &decoderSet{r: r, dec: map[decoderKey]codec.Decoder{}}
+	return &decoderSet{r: r, dec: map[decoderKey]codec.Decoder{}, hasher: newDigest(r.keys)}
 }
 
 // take returns the decoder for key, and makes it the first time. The set

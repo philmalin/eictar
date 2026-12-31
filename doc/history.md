@@ -1238,3 +1238,12 @@ but no version of eictar writes one.
   and zeroes `contentKey` alongside `dataKey` in `Zero()`. Before, every call
   to `newDigest` on an encrypted archive ran HKDF-SHA-256 per member. No
   format change.
+- Optimisation O2 (from `doc/gemini-review.eml`): workers now reuse BLAKE3
+  hashers and copy buffers across members instead of allocating per file.
+  `decoderSet` reuses a hasher across `writeMember` calls (extract, `--verify`,
+  `--diff-extract`, and `--encrypt-archive` pass A); `--encrypt-archive` keeps
+  its pass A hashers per worker in `decodeInParallelWith` and reuses its pass B
+  hasher and chunk buffers across members; `--diff` and `--diff-extract` keep one hasher and one 32 KiB copy
+  buffer per worker; `-u --update-mode=digest` reuses `capturer`'s hasher and
+  scratch buffer; and `allZero` reads into the caller's reusable buffer instead
+  of allocating 64 KiB per sparse gap. No format change.

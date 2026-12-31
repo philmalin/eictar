@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"hash"
 	"sort"
 
 	"github.com/philmalin/eictar/src/internal/crypt"
@@ -102,13 +103,17 @@ func encryptBlobs(r *Reader, w *Writer, keep []format.Member, ec *EncryptArchive
 	}
 	results := make([]passA, len(work))
 	var firstErr error
-	decodeInParallelWith(r, work, ec.Workers, ec.MemoryLimit, func(m *format.Member, set *decoderSet) error {
+	decodeInParallelWith(r, work, ec.Workers, ec.MemoryLimit, func(set *decoderSet) func(*format.Member) error {
 		keyed, raw := newDigest(w.keys), newDigest(nil)
-		if err := r.writeMember(m, countWriter(keyed, progress), set, func(b []byte) { raw.Write(b) }); err != nil {
-			return err
+		return func(m *format.Member) error {
+			keyed.Reset()
+			raw.Reset()
+			if err := r.writeMember(m, countWriter(keyed, progress), set, func(b []byte) { raw.Write(b) }); err != nil {
+				return err
+			}
+			results[pos[m]] = passA{keyed: keyed.Sum(nil), raw: raw.Sum(nil)}
+			return nil
 		}
-		results[pos[m]] = passA{keyed: keyed.Sum(nil), raw: raw.Sum(nil)}
-		return nil
 	}, false, func(_ *format.Member, err error) {
 		if firstErr == nil {
 			firstErr = err
@@ -161,6 +166,8 @@ func encryptBlobs(r *Reader, w *Writer, keep []format.Member, ec *EncryptArchive
 	// Pass B, in the order of the file, so that the reads are sequential.
 	sort.Slice(keep, func(i, j int) bool { return keep[i].Offset < keep[j].Offset })
 	bw := bufio.NewWriterSize(w.f, 1<<20)
+	rawHash := newDigest(nil)
+	var buf, sealed []byte
 	count := 0
 	for i := range keep {
 		m := &keep[i]
@@ -171,7 +178,7 @@ func encryptBlobs(r *Reader, w *Writer, keep []format.Member, ec *EncryptArchive
 			m.Offset, m.Enc = 0, nil
 			continue
 		}
-		if err := sealMember(r, w, bw, m, got[m.ID].raw, progress); err != nil {
+		if err := sealMember(r, w, bw, rawHash, &buf, &sealed, m, got[m.ID].raw, progress); err != nil {
 			return 0, err
 		}
 		count++
@@ -192,38 +199,37 @@ type passA struct{ keyed, raw []byte }
 
 // sealMember reads the chunks of m from r, seals each one under a new member
 // key, and writes it to bw. raw is the digest of the bytes on disk from pass
-// A.
-func sealMember(r *Reader, w *Writer, bw *bufio.Writer, m *format.Member, raw []byte, progress Progress) error {
+// A. h, buf and sealed are reused across members in pass B.
+func sealMember(r *Reader, w *Writer, bw *bufio.Writer, h hash.Hash, buf, sealed *[]byte, m *format.Member, raw []byte, progress Progress) error {
 	sealer, err := w.newSealer(m)
 	if err != nil {
 		return err
 	}
-	h := newDigest(nil)
+	h.Reset()
 	off := int64(m.Offset)
 	start := w.off
 	chunks := make([]uint32, len(m.Chunks))
-	var buf, sealed []byte
 	for i, n := range m.Chunks {
-		if cap(buf) < int(n) {
-			buf = make([]byte, n)
+		if cap(*buf) < int(n) {
+			*buf = make([]byte, n)
 		}
-		buf = buf[:n]
-		if _, err := r.f.ReadAt(buf, off); err != nil {
+		b := (*buf)[:n]
+		if _, err := r.f.ReadAt(b, off); err != nil {
 			return fmt.Errorf("%s: reading chunk %d of %q: %w", r.path, i, m.Path, err)
 		}
-		h.Write(buf)
-		if sealed, err = sealer.Seal(sealed[:0], buf, uint64(i), i == len(m.Chunks)-1); err != nil {
+		h.Write(b)
+		if *sealed, err = sealer.Seal((*sealed)[:0], b, uint64(i), i == len(m.Chunks)-1); err != nil {
 			return fmt.Errorf("%q: %w", m.Path, err)
 		}
-		if _, err := bw.Write(sealed); err != nil {
+		if _, err := bw.Write(*sealed); err != nil {
 			return fmt.Errorf("writing %s: %w", w.path, err)
 		}
 		if progress != nil {
 			progress.Advance(int64(n))
 		}
 		off += int64(n)
-		w.off += int64(len(sealed))
-		chunks[i] = uint32(len(sealed))
+		w.off += int64(len(*sealed))
+		chunks[i] = uint32(len(*sealed))
 	}
 	if !bytes.Equal(h.Sum(nil), raw) {
 		return fmt.Errorf("%w: the blob of %q changed after its check", format.ErrCorruptData, m.Path)

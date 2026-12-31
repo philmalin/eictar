@@ -320,7 +320,7 @@ func (d *differ) failCopy(path string, err error) {
 // content into the scratch directory, compares the copy with the file that
 // the walk opened, and removes the copy. The digest of the file is compared
 // with the member's as well, as --diff compares it.
-func (d *differ) extractFile(w *fileWorker, cmp *compareBuffers, job contentJob) {
+func (d *differ) extractFile(w *fileWorker, cmp *compareBuffers, newHash func() hash.Hash, copyBuf []byte, job contentJob) {
 	s := d.scratch
 	path := job.e.Stored
 	name := s.name()
@@ -357,12 +357,11 @@ func (d *differ) extractFile(w *fileWorker, cmp *compareBuffers, job contentJob)
 		var sameDigest bool
 		var at int64
 		if len(job.content.Sparse) == 0 {
-			h := newDigest(d.r.keys)
+			h := newHash()
 			at, err = compareContent(io.TeeReader(job.f, h), cp.file(), job.e.Src, size, cmp)
 			sameDigest = bytes.Equal(h.Sum(nil), job.content.Digest)
 		} else {
-			newHash := func() hash.Hash { return newDigest(d.r.keys) }
-			sameDigest, err = sameContentOf(job.content, job.f, job.e, newHash)
+			sameDigest, err = sameContentOf(job.content, job.f, job.e, newHash, copyBuf)
 			if err == nil {
 				at, err = compareContent(io.NewSectionReader(job.f, 0, size), cp.file(), job.e.Src, size, cmp)
 			}

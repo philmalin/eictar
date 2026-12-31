@@ -12,10 +12,12 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
 
+	"github.com/philmalin/eictar/src/internal/crypt"
 	"github.com/philmalin/eictar/src/internal/format"
 	"github.com/philmalin/eictar/src/internal/meta"
 	"github.com/philmalin/eictar/src/internal/testutil"
@@ -99,17 +101,18 @@ func TestOutside(t *testing.T) {
 
 // TestAllZero: zeros to the end, a byte that is not, and a read that fails.
 func TestAllZero(t *testing.T) {
+	buf := make([]byte, copyBufSize)
 	zeros := make([]byte, 200<<10)
-	if ok, err := allZero(bytes.NewReader(zeros)); !ok || err != nil {
+	if ok, err := allZero(bytes.NewReader(zeros), buf); !ok || err != nil {
 		t.Errorf("zeros: %v, %v", ok, err)
 	}
 	some := slices.Clone(zeros)
 	some[150<<10] = 1
-	if ok, err := allZero(bytes.NewReader(some)); ok || err != nil {
+	if ok, err := allZero(bytes.NewReader(some), buf); ok || err != nil {
 		t.Errorf("a byte that is not zero: %v, %v", ok, err)
 	}
 	errRead := errors.New("read failed")
-	if _, err := allZero(io.MultiReader(bytes.NewReader(zeros[:10]), iotest.ErrReader(errRead))); !errors.Is(err, errRead) {
+	if _, err := allZero(io.MultiReader(bytes.NewReader(zeros[:10]), iotest.ErrReader(errRead)), buf); !errors.Is(err, errRead) {
 		t.Errorf("a read that fails: %v", err)
 	}
 }
@@ -391,10 +394,11 @@ func TestSameContentReadError(t *testing.T) {
 	}
 	e := entry{Src: tree.Path("s"), Info: fi, Sys: meta.StatPath(tree.Path("s"), fi)}
 	newHash := func() hash.Hash { return newDigest(nil) }
-	if same, err := sameContentOf(&old, osSrcFile{f}, e, newHash); err != nil || !same {
+	buf := make([]byte, copyBufSize)
+	if same, err := sameContentOf(&old, osSrcFile{f}, e, newHash, buf); err != nil || !same {
 		t.Fatalf("the same content: %v, %v", same, err)
 	}
-	if _, err := sameContentOf(&old, readAtFails{osSrcFile{f}, 4096}, e, newHash); !errors.Is(err, errReadPast) {
+	if _, err := sameContentOf(&old, readAtFails{osSrcFile{f}, 4096}, e, newHash, buf); !errors.Is(err, errReadPast) {
 		t.Errorf("a read that fails past the segment: %v, want %v", err, errReadPast)
 	}
 }
@@ -449,5 +453,98 @@ func TestXattrsOverTheLimitAreCut(t *testing.T) {
 	}
 	if len(cut) != 1 || !strings.Contains(cut[0], "f.txt") || !strings.Contains(cut[0], "76 are not") {
 		t.Errorf("warnings %q, want one that names the file and 76", rep.warnings)
+	}
+}
+
+// TestHashersAreReusedPerWorker checks that extract, --verify, --diff,
+// --diff-extract, -u --update-mode=digest, and --encrypt-archive reuse
+// hashers per worker instead of allocating a fresh BLAKE3 hasher per member.
+func TestHashersAreReusedPerWorker(t *testing.T) {
+	const files = 10
+	tree := testutil.NewTree(t)
+	for i := range files {
+		tree.File(fmt.Sprintf("dir/f%02d.txt", i), 0o644, []byte(fmt.Sprintf("content-%02d", i)))
+	}
+	archivePath := filepath.Join(t.TempDir(), "reuse.ect")
+	if _, err := CreateArchive(CreateConfig{
+		Archive: archivePath, BaseDir: tree.Root, Paths: []string{"dir"},
+		Options: Options{Codec: "none"}, Workers: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var calls atomic.Int64
+	saved := newDigest
+	t.Cleanup(func() { newDigest = saved })
+	newDigest = func(keys *crypt.Keys) hash.Hash {
+		calls.Add(1)
+		return saved(keys)
+	}
+
+	// Verify with 1 worker: 1 decoderSet hasher for all 10 files.
+	calls.Store(0)
+	if _, err := VerifyArchive(VerifyConfig{Archive: archivePath, Workers: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("verify allocated %d hashers for %d files, want 1", got, files)
+	}
+
+	// Extract with 1 worker: 1 main fileWorker + 1 pool fileWorker = 2 hashers for all 10 files.
+	calls.Store(0)
+	if _, err := Extract(ExtractConfig{Archive: archivePath, Destination: t.TempDir(), Workers: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Errorf("extract allocated %d hashers for %d files, want 2", got, files)
+	}
+
+	// Diff with 1 worker: 1 worker hasher for all 10 files.
+	calls.Store(0)
+	if res, err := DiffArchive(DiffConfig{Archive: archivePath, BaseDir: tree.Root, Workers: 1}); err != nil || len(res.Differences) != 0 {
+		t.Fatalf("diff: %v, diffs %d", err, len(res.Differences))
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("diff allocated %d hashers for %d files, want 1", got, files)
+	}
+
+	// Diff-extract with 1 worker: 1 decoderSet hasher + 1 diff worker hasher.
+	calls.Store(0)
+	if res, err := DiffArchive(DiffConfig{
+		Archive: archivePath, BaseDir: tree.Root, Workers: 1,
+		Extract: true, ScratchDir: t.TempDir(),
+	}); err != nil || len(res.Differences) != 0 {
+		t.Fatalf("diff-extract: %v, diffs %d", err, len(res.Differences))
+	}
+	if got := calls.Load(); got != 2 {
+		t.Errorf("diff-extract allocated %d hashers for %d files, want 2", got, files)
+	}
+
+	// Update in digest mode: 1 capturer hasher for all 10 files.
+	calls.Store(0)
+	if _, err := AppendArchive(AppendConfig{
+		Archive: archivePath, BaseDir: tree.Root, Paths: []string{"dir"},
+		UpdateMode: "digest", Options: Options{Codec: "none"}, Workers: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Errorf("update --update-mode=digest allocated %d hashers for %d files, want 1", got, files)
+	}
+
+	// Encrypt-archive with 1 worker: 1 decoderSet hasher + 2 pass A hashers + 1 pass B rawHash = 4.
+	calls.Store(0)
+	if _, err := CompactArchive(CompactConfig{
+		Archive: archivePath,
+		Encrypt: &EncryptArchiveConfig{
+			Passphrase: func() ([]byte, error) { return []byte("secret"), nil },
+			Params:     testKDF,
+			Workers:    1,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls.Load(); got != 4 {
+		t.Errorf("encrypt-archive allocated %d hashers for %d files, want 4", got, files)
 	}
 }

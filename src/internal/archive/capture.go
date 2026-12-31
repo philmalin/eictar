@@ -127,7 +127,7 @@ func (c *capturer) decide(e entry) (*format.Member, error) {
 	old, replacing := c.live[e.Stored]
 	if replacing {
 		if c.updateMode != "" {
-			stale, err := outOfDate(c.contentOf(old), e, c.updateMode, c.newHash)
+			stale, err := outOfDate(c.contentOf(old), e, c.updateMode, c.digest, c.buffer(copyBufSize))
 			if err != nil {
 				return nil, err
 			}
@@ -323,7 +323,7 @@ func (c *capturer) submitFile(m format.Member, e entry) error {
 // A hasher costs 16 KiB, and a file is too small to pay for that.
 func (c *capturer) digest() hash.Hash {
 	if c.hasher == nil {
-		c.hasher = c.w.newDigest()
+		c.hasher = c.newHash()
 	} else {
 		c.hasher.Reset()
 	}
@@ -588,7 +588,7 @@ func (c *capturer) contentOf(m *format.Member) *format.Member {
 
 // outOfDate applies the -u test of doc/design.eml 10.5 to one path. For a
 // hardlink, old is the member that holds its content (see contentOf).
-func outOfDate(old *format.Member, e entry, mode string, newHash func() hash.Hash) (bool, error) {
+func outOfDate(old *format.Member, e entry, mode string, newHash func() hash.Hash, buf []byte) (bool, error) {
 	// A change of type is always a change.
 	if memberTypeFor(e.Kind) != old.Type {
 		return true, nil
@@ -603,7 +603,7 @@ func outOfDate(old *format.Member, e entry, mode string, newHash func() hash.Has
 		return mtime > old.MTimeNanos, nil
 	case "digest":
 		if old.Type == format.TypeReg {
-			same, err := sameContent(old, e, newHash)
+			same, err := sameContent(old, e, newHash, buf)
 			if err != nil {
 				return false, err
 			}
@@ -652,7 +652,7 @@ func memberTypeFor(k entryKind) format.MemberType {
 // the bytes at the member's data regions must give its digest, and the rest
 // of the file must be zero. Only the file's current data outside those
 // regions is read for that; its current holes are zero already.
-func sameContent(old *format.Member, e entry, newHash func() hash.Hash) (bool, error) {
+func sameContent(old *format.Member, e entry, newHash func() hash.Hash, buf []byte) (bool, error) {
 	if uint64(e.Info.Size()) != old.Size {
 		return false, nil
 	}
@@ -661,12 +661,13 @@ func sameContent(old *format.Member, e entry, newHash func() hash.Hash) (bool, e
 		return false, err
 	}
 	defer f.Close()
-	return sameContentOf(old, f, e, newHash)
+	return sameContentOf(old, f, e, newHash, buf)
 }
 
 // sameContentOf is sameContent on f, the walked file that openWalked opened.
 // --diff opens the file during the walk, and reads it in a worker after.
-func sameContentOf(old *format.Member, f srcFile, e entry, newHash func() hash.Hash) (bool, error) {
+// buf is the reusable copy and zero-check buffer of the caller.
+func sameContentOf(old *format.Member, f srcFile, e entry, newHash func() hash.Hash, buf []byte) (bool, error) {
 	size := e.Info.Size()
 	if uint64(size) != old.Size {
 		return false, nil
@@ -675,14 +676,14 @@ func sameContentOf(old *format.Member, f srcFile, e entry, newHash func() hash.H
 	if len(old.Sparse) == 0 {
 		// Stored dense: the digest is of the file as a reader sees it,
 		// holes as zeros, which is what a plain read gives.
-		if _, err := io.Copy(h, f); err != nil {
+		if _, err := io.CopyBuffer(h, f, buf); err != nil {
 			return false, fmt.Errorf("reading %s: %w", e.Src, err)
 		}
 		return bytes.Equal(h.Sum(nil), old.Digest), nil
 	}
 
 	for _, s := range old.Sparse {
-		if _, err := io.Copy(h, io.NewSectionReader(f, int64(s.Offset), int64(s.Length))); err != nil {
+		if _, err := io.CopyBuffer(h, io.NewSectionReader(f, int64(s.Offset), int64(s.Length)), buf); err != nil {
 			return false, fmt.Errorf("reading %s: %w", e.Src, err)
 		}
 	}
@@ -698,7 +699,7 @@ func sameContentOf(old *format.Member, f srcFile, e entry, newHash func() hash.H
 	}
 	for _, c := range cur {
 		for _, gap := range outside(c, old.Sparse) {
-			zero, err := allZero(io.NewSectionReader(f, gap.Offset, gap.Length))
+			zero, err := allZero(io.NewSectionReader(f, gap.Offset, gap.Length), buf)
 			if err != nil {
 				return false, fmt.Errorf("reading %s: %w", e.Src, err)
 			}
@@ -731,9 +732,8 @@ func outside(c meta.Segment, segs []format.SparseSegment) []meta.Segment {
 	return out
 }
 
-// allZero reports whether r holds only zero bytes.
-func allZero(r io.Reader) (bool, error) {
-	buf := make([]byte, 64<<10)
+// allZero reports whether r holds only zero bytes, reading into buf.
+func allZero(r io.Reader, buf []byte) (bool, error) {
 	for {
 		n, err := r.Read(buf)
 		for _, b := range buf[:n] {

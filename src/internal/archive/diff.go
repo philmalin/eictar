@@ -477,7 +477,6 @@ func (d *differ) startWorkers() {
 		d.updateHeap, d.restoreHeap = limitHeap(d.cfg.MemoryLimit, workers, d.workerMemory(), d.r.bufHeld.Load)
 	}
 	d.jobs = make(chan contentJob, workers)
-	newHash := func() hash.Hash { return newDigest(d.r.keys) }
 	for range workers {
 		d.wg.Add(1)
 		go func() {
@@ -488,20 +487,26 @@ func (d *differ) startWorkers() {
 				fw = d.scratch.x.newFileWorker()
 				defer fw.close()
 			}
+			h := newDigest(d.r.keys)
+			reuseHash := func() hash.Hash {
+				h.Reset()
+				return h
+			}
+			copyBuf := make([]byte, copyBufSize)
 			for job := range d.jobs {
 				if d.stopped() != nil {
 					job.f.Close()
 					continue // drain
 				}
 				if job.extract {
-					d.extractFile(fw, &cmp, job)
+					d.extractFile(fw, &cmp, reuseHash, copyBuf, job)
 					job.f.Close()
 					if d.progress != nil {
 						d.progress.Advance(int64(job.content.Size))
 					}
 					continue
 				}
-				same, err := sameContentOf(job.content, job.f, job.e, newHash)
+				same, err := sameContentOf(job.content, job.f, job.e, reuseHash, copyBuf)
 				job.f.Close()
 				if d.progress != nil {
 					d.progress.Advance(int64(job.content.Size))

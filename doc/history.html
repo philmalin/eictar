@@ -2870,6 +2870,19 @@ measurement that finds no gain.</li>
 <code>dataKey</code> in <code>Zero()</code>. Before, every call to
 <code>newDigest</code> on an encrypted archive ran HKDF-SHA-256 per
 member. No format change.</li>
+<li>Optimisation O2 (from <code>doc/gemini-review.eml</code>): workers
+now reuse BLAKE3 hashers and copy buffers across members instead of
+allocating per file. <code>decoderSet</code> reuses a hasher across
+<code>writeMember</code> calls (extract, <code>--verify</code>,
+<code>--diff-extract</code>, and <code>--encrypt-archive</code> pass A);
+<code>--encrypt-archive</code> keeps its pass A hashers per worker in
+<code>decodeInParallelWith</code> and reuses its pass B hasher and chunk
+buffers across members; <code>--diff</code> and
+<code>--diff-extract</code> keep one hasher and one 32 KiB copy buffer
+per worker; <code>-u --update-mode=digest</code> reuses
+<code>capturer</code>’s hasher and scratch buffer; and
+<code>allZero</code> reads into the caller’s reusable buffer instead of
+allocating 64 KiB per sparse gap. No format change.</li>
 </ul>
 </body>
 </html>
