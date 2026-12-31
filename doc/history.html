@@ -2883,6 +2883,14 @@ per worker; <code>-u --update-mode=digest</code> reuses
 <code>capturer</code>’s hasher and scratch buffer; and
 <code>allZero</code> reads into the caller’s reusable buffer instead of
 allocating 64 KiB per sparse gap. No format change.</li>
+<li>Optimisation O3 (from <code>doc/gemini-review.eml</code>):
+<code>--compact</code> now wraps the destination file in a 1 MiB
+<code>bufio.Writer</code> (hidden behind a <code>writerOnly</code>
+adapter so <code>io.Copy</code> does not bypass the buffer via
+<code>*os.File.ReadFrom</code>) across <code>copyDicts</code> and
+<code>copyBlobs</code>, flushing once after <code>copyBlobs</code>.
+Before, each small dictionary or member blob issued a separate write
+syscall. No format change.</li>
 </ul>
 </body>
 </html>

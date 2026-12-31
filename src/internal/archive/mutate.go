@@ -1,6 +1,7 @@
 package archive
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -279,17 +280,22 @@ func pruneCatalog(members []format.Member, codecs []format.CodecSpec) []format.C
 	return out
 }
 
+// writerOnly hides io.ReaderFrom from bufio.Writer.ReadFrom so io.Copy into
+// a bufio.Writer over an *os.File buffers small copies instead of issuing a
+// write syscall per member.
+type writerOnly struct{ io.Writer }
+
 // copyDicts copies, byte for byte, each dictionary that the kept members use.
 // A sealed dictionary stays valid: its key comes from its salt and its id,
 // not from where it lies.
-func copyDicts(r *Reader, w *Writer, keep []format.Member) error {
+func copyDicts(r *Reader, w *Writer, dst io.Writer, keep []format.Member) error {
 	inUse := usedDicts(keep, w.index.Codecs)
 	for _, d := range r.index.Dicts {
 		if !inUse[d.ID] {
 			continue
 		}
 		src := io.NewSectionReader(r.f, int64(d.Offset), int64(d.Length))
-		if _, err := io.Copy(w.f, src); err != nil {
+		if _, err := io.Copy(dst, src); err != nil {
 			return fmt.Errorf("copying dictionary %d: %w", d.ID, err)
 		}
 		d.Offset = uint64(w.off)
@@ -487,8 +493,9 @@ func CompactArchive(cfg CompactConfig) (CompactResult, error) {
 			progress.Total(total)
 		}
 		w.index.Codecs = pruneCatalog(keep, r.index.Codecs)
-		if err = copyDicts(r, w, keep); err == nil {
-			err = copyBlobs(r, w, keep, progress)
+		bw := bufio.NewWriterSize(writerOnly{w.f}, 1<<20)
+		if err = copyDicts(r, w, bw, keep); err == nil {
+			err = copyBlobs(r, w, bw, keep, progress)
 		}
 	default:
 		if progress != nil {
@@ -636,8 +643,8 @@ func rewrapHeaders(r *Reader, rw *RewrapConfig) ([]byte, format.Header, error) {
 }
 
 // copyBlobs moves the kept blobs into w as they are, in file order so that
-// the reads are sequential.
-func copyBlobs(r *Reader, w *Writer, keep []format.Member, progress Progress) error {
+// the reads are sequential, and flushes bw when done.
+func copyBlobs(r *Reader, w *Writer, bw *bufio.Writer, keep []format.Member, progress Progress) error {
 	sort.Slice(keep, func(i, j int) bool { return keep[i].Offset < keep[j].Offset })
 	for i := range keep {
 		m := &keep[i]
@@ -648,11 +655,14 @@ func copyBlobs(r *Reader, w *Writer, keep []format.Member, progress Progress) er
 			continue
 		}
 		src := io.NewSectionReader(r.f, int64(m.Offset), int64(m.Length))
-		if _, err := io.Copy(w.f, countReader(src, progress)); err != nil {
+		if _, err := io.Copy(bw, countReader(src, progress)); err != nil {
 			return fmt.Errorf("copying %q: %w", m.Path, err)
 		}
 		m.Offset = uint64(w.off)
 		w.off += int64(m.Length)
+	}
+	if err := bw.Flush(); err != nil {
+		return fmt.Errorf("writing %s: %w", w.path, err)
 	}
 	w.index.Members = keep
 	return nil

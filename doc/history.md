@@ -1247,3 +1247,9 @@ but no version of eictar writes one.
   buffer per worker; `-u --update-mode=digest` reuses `capturer`'s hasher and
   scratch buffer; and `allZero` reads into the caller's reusable buffer instead
   of allocating 64 KiB per sparse gap. No format change.
+- Optimisation O3 (from `doc/gemini-review.eml`): `--compact` now wraps the
+  destination file in a 1 MiB `bufio.Writer` (hidden behind a `writerOnly`
+  adapter so `io.Copy` does not bypass the buffer via `*os.File.ReadFrom`)
+  across `copyDicts` and `copyBlobs`, flushing once after `copyBlobs`. Before,
+  each small dictionary or member blob issued a separate write syscall. No
+  format change.

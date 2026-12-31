@@ -1,8 +1,11 @@
 package archive
 
 import (
+	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -677,5 +680,76 @@ func TestRepairStopsOnCraftedTrailers(t *testing.T) {
 	}
 	if !slices.Equal(readAll(t, path), b) {
 		t.Error("the repair changed the file")
+	}
+}
+
+type countingWriter struct {
+	buf    bytes.Buffer
+	writes int
+	err    error
+}
+
+func (w *countingWriter) Write(p []byte) (int, error) {
+	w.writes++
+	if w.err != nil {
+		return 0, w.err
+	}
+	return w.buf.Write(p)
+}
+
+// ReadFrom mimics *os.File implementing io.ReaderFrom so the test verifies
+// that writerOnly prevents bufio.Writer.ReadFrom from bypassing the buffer.
+func (w *countingWriter) ReadFrom(r io.Reader) (int64, error) {
+	w.writes++
+	return w.buf.ReadFrom(r)
+}
+
+// TestCopyDictsAndBlobsBuffersWrites checks that compact buffers small blobs
+// through a 1 MiB bufio.Writer instead of issuing one write syscall per file,
+// and reports a flush error.
+func TestCopyDictsAndBlobsBuffersWrites(t *testing.T) {
+	const files = 100
+	tree := testutil.NewTree(t)
+	for i := range files {
+		tree.File(fmt.Sprintf("dir/f%03d.txt", i), 0o644, []byte(fmt.Sprintf("small-content-%03d", i)))
+	}
+	archivePath := filepath.Join(t.TempDir(), "small.ect")
+	if _, err := CreateArchive(CreateConfig{
+		Archive: archivePath, BaseDir: tree.Root, Paths: []string{"dir"},
+		Options: Options{Codec: "none"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := Open(archivePath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+
+	cw := &countingWriter{}
+	bw := bufio.NewWriterSize(writerOnly{cw}, 1<<20)
+	w := &Writer{path: "out.ect", index: format.Index{Codecs: r.index.Codecs}}
+	keep := kept(r.index.Members)
+	if err := copyDicts(r, w, bw, keep); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyBlobs(r, w, bw, keep, nil); err != nil {
+		t.Fatal(err)
+	}
+	if cw.writes != 1 {
+		t.Errorf("copyBlobs made %d underlying writes for %d small files, want 1", cw.writes, files)
+	}
+	if int64(cw.buf.Len()) != w.off {
+		t.Errorf("wrote %d bytes, w.off is %d", cw.buf.Len(), w.off)
+	}
+
+	// A write error surfaced on flush must fail copyBlobs.
+	errFlush := errors.New("disk full")
+	fw := &countingWriter{err: errFlush}
+	bwErr := bufio.NewWriterSize(writerOnly{fw}, 1<<20)
+	wErr := &Writer{path: "out.ect", index: format.Index{Codecs: r.index.Codecs}}
+	if err := copyBlobs(r, wErr, bwErr, kept(r.index.Members), nil); !errors.Is(err, errFlush) {
+		t.Errorf("copyBlobs flush error = %v, want %v", err, errFlush)
 	}
 }
