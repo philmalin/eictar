@@ -842,13 +842,17 @@ src/internal/archive/strip.go: stripMembers: operator: < → <=
 
 # --- fsutil ---
 
-src/internal/fsutil/match.go: MatchAnyOrParent: if false: len(patterns) == 0 → false
+src/internal/fsutil/match.go: Patterns.MatchAnyOrParent: if false: len(ps) == 0 → false
 	Equivalent. With no pattern, MatchAny is false for each parent, and the
 	loop ends at the top. The return before it only saves the loop.
-src/internal/fsutil/match.go: MatchAnyOrParent: operator: <= → <
+src/internal/fsutil/match.go: Patterns.MatchAnyOrParent: operator: <= → <
 	Equivalent. With "<", a path that starts with "/" also tries "". Only
 	"*" and "**" match "", and they match the empty first name of the path
 	itself, so the result is the same. A stored path has no leading "/".
+src/internal/fsutil/match.go: MatchAnyOrParent: if false: len(patterns) == 0 → false
+	Equivalent. With no pattern, the loop runs zero times and returns false.
+src/internal/fsutil/match.go: MatchAnyOrParent: operator: <= → <
+	Equivalent. See the entry for Patterns.MatchAnyOrParent above.
 src/internal/fsutil/path.go: StorePath: if false: v != "" → false
 	Another platform: Windows. Elsewhere VolumeName is always empty.
 	path_windows_test.go has the cases of a drive and a share.

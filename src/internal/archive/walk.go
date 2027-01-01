@@ -96,10 +96,16 @@ type walker struct {
 	rootDev uint64
 	// regexHit records which -R expressions matched a path.
 	regexHit []bool
+	// exclude holds opt.exclude pre-cleaned once for the walk.
+	exclude fsutil.Patterns
 }
 
 func newWalker(opt walkOptions, visit func(entry) error) *walker {
-	return &walker{opt: opt, visit: visit, entered: map[string]bool{}, regexHit: make([]bool, len(opt.regex))}
+	return &walker{
+		opt: opt, visit: visit, entered: map[string]bool{},
+		regexHit: make([]bool, len(opt.regex)),
+		exclude:  fsutil.CleanPatterns(opt.exclude),
+	}
 }
 
 // unmatched reports the first -R expression that matched no path: a mistyped
@@ -285,7 +291,7 @@ func (w *walker) walk(dir srcDir, name, src, rel string, top bool) error {
 	}
 	// An excluded directory is not entered: that is what excluding a
 	// directory means, and it is how tar behaves.
-	if stored != fsutil.RootPath && (fsutil.MatchAny(w.opt.exclude, stored) || w.opt.excludeRegex.MatchAny(stored)) {
+	if stored != fsutil.RootPath && (w.exclude.MatchAny(stored) || w.opt.excludeRegex.MatchAny(stored)) {
 		return nil
 	}
 

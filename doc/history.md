@@ -1265,3 +1265,11 @@ but no version of eictar writes one.
   ID maps. In `format/cost.go`, `fieldsOf` now caches struct field layouts at
   package level in a `sync.Map` instead of running reflection on every
   `DecodeIndex` call. No format change.
+- Optimisation O6 (from `doc/gemini-review.eml`): replaced `strings.Split`
+  with `strings.SplitSeq` in `fsutil.IsStoredPath`, `fsutil.WindowsNameProblem`,
+  and `fsutil.Pattern.Match`; replaced `strings.ToUpper` with
+  `strings.EqualFold` in `isWindowsDevice` and `pattern + "/"` with an
+  allocation-free boundary check; and added `fsutil.CleanPatterns` so
+  `excludeMembers`, `selectByPattern`, `walker`, and `differ` clean glob
+  patterns once per run instead of on every `(pattern, path)` check. No format
+  change.

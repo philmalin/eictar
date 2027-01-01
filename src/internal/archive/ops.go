@@ -695,9 +695,10 @@ func excludeMembers(members []format.Member, exclude []string, excludeRegex fsut
 	if len(exclude) == 0 && len(excludeRegex) == 0 {
 		return members
 	}
+	ex := fsutil.CleanPatterns(exclude)
 	out := members[:0] // in place: the caller's slice is its own copy
 	for _, m := range members {
-		if !fsutil.MatchAnyOrParent(exclude, m.Path) && !excludeRegex.MatchAnyOrParent(m.Path) {
+		if !ex.MatchAnyOrParent(m.Path) && !excludeRegex.MatchAnyOrParent(m.Path) {
 			out = append(out, m)
 		}
 	}
@@ -747,12 +748,13 @@ func selectByPattern(members []format.Member, patterns []string) ([]format.Membe
 	if len(patterns) == 0 {
 		return members, nil
 	}
+	cleaned := fsutil.CleanPatterns(patterns)
 	matched := make([]bool, len(patterns))
 	out := members[:0] // in place, as excludeMembers
 	for _, m := range members {
 		hit := false
-		for i, p := range patterns {
-			if fsutil.Match(p, m.Path) {
+		for i, p := range cleaned {
+			if p.Match(m.Path) {
 				matched[i], hit = true, true
 			}
 		}

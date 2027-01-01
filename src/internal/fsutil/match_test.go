@@ -125,3 +125,28 @@ func TestMatchByNameAndBelow(t *testing.T) {
 		}
 	}
 }
+
+// TestCleanPatternsZeroAllocs checks that pre-cleaned Patterns, IsStoredPath,
+// and WindowsNameProblem match without heap allocations.
+func TestCleanPatternsZeroAllocs(t *testing.T) {
+	if CleanPatterns(nil) != nil {
+		t.Error("CleanPatterns(nil) should return nil")
+	}
+	ps := CleanPatterns([]string{"./src/sub*", "*.md", "node_modules/"})
+	if !ps.MatchAnyOrParent("src/sub/deep/file.txt") || ps.MatchAnyOrParent("other/file.go") {
+		t.Error("Patterns.MatchAnyOrParent gave the wrong result")
+	}
+	if !ps.MatchAny("a/b/node_modules/pkg") || ps.MatchAny("a/b/file.go") {
+		t.Error("Patterns.MatchAny gave the wrong result")
+	}
+	for name, fn := range map[string]func(){
+		"MatchAny":           func() { _ = ps.MatchAny("a/b/c/d.go") },
+		"MatchAnyOrParent":   func() { _ = ps.MatchAnyOrParent("a/b/c/d.go") },
+		"IsStoredPath":       func() { _ = IsStoredPath("a/b/c/d.go") },
+		"WindowsNameProblem": func() { _ = WindowsNameProblem("a/b/c/d.go") },
+	} {
+		if allocs := testing.AllocsPerRun(100, fn); allocs != 0 {
+			t.Errorf("%s allocated %.1f times per call, want 0", name, allocs)
+		}
+	}
+}

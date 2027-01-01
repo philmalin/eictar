@@ -2907,6 +2907,17 @@ allocating two separate ID maps. In <code>format/cost.go</code>,
 <code>fieldsOf</code> now caches struct field layouts at package level
 in a <code>sync.Map</code> instead of running reflection on every
 <code>DecodeIndex</code> call. No format change.</li>
+<li>Optimisation O6 (from <code>doc/gemini-review.eml</code>): replaced
+<code>strings.Split</code> with <code>strings.SplitSeq</code> in
+<code>fsutil.IsStoredPath</code>,
+<code>fsutil.WindowsNameProblem</code>, and
+<code>fsutil.Pattern.Match</code>; replaced <code>strings.ToUpper</code>
+with <code>strings.EqualFold</code> in <code>isWindowsDevice</code> and
+<code>pattern + &quot;/&quot;</code> with an allocation-free boundary check; and
+added <code>fsutil.CleanPatterns</code> so <code>excludeMembers</code>,
+<code>selectByPattern</code>, <code>walker</code>, and
+<code>differ</code> clean glob patterns once per run instead of on every
+<code>(pattern, path)</code> check. No format change.</li>
 </ul>
 </body>
 </html>

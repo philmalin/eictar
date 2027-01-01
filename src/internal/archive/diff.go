@@ -209,8 +209,13 @@ func DiffArchive(cfg DiffConfig) (DiffResult, error) {
 			parents[dir] = true
 		}
 	}
-	d := &differ{cfg: cfg, r: r, byID: byID, want: want, parents: parents, seen: map[string]bool{},
-		extraDirs: map[string]bool{}, prefixes: sortedKeys(prefixes)}
+	d := &differ{
+		cfg: cfg, r: r, byID: byID, want: want, parents: parents,
+		seen: map[string]bool{}, extraDirs: map[string]bool{},
+		prefixes: sortedKeys(prefixes),
+		patterns: fsutil.CleanPatterns(cfg.Patterns),
+		exclude:  fsutil.CleanPatterns(cfg.Exclude),
+	}
 	d.progress = progressOf(cfg.Reporter)
 	if d.progress != nil {
 		d.progress.Total(total)
@@ -351,6 +356,8 @@ type differ struct {
 	// prefixes are the leading components that --strip-components removed,
 	// in order. They are empty without it.
 	prefixes []string
+	patterns fsutil.Patterns
+	exclude  fsutil.Patterns
 	want     map[string]*format.Member // the selected members, by path
 	archive  os.FileInfo               // the archive file, which the walk skips
 	progress Progress
@@ -600,13 +607,13 @@ func (d *differ) rootThere(root string) (bool, error) {
 func (d *differ) inScope(p string) bool {
 	if d.cfg.StripComponents == 0 {
 		// The walk applied the other options.
-		return len(d.cfg.Patterns) == 0 || fsutil.MatchAny(d.cfg.Patterns, p)
+		return len(d.patterns) == 0 || d.patterns.MatchAny(p)
 	}
 	for _, prefix := range d.prefixes {
 		stored := prefix + "/" + p
-		if (len(d.cfg.Patterns) == 0 || fsutil.MatchAny(d.cfg.Patterns, stored)) &&
+		if (len(d.patterns) == 0 || d.patterns.MatchAny(stored)) &&
 			(len(d.cfg.Regex) == 0 || d.cfg.Regex.MatchAny(stored)) &&
-			!fsutil.MatchAnyOrParent(d.cfg.Exclude, stored) &&
+			!d.exclude.MatchAnyOrParent(stored) &&
 			!d.cfg.ExcludeRegex.MatchAnyOrParent(stored) {
 			return true
 		}

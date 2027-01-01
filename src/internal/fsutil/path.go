@@ -93,7 +93,7 @@ func IsStoredPath(s string) bool {
 	if s == RootPath {
 		return true
 	}
-	for _, part := range strings.Split(s, "/") {
+	for part := range strings.SplitSeq(s, "/") {
 		switch part {
 		case "", ".", "..":
 			return false
@@ -114,7 +114,7 @@ func WindowsNameProblem(s string) string {
 	if s == RootPath {
 		return ""
 	}
-	for _, part := range strings.Split(s, "/") {
+	for part := range strings.SplitSeq(s, "/") {
 		switch {
 		case strings.ContainsRune(part, '\\'):
 			return fmt.Sprintf("Windows reads the \\ in %q as a separator", part)
@@ -136,16 +136,14 @@ func WindowsNameProblem(s string) string {
 // of these names with an extension, but earlier versions do not.
 func isWindowsDevice(part string) bool {
 	base, _, _ := strings.Cut(part, ".")
-	base = strings.ToUpper(strings.TrimRight(base, " "))
-	switch base {
-	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+	base = strings.TrimRight(base, " ")
+	if strings.EqualFold(base, "CON") || strings.EqualFold(base, "PRN") ||
+		strings.EqualFold(base, "AUX") || strings.EqualFold(base, "NUL") ||
+		strings.EqualFold(base, "CONIN$") || strings.EqualFold(base, "CONOUT$") {
 		return true
 	}
-	if rest, ok := strings.CutPrefix(base, "COM"); ok {
-		return isDeviceNumber(rest)
-	}
-	if rest, ok := strings.CutPrefix(base, "LPT"); ok {
-		return isDeviceNumber(rest)
+	if len(base) > 3 && (strings.EqualFold(base[:3], "COM") || strings.EqualFold(base[:3], "LPT")) {
+		return isDeviceNumber(base[3:])
 	}
 	return false
 }
