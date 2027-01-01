@@ -41,7 +41,8 @@ func (s *MemberSealer) Seal(dst, plaintext []byte, chunkIndex uint64, final bool
 		return nil, fmt.Errorf("crypt: sealer is not initialised")
 	}
 	nonce := chunkNonce(chunkIndex)
-	return s.aead.Seal(dst, nonce[:], plaintext, chunkAAD(s.memberID, chunkIndex, final)), nil
+	aad := chunkAAD(s.memberID, chunkIndex, final)
+	return s.aead.Seal(dst, nonce[:], plaintext, aad[:]), nil
 }
 
 // Open reverses Seal. A chunk moved to another member, to another index, or
@@ -52,8 +53,9 @@ func (s *MemberSealer) Open(dst, ciphertext []byte, chunkIndex uint64, final boo
 		return nil, fmt.Errorf("crypt: sealer is not initialised")
 	}
 	nonce := chunkNonce(chunkIndex)
+	aad := chunkAAD(s.memberID, chunkIndex, final)
 
-	out, err := s.aead.Open(dst, nonce[:], ciphertext, chunkAAD(s.memberID, chunkIndex, final))
+	out, err := s.aead.Open(dst, nonce[:], ciphertext, aad[:])
 	if err != nil {
 		return nil, fmt.Errorf("%w: chunk %d of member %d", ErrAuthentication, chunkIndex, s.memberID)
 	}
@@ -70,8 +72,8 @@ func chunkNonce(chunkIndex uint64) [chacha20poly1305.NonceSizeX]byte {
 
 // chunkAAD binds a chunk to its place: which member, which index, and whether
 // it is the last one.
-func chunkAAD(memberID, chunkIndex uint64, final bool) []byte {
-	aad := make([]byte, 17)
+func chunkAAD(memberID, chunkIndex uint64, final bool) [17]byte {
+	var aad [17]byte
 	binary.LittleEndian.PutUint64(aad[0:8], memberID)
 	binary.BigEndian.PutUint64(aad[8:16], chunkIndex)
 	if final {
@@ -107,7 +109,8 @@ func sealIndexWithNonce(key []byte, generation uint64, nonce [chacha20poly1305.N
 	}
 	out := make([]byte, 0, len(nonce)+len(plaintext)+aead.Overhead())
 	out = append(out, nonce[:]...)
-	return aead.Seal(out, nonce[:], plaintext, indexAAD(generation)), nil
+	aad := indexAAD(generation)
+	return aead.Seal(out, nonce[:], plaintext, aad[:]), nil
 }
 
 // OpenIndex reverses SealIndex.
@@ -120,16 +123,17 @@ func OpenIndex(key []byte, generation uint64, sealed []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%w: the index is too short to be sealed", ErrAuthentication)
 	}
 	nonce, ciphertext := sealed[:chacha20poly1305.NonceSizeX], sealed[chacha20poly1305.NonceSizeX:]
-	out, err := aead.Open(nil, nonce, ciphertext, indexAAD(generation))
+	aad := indexAAD(generation)
+	out, err := aead.Open(nil, nonce, ciphertext, aad[:])
 	if err != nil {
 		return nil, fmt.Errorf("%w: the index", ErrAuthentication)
 	}
 	return out, nil
 }
 
-func indexAAD(generation uint64) []byte {
-	aad := make([]byte, 8)
-	binary.LittleEndian.PutUint64(aad, generation)
+func indexAAD(generation uint64) [8]byte {
+	var aad [8]byte
+	binary.LittleEndian.PutUint64(aad[:], generation)
 	return aad
 }
 
@@ -143,7 +147,8 @@ func SealDict(key []byte, id uint32, plaintext []byte) ([]byte, error) {
 		return nil, fmt.Errorf("crypt: dictionary cipher: %w", err)
 	}
 	var nonce [chacha20poly1305.NonceSizeX]byte
-	return aead.Seal(nil, nonce[:], plaintext, dictAAD(id)), nil
+	aad := dictAAD(id)
+	return aead.Seal(nil, nonce[:], plaintext, aad[:]), nil
 }
 
 // OpenDict reverses SealDict.
@@ -153,15 +158,16 @@ func OpenDict(key []byte, id uint32, sealed []byte) ([]byte, error) {
 		return nil, fmt.Errorf("crypt: dictionary cipher: %w", err)
 	}
 	var nonce [chacha20poly1305.NonceSizeX]byte
-	out, err := aead.Open(nil, nonce[:], sealed, dictAAD(id))
+	aad := dictAAD(id)
+	out, err := aead.Open(nil, nonce[:], sealed, aad[:])
 	if err != nil {
 		return nil, fmt.Errorf("%w: dictionary %d", ErrAuthentication, id)
 	}
 	return out, nil
 }
 
-func dictAAD(id uint32) []byte {
-	aad := make([]byte, 4)
-	binary.LittleEndian.PutUint32(aad, id)
+func dictAAD(id uint32) [4]byte {
+	var aad [4]byte
+	binary.LittleEndian.PutUint32(aad[:], id)
 	return aad
 }

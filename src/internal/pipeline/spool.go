@@ -100,7 +100,8 @@ func (s *Spool) spill() error {
 }
 
 // Spill moves the spool to disk now, if it is still in memory, and gives its
-// memory back to the budget.
+// memory back to the budget. Even an empty spool must switch to disk mode so
+// future writes do not reserve budget that a blocked reader is waiting for.
 func (s *Spool) Spill() error {
 	if s.file != nil {
 		return nil

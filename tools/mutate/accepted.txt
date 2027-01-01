@@ -142,6 +142,9 @@ src/internal/pipeline/budget.go: Budget.atLeast: operator: < → <=
 	Equivalent. When the limit is equal to n, it is set to the same value.
 src/internal/pipeline/builder.go: New: operator: < → <=
 	Equivalent. One worker is set to one worker.
+src/internal/pipeline/builder.go: Builder.worker: if false: owned → false
+	Equivalent. Sealing into nil allocates a fresh buffer instead of
+	reusing the compressed buffer; the ciphertext is identical.
 src/internal/pipeline/builder.go: Builder.AddFile: if false: n == len(b.scratch) → false
 	Equivalent. A full chunk is then copied out of the read buffer, as a
 	short one is. The content is the same, and only the speed changes.
@@ -752,7 +755,7 @@ src/internal/archive/ops.go: excludeMembers: if false: len(exclude) == 0 && len(
 	Equivalent. With no pattern, the loop keeps each member. The return
 	before it only saves the loop.
 
-src/internal/archive/dict.go: Writer.chooseDictSize: if false: err != nil → false #4
+src/internal/archive/dict.go: Writer.chooseDictSizeWith: if false: err != nil → false #3
 	Equivalent. A candidate that is not trained then has no dictionary,
 	and is measured with none: its net gain is 0, which does not win.
 src/internal/archive/dict.go: bestTrial: operator: > → >=
@@ -999,9 +1002,6 @@ src/internal/cli/config.go: layers.readFile: if false: err != nil → false #2
 	Equivalent. Stat of a file that is open does not fail.
 src/internal/cli/passphrase.go: passphraseSource.fromFile: if false: err != nil → false #2
 	Equivalent. Stat of a file that is open does not fail.
-src/internal/cli/config.go: layers.addCodec: if false: err != nil → false
-	Equivalent. With a codec that is not known, NewEncoder fails after it
-	with the same error of Lookup.
 src/internal/cli/config.go: Options.withCodecDefaults: if false: len(defaults) == 0 → false
 	Equivalent. With no defaults, the copy has the parameters of the spec
 	alone, and String shows a spec with no parameters as its name.

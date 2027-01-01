@@ -165,7 +165,7 @@ func (w *Writer) useDictionary(sampler func(budget int) ([]sample, int, error), 
 	defer restore()
 	inputCap := budget
 	if auto {
-		if size, err = w.chooseDictSize(samples, total, budget); err != nil {
+		if size, err = w.chooseDictSizeWith(samples, total, sizes, caps); err != nil {
 			return err
 		}
 		if size == 0 {
@@ -351,12 +351,6 @@ func (w *Writer) chooseDictSize(samples []sample, total, budget int) (int, error
 	if nothingToMeasure(samples, total) {
 		return 0, nil
 	}
-	training, held := splitHeldOut(samples)
-	held = pick(held, trialBudget)
-	heldBytes := 0
-	for _, s := range held {
-		heldBytes += len(s.data)
-	}
 	sizes := trialSizes(total)
 	// With --memory-limit, the trainers that run at once and the samples
 	// that are held must fit in it: each candidate takes the input that
@@ -365,6 +359,19 @@ func (w *Writer) chooseDictSize(samples []sample, total, budget int) (int, error
 	caps, err := w.trialCaps(sizes, budget)
 	if err != nil {
 		return 0, err
+	}
+	return w.chooseDictSizeWith(samples, total, sizes, caps)
+}
+
+func (w *Writer) chooseDictSizeWith(samples []sample, total int, sizes, caps []int) (int, error) {
+	if nothingToMeasure(samples, total) {
+		return 0, nil
+	}
+	training, held := splitHeldOut(samples)
+	held = pick(held, trialBudget)
+	heldBytes := 0
+	for _, s := range held {
+		heldBytes += len(s.data)
 	}
 
 	// compressed is the size of the held-out files with dict, or without a

@@ -90,11 +90,9 @@ func checkCompress(o *Options, stderr io.Writer) error {
 // so no match reaches back past the start of its chunk, and xz presets that
 // differ only above the chunk size compress the same (doc/design.eml 10.2).
 func checkSpec(o *Options, spec CompressSpec, option string, stderr io.Writer) error {
-	enc, err := codec.NewEncoder(spec.Name, codec.Params(spec.Params), 1)
-	if err != nil {
+	if err := codec.ValidateParams(spec.Name, codec.Params(spec.Params)); err != nil {
 		return &UsageError{fmt.Errorf("%s %s: %w", option, spec, err)}
 	}
-	enc.Close()
 	size, what, err := codec.WindowBeyondChunk(spec.Name, codec.Params(spec.Params), int(o.ChunkSize))
 	if err != nil {
 		return &UsageError{fmt.Errorf("%s %s: %w", option, spec, err)}

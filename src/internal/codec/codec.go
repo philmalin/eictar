@@ -10,6 +10,7 @@ package codec
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -168,7 +169,46 @@ func NewEncoderWith(name string, p Params, o EncoderOptions) (Encoder, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, selfLimited := enc.(interface{ made() int }); selfLimited {
+		return enc, nil
+	}
 	return &limited{Encoder: enc, slots: make(chan struct{}, o.Concurrency)}, nil
+}
+
+// ValidateParams checks that name is a known codec and p holds valid
+// parameters for it, without allocating an encoder or its states.
+func ValidateParams(name string, p Params) error {
+	f, err := Lookup(name)
+	if err != nil {
+		return err
+	}
+	spec := f.Describe()
+	p, err = normalize(p, spec)
+	if err != nil {
+		return err
+	}
+	if err := checkParams(p, spec); err != nil {
+		return err
+	}
+	if vf, ok := f.(interface{ validateParams(Params) error }); ok {
+		return vf.validateParams(p)
+	}
+	for _, ps := range spec.Params {
+		raw, ok := p[ps.Name]
+		if !ok {
+			continue
+		}
+		if len(ps.Choices) > 0 {
+			if !slices.Contains(ps.Choices, raw) {
+				return fmt.Errorf("parameter %s: %q is not one of %v", ps.Name, raw, ps.Choices)
+			}
+			continue
+		}
+		if _, err := intParam(p, ps.Name, ps.Min, ps.Min, ps.Max); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // limited lets at most cap(slots) Encode calls run at once. zstd limits

@@ -129,6 +129,12 @@ type OpenOptions struct {
 	// keys once for many candidate trailers.
 	keys *crypt.Keys
 
+	// keepKeys, when set, receives the derived keys if load unlocked the
+	// archive before failing; the caller then owns and zeroes them. Repair
+	// uses this to avoid running Argon2id a second time when the newest
+	// trailer is intact but its index is damaged.
+	keepKeys **crypt.Keys
+
 	// indexBudget, when set, is how many bytes of index the reader can still
 	// read and hash. A load that needs more stops with errIndexBudget and
 	// reads nothing. Repair shares one budget among all its candidates
@@ -167,6 +173,10 @@ func OpenWith(path string, opt OpenOptions) (*Reader, error) {
 		// writer's own load would find its own lock.
 		if IsDamage(err) && errors.Is(lockFile(f), ErrLocked) {
 			err = fmt.Errorf("%s: %w", path, ErrLocked)
+		}
+		if opt.keepKeys != nil && r.keys != nil {
+			*opt.keepKeys = r.keys
+			r.keys = nil
 		}
 		r.Close()
 		return nil, err

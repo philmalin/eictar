@@ -64,8 +64,11 @@ func TestRecompressOneWaitsForTheDecoder(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 
+	set := r.newDecoderSet()
+	defer set.close()
+	defer set.dropBuffers()
 	returned := make(chan error, 1)
-	go func() { returned <- recompressOne(r, w, b, m, nil) }()
+	go func() { returned <- recompressOne(r, w, b, set, m, nil) }()
 	<-bf.entered // the decoder reads the old member
 	select {
 	case err := <-returned:

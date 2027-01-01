@@ -2918,6 +2918,25 @@ added <code>fsutil.CleanPatterns</code> so <code>excludeMembers</code>,
 <code>selectByPattern</code>, <code>walker</code>, and
 <code>differ</code> clean glob patterns once per run instead of on every
 <code>(pattern, path)</code> check. No format change.</li>
+<li>Optimisation O7 (from <code>doc/gemini-review.eml</code>): small
+syscall, channel, and allocation savings across six packages:
+<code>codec.NewEncoderWith</code> no longer wraps
+<code>zstdEncoder</code> in a redundant <code>limited</code> channel;
+<code>codec.ValidateParams</code> checks codec parameters in
+<code>cli</code> without building and closing an encoder;
+<code>Writer.useDictionary</code> passes precomputed <code>sizes</code>
+and <code>caps</code> into <code>chooseDictSizeWith</code>;
+<code>recompressBlobs</code> reuses one <code>decoderSet</code> across
+members; <code>pipeline.Builder.worker</code> seals freshly compressed
+chunks in place; <code>crypt</code> AAD helpers and
+<code>Trailer.UnmarshalWithAnyMagic</code> use stack-allocated arrays;
+and <code>RepairArchiveWith</code> reuses keys derived during
+<code>OpenWith</code> when the newest trailer is intact but its index is
+damaged, avoiding a second Argon2id run. (<code>Spool.Spill</code> on an
+empty spool was intentionally left unchanged: switching an empty spool
+to disk mode is required to avoid budget deadlocks when
+<code>acquireFor</code> spills a member before its first chunk
+finishes.) No format change.</li>
 </ul>
 </body>
 </html>

@@ -339,14 +339,9 @@ func (l *layers) add(key, value, where string, fromFile bool) error {
 // addCodec records a default for one codec parameter, and checks it now, so
 // that a bad value names the line or the variable it came from.
 func (l *layers) addCodec(name, param, value, where string) error {
-	if _, err := codec.Lookup(name); err != nil {
+	if err := codec.ValidateParams(name, codec.Params{param: value}); err != nil {
 		return &UsageError{fmt.Errorf("%s: %w", where, err)}
 	}
-	enc, err := codec.NewEncoder(name, codec.Params{param: value}, 1)
-	if err != nil {
-		return &UsageError{fmt.Errorf("%s: %w", where, err)}
-	}
-	enc.Close()
 	if l.codecs[name] == nil {
 		l.codecs[name] = map[string]setting{}
 	}

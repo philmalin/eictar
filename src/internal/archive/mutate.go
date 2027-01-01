@@ -745,6 +745,9 @@ func recompressBlobs(r *Reader, w *Writer, keep []format.Member, rc *RecompressC
 	// In id order, so that the new archive is laid out as a create would lay
 	// it out.
 	sort.Slice(keep, func(i, j int) bool { return keep[i].ID < keep[j].ID })
+	set := r.newDecoderSet()
+	defer set.close()
+	defer set.dropBuffers()
 	count := 0
 	var addErr error
 	for i := range keep {
@@ -758,7 +761,7 @@ func recompressBlobs(r *Reader, w *Writer, keep []format.Member, rc *RecompressC
 			}
 			continue
 		}
-		if addErr = recompressOne(r, w, builder, m, progress); addErr != nil {
+		if addErr = recompressOne(r, w, builder, set, m, progress); addErr != nil {
 			break
 		}
 		count++
@@ -772,7 +775,7 @@ func recompressBlobs(r *Reader, w *Writer, keep []format.Member, rc *RecompressC
 }
 
 // recompressOne feeds one member's content, decoded, to the pipeline.
-func recompressOne(r *Reader, w *Writer, b *pipeline.Builder, m format.Member, progress Progress) error {
+func recompressOne(r *Reader, w *Writer, b *pipeline.Builder, set *decoderSet, m format.Member, progress Progress) error {
 	old := m
 	m.Offset, m.Length, m.Chunks, m.ChunkSize = 0, 0, nil, 0
 	m.Enc, m.Digest = nil, nil
@@ -786,7 +789,7 @@ func recompressOne(r *Reader, w *Writer, b *pipeline.Builder, m format.Member, p
 	decoded := make(chan struct{})
 	go func() {
 		defer close(decoded)
-		pw.CloseWithError(r.WriteMember(&old, pw))
+		pw.CloseWithError(r.writeMember(&old, pw, set, nil))
 	}()
 	err := b.AddFile(m, countReader(pr, progress), w.newDigest())
 	pr.CloseWithError(errors.New("recompression stopped")) // unblock the decoder on an early return
@@ -1118,6 +1121,13 @@ type ArchiveInfo struct {
 
 // Info gathers what --info shows.
 func Info(path string, open OpenOptions) (*ArchiveInfo, error) {
+	var cachedKeys *crypt.Keys
+	defer func() {
+		if cachedKeys != nil {
+			cachedKeys.Zero()
+		}
+	}()
+	open.keepKeys = &cachedKeys
 	r, err := OpenWith(path, open)
 	if err != nil {
 		return nil, err
@@ -1257,6 +1267,13 @@ func RepairArchiveWith(path string, open OpenOptions, opt RepairOptions) (res Re
 		}
 	}
 
+	var cachedKeys *crypt.Keys
+	defer func() {
+		if cachedKeys != nil {
+			cachedKeys.Zero()
+		}
+	}()
+	open.keepKeys = &cachedKeys
 	r, err := OpenWith(path, open)
 	if err == nil {
 		res.AlreadyValid = true
@@ -1304,10 +1321,14 @@ func RepairArchiveWith(path string, open OpenOptions, opt RepairOptions) (res Re
 	// per candidate is slow, and an archive of archives stored without
 	// compression holds a real trailer inside every member.
 	if base.hdr.Encrypted() {
-		if err := base.unlock(open.Passphrase, open.checkKDF); err != nil {
-			return res, err
+		if cachedKeys != nil {
+			base.keys = cachedKeys
+		} else {
+			if err := base.unlock(open.Passphrase, open.checkKDF); err != nil {
+				return res, err
+			}
+			defer base.keys.Zero()
 		}
-		defer base.keys.Zero()
 	} else if open.RequireEncryption {
 		return res, fmt.Errorf("%s: %w; if it should be, it has been replaced or stripped", path, ErrNotEncrypted)
 	}

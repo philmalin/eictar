@@ -753,3 +753,50 @@ func TestCopyDictsAndBlobsBuffersWrites(t *testing.T) {
 		t.Errorf("copyBlobs flush error = %v, want %v", err, errFlush)
 	}
 }
+
+// TestRepairReusesUnlockedKeys: when an encrypted archive has an intact newest
+// trailer whose index is damaged, OpenWith unlocks the archive once and
+// RepairArchiveWith reuses those keys instead of running Argon2id a second time.
+func TestRepairReusesUnlockedKeys(t *testing.T) {
+	tree := mutTree(t)
+	path := mkArchive(t, tree, true, "t")
+	if _, err := appendTo(t, path, tree, true, nil, "t/a.txt"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := OpenWith(path, openFor(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	idxOff := int64(r.Trailer().IndexOffset)
+	r.Close()
+
+	// Corrupt the newest index while leaving its trailer intact.
+	b := readAll(t, path)
+	b[idxOff+2] ^= 0xff
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	asks := 0
+	baseOpen := openFor(true)
+	open := OpenOptions{Passphrase: func() ([]byte, error) {
+		asks++
+		return baseOpen.Passphrase()
+	}}
+	res, err := RepairArchiveWith(path, open, RepairOptions{DiscardDamaged: true})
+	if err != nil {
+		t.Fatalf("RepairArchiveWith: %v", err)
+	}
+	if res.Generation != 1 {
+		t.Errorf("repaired to generation %d, want 1", res.Generation)
+	}
+	if asks != 1 {
+		t.Errorf("passphrase asked %d times, want 1", asks)
+	}
+	// Verify the repaired archive opens cleanly.
+	r2, err := OpenWith(path, openFor(true))
+	if err != nil {
+		t.Fatalf("Open after repair: %v", err)
+	}
+	r2.Close()
+}

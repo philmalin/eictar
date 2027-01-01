@@ -1273,3 +1273,18 @@ but no version of eictar writes one.
   `excludeMembers`, `selectByPattern`, `walker`, and `differ` clean glob
   patterns once per run instead of on every `(pattern, path)` check. No format
   change.
+- Optimisation O7 (from `doc/gemini-review.eml`): small syscall, channel, and
+  allocation savings across six packages:
+  `codec.NewEncoderWith` no longer wraps `zstdEncoder` in a redundant `limited`
+  channel; `codec.ValidateParams` checks codec parameters in `cli` without
+  building and closing an encoder; `Writer.useDictionary` passes precomputed
+  `sizes` and `caps` into `chooseDictSizeWith`; `recompressBlobs` reuses one
+  `decoderSet` across members; `pipeline.Builder.worker` seals freshly
+  compressed chunks in place; `crypt` AAD helpers and
+  `Trailer.UnmarshalWithAnyMagic` use stack-allocated arrays; and
+  `RepairArchiveWith` reuses keys derived during `OpenWith` when the newest
+  trailer is intact but its index is damaged, avoiding a second Argon2id run.
+  (`Spool.Spill` on an empty spool was intentionally left unchanged: switching
+  an empty spool to disk mode is required to avoid budget deadlocks when
+  `acquireFor` spills a member before its first chunk finishes.) No format
+  change.

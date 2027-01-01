@@ -141,12 +141,18 @@ func (b *Builder) Start() {
 func (b *Builder) worker() {
 	defer b.workers.Done()
 	for job := range b.chunks {
-		out, err := b.encode(job.plain)
+		out, owned, err := b.encode(job.plain)
 		if err == nil && job.member.sealer != nil {
 			// Sealing happens after compression: ciphertext does not
 			// compress (doc/design.eml 6.3). final is known because the
 			// reader settles the chunk count before releasing its claim.
-			out, err = job.member.sealer.Seal(nil, out, uint64(job.index), job.final)
+			// When encode allocated a fresh compressed buffer, seal in place
+			// to avoid a second allocation.
+			var dst []byte
+			if owned {
+				dst = out[:0]
+			}
+			out, err = job.member.sealer.Seal(dst, out, uint64(job.index), job.final)
 		}
 
 		// Release before settling. settle appends to a spool, which may need
@@ -164,23 +170,24 @@ func (b *Builder) worker() {
 }
 
 // encode compresses one chunk, falling back to the plaintext when compression
-// would grow it (doc/design.eml 4.1).
+// would grow it (doc/design.eml 4.1). owned is true when out is a freshly
+// allocated compressed buffer that does not alias plain.
 //
 // The plaintext is returned as it is, not copied: AddFile reads each chunk
 // into a buffer of its own, and nothing writes to that buffer once the chunk
-// is submitted. Sealing writes to a new slice, and the spool copies.
-func (b *Builder) encode(plain []byte) ([]byte, error) {
+// is submitted. Sealing writes to a new slice when !owned, and the spool copies.
+func (b *Builder) encode(plain []byte) (out []byte, owned bool, err error) {
 	if b.cfg.Stored {
-		return plain, nil
+		return plain, false, nil
 	}
-	out, err := b.cfg.Encoder.Encode(nil, plain)
+	out, err = b.cfg.Encoder.Encode(nil, plain)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if len(out) >= len(plain) {
-		return plain, nil
+		return plain, false, nil
 	}
-	return out, nil
+	return out, true, nil
 }
 
 // emit drains completed members on one goroutine.

@@ -79,6 +79,17 @@ func (zstdFactory) Describe() Spec {
 	}
 }
 
+func (f zstdFactory) validateParams(p Params) error {
+	if _, err := intParam(p, "level", zstdLevelDefault, zstdLevelMin, zstdLevelMax); err != nil {
+		return err
+	}
+	if _, err := f.trainSize(p); err != nil {
+		return err
+	}
+	_, _, err := f.window(p)
+	return err
+}
+
 func (f zstdFactory) NewEncoder(p Params, concurrency int) (Encoder, error) {
 	return f.newEncoderWith(p, EncoderOptions{Concurrency: concurrency})
 }

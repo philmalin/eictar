@@ -461,3 +461,58 @@ func TestZstdDecoderWithASmallBound(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// TestZstdNotDoubleLimited: zstdEncoder limits concurrency with its own token
+// pool, so NewEncoderWith returns it directly rather than wrapping it in a
+// second limited channel. Other codecs still get wrapped.
+func TestZstdNotDoubleLimited(t *testing.T) {
+	z, err := NewEncoder("zstd", nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	if _, wrapped := z.(*limited); wrapped {
+		t.Error("zstd encoder was wrapped in limited despite its own token pool")
+	}
+
+	g, err := NewEncoder("gzip", nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	if _, wrapped := g.(*limited); !wrapped {
+		t.Error("gzip encoder was not wrapped in limited")
+	}
+}
+
+// TestValidateParams checks that ValidateParams validates codec names and
+// parameters without allocating zstd encoder states.
+func TestValidateParams(t *testing.T) {
+	before := EncodersMade()
+	for _, tc := range []struct {
+		name string
+		p    Params
+		ok   bool
+	}{
+		{"none", nil, true},
+		{"gzip", Params{"level": "6"}, true},
+		{"gzip", Params{"level": "99"}, false},
+		{"s2", Params{"mode": "best"}, true},
+		{"s2", Params{"mode": "turbo"}, false},
+		{"zstd", Params{"level": "12", "long": "22", "train": "16K"}, true},
+		{"zstd", Params{"train": "auto"}, true},
+		{"zstd", Params{"train": "lots"}, false},
+		{"zstd", Params{"long": "99"}, false},
+		{"zstd", Params{"level": "99"}, false},
+		{"nonesuch", nil, false},
+		{"gzip", Params{"bogus": "1"}, false},
+	} {
+		err := ValidateParams(tc.name, tc.p)
+		if (err == nil) != tc.ok {
+			t.Errorf("ValidateParams(%q, %v) = %v, want ok=%v", tc.name, tc.p, err, tc.ok)
+		}
+	}
+	if after := EncodersMade(); after != before {
+		t.Errorf("ValidateParams bumped EncodersMade from %d to %d", before, after)
+	}
+}

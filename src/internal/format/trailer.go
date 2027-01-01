@@ -112,10 +112,10 @@ func (t *Trailer) UnmarshalWithAnyMagic(b []byte) error {
 	if len(b) < TrailerSize {
 		return t.UnmarshalBinary(b)
 	}
-	c := make([]byte, TrailerSize)
-	copy(c, b[len(b)-TrailerSize:])
-	copy(c, TrailerMagic[:])
-	return t.UnmarshalBinary(c)
+	var c [TrailerSize]byte
+	copy(c[:], b[len(b)-TrailerSize:])
+	copy(c[:], TrailerMagic[:])
+	return t.UnmarshalBinary(c[:])
 }
 
 // ValidateAgainst checks the trailer against the archive header and the total
