@@ -2960,6 +2960,13 @@ FreeBSD/NetBSD): removed <code>bufPtr</code> and the stored
 converting <code>uintptr(unsafe.Pointer(&amp;buf[0]))</code> inline at
 each <code>Extattr*</code> call site with <code>runtime.KeepAlive</code>
 on the buffer and file handle. No format change.</li>
+<li>Security fix S3 (from <code>doc/gemini-review.eml</code>):
+<code>--passphrase-file</code> (<code>cli/passphrase.go</code>) now
+refuses non-regular files (such as <code>/dev/zero</code> or
+<code>/dev/null</code>), caps its read to 64 KiB + 1 byte via
+<code>io.LimitReader</code> (refusing first lines longer than 64 KiB),
+and zeroes any discarded <code>\r</code>, <code>\n</code>, and trailing
+bytes in the backing slice before returning. No format change.</li>
 </ul>
 </body>
 </html>

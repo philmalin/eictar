@@ -1305,3 +1305,8 @@ but no version of eictar writes one.
   converting `uintptr(unsafe.Pointer(&buf[0]))` inline at each `Extattr*`
   call site with `runtime.KeepAlive` on the buffer and file handle. No format
   change.
+- Security fix S3 (from `doc/gemini-review.eml`): `--passphrase-file`
+  (`cli/passphrase.go`) now refuses non-regular files (such as `/dev/zero` or
+  `/dev/null`), caps its read to 64 KiB + 1 byte via `io.LimitReader` (refusing
+  first lines longer than 64 KiB), and zeroes any discarded `\r`, `\n`, and
+  trailing bytes in the backing slice before returning. No format change.

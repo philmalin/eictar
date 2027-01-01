@@ -47,9 +47,15 @@ func (p passphraseSource) get(warn func(string, ...any)) ([]byte, error) {
 	}
 }
 
-// fromFile reads the first line of a file, which is the usual way to script
-// this without putting the secret on a command line. The warning is about
-// the file that it opened, so that the file it checks is the file it reads.
+// maxPassphraseFileBytes bounds how much of --passphrase-file is read. A real
+// passphrase fits on a short first line; capping the read stops a large file
+// from allocating unbounded memory.
+const maxPassphraseFileBytes = 64 << 10
+
+// fromFile reads the first line of a regular file, which is the usual way to
+// script this without putting the secret on a command line. The warning is
+// about the file that it opened, so that the file it checks is the file it
+// reads.
 func (p passphraseSource) fromFile(warn func(string, ...any)) ([]byte, error) {
 	f, err := os.Open(p.file)
 	if err != nil {
@@ -57,27 +63,42 @@ func (p passphraseSource) fromFile(warn func(string, ...any)) ([]byte, error) {
 	}
 	defer f.Close()
 	// A directory is refused here: on NetBSD a read of a directory returns
-	// its raw entries, and these bytes became the passphrase.
-	if fi, err := f.Stat(); err != nil {
+	// its raw entries, and these bytes became the passphrase. Other
+	// non-regular files (devices such as /dev/zero, pipes) are refused too.
+	fi, err := f.Stat()
+	if err != nil {
 		return nil, fmt.Errorf("reading the passphrase file: %w", err)
-	} else if fi.IsDir() {
+	}
+	if fi.IsDir() {
 		return nil, fmt.Errorf("reading the passphrase file: %s is a directory", p.file)
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("reading the passphrase file: %s is not a regular file", p.file)
 	}
 	if warn != nil {
 		if w := passphraseFileExposure(f, p.file); w != "" {
 			warn("%s", w)
 		}
 	}
-	data, err := io.ReadAll(f)
+	data, err := io.ReadAll(io.LimitReader(f, maxPassphraseFileBytes+1))
 	if err != nil {
+		zeroBytes(data)
 		return nil, fmt.Errorf("reading the passphrase file: %w", err)
 	}
 	// First line only, newline stripped: an editor that appended one must not
-	// change the key.
+	// change the key. Any bytes after the first line are zeroed before return
+	// so callers do not leave tail secrets in memory.
 	if i := bytes.IndexByte(data, '\n'); i >= 0 {
+		zeroBytes(data[i:])
 		data = data[:i]
+	} else if len(data) > maxPassphraseFileBytes {
+		zeroBytes(data)
+		return nil, fmt.Errorf("reading the passphrase file: %s: first line exceeds %d bytes", p.file, maxPassphraseFileBytes)
 	}
-	data = bytes.TrimSuffix(data, []byte("\r"))
+	if bytes.HasSuffix(data, []byte("\r")) {
+		data[len(data)-1] = 0
+		data = data[:len(data)-1]
+	}
 	if len(data) == 0 {
 		return nil, fmt.Errorf("%s is empty", p.file)
 	}

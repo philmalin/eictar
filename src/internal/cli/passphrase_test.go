@@ -70,6 +70,45 @@ func TestPassphraseFileErrors(t *testing.T) {
 			t.Errorf("a file whose read fails: %v, want the error of the read", err)
 		}
 	}
+	// Non-regular files such as /dev/null or /dev/zero must be refused.
+	if runtime.GOOS != "windows" {
+		if _, err := (passphraseSource{file: "/dev/null"}).get(nil); err == nil ||
+			!strings.Contains(err.Error(), "not a regular file") {
+			t.Errorf("/dev/null as passphrase file: %v, want refusal as non-regular file", err)
+		}
+	}
+	// A first line longer than maxPassphraseFileBytes is refused; one at the
+	// exact limit is accepted.
+	atLimit := filepath.Join(dir, "at-limit")
+	if err := os.WriteFile(atLimit, bytes.Repeat([]byte("a"), maxPassphraseFileBytes), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := (passphraseSource{file: atLimit}).get(nil); err != nil || len(got) != maxPassphraseFileBytes {
+		t.Errorf("file at limit: len=%d, err=%v", len(got), err)
+	}
+	tooLong := filepath.Join(dir, "too-long")
+	if err := os.WriteFile(tooLong, bytes.Repeat([]byte("a"), maxPassphraseFileBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (passphraseSource{file: tooLong}).get(nil); err == nil ||
+		!strings.Contains(err.Error(), "first line exceeds") {
+		t.Errorf("oversized passphrase line: %v, want limit error", err)
+	}
+	// Bytes after the first line (including \r\n) must be zeroed in the
+	// backing buffer before returning.
+	multi := filepath.Join(dir, "multi")
+	if err := os.WriteFile(multi, []byte("secret\r\nsecond-line-secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := passphraseSource{file: multi}.get(nil)
+	if err != nil || string(got) != "secret" {
+		t.Fatalf("multi-line file: %q, %v", got, err)
+	}
+	for i, b := range got[len(got):cap(got)] {
+		if b != 0 {
+			t.Fatalf("tail byte at offset %d was not zeroed: %#x", i, b)
+		}
+	}
 }
 
 func TestPassphraseFromEnv(t *testing.T) {
