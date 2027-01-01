@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -36,8 +37,22 @@ func ReadXattrs(path string, follow bool) (map[string][]byte, error) {
 		list, get = unix.ExtattrListFile, unix.ExtattrGetFile
 	}
 	return readXattrs(path,
-		func(ns int, buf []byte) (int, error) { return list(path, ns, bufPtr(buf), len(buf)) },
-		func(ns int, name string, buf []byte) (int, error) { return get(path, ns, name, bufPtr(buf), len(buf)) })
+		func(ns int, buf []byte) (int, error) {
+			if len(buf) == 0 {
+				return list(path, ns, 0, 0)
+			}
+			n, err := list(path, ns, uintptr(unsafe.Pointer(&buf[0])), len(buf))
+			runtime.KeepAlive(buf)
+			return n, err
+		},
+		func(ns int, name string, buf []byte) (int, error) {
+			if len(buf) == 0 {
+				return get(path, ns, name, 0, 0)
+			}
+			n, err := get(path, ns, name, uintptr(unsafe.Pointer(&buf[0])), len(buf))
+			runtime.KeepAlive(buf)
+			return n, err
+		})
 }
 
 // ReadXattrsFile returns every extended attribute of an open file or
@@ -47,10 +62,23 @@ func ReadXattrs(path string, follow bool) (map[string][]byte, error) {
 // in an error.
 func ReadXattrsFile(f *os.File, where string) (map[string][]byte, error) {
 	fd := int(f.Fd())
+	defer runtime.KeepAlive(f)
 	return readXattrs(where,
-		func(ns int, buf []byte) (int, error) { return unix.ExtattrListFd(fd, ns, bufPtr(buf), len(buf)) },
+		func(ns int, buf []byte) (int, error) {
+			if len(buf) == 0 {
+				return unix.ExtattrListFd(fd, ns, 0, 0)
+			}
+			n, err := unix.ExtattrListFd(fd, ns, uintptr(unsafe.Pointer(&buf[0])), len(buf))
+			runtime.KeepAlive(buf)
+			return n, err
+		},
 		func(ns int, name string, buf []byte) (int, error) {
-			return unix.ExtattrGetFd(fd, ns, name, bufPtr(buf), len(buf))
+			if len(buf) == 0 {
+				return unix.ExtattrGetFd(fd, ns, name, 0, 0)
+			}
+			n, err := unix.ExtattrGetFd(fd, ns, name, uintptr(unsafe.Pointer(&buf[0])), len(buf))
+			runtime.KeepAlive(buf)
+			return n, err
 		})
 }
 
@@ -91,14 +119,6 @@ func readXattrs(path string, list func(ns int, buf []byte) (int, error),
 	return out, nil
 }
 
-// bufPtr is the data pointer the extattr calls take: 0 asks for the size.
-func bufPtr(buf []byte) uintptr {
-	if len(buf) == 0 {
-		return 0
-	}
-	return uintptr(unsafe.Pointer(&buf[0]))
-}
-
 // SetXattr sets one attribute on an open file or directory. A name outside
 // the user and system namespaces - security.selinux from Linux, or
 // com.apple.* from macOS - has no place here, and returns ErrRefused.
@@ -108,11 +128,15 @@ func SetXattr(f *os.File, name string, value []byte) error {
 		if !ok {
 			continue
 		}
-		var p uintptr
-		if len(value) > 0 {
-			p = uintptr(unsafe.Pointer(&value[0]))
+		var err error
+		if len(value) == 0 {
+			_, err = unix.ExtattrSetFd(int(f.Fd()), ns.id, attr, 0, 0)
+		} else {
+			_, err = unix.ExtattrSetFd(int(f.Fd()), ns.id, attr, uintptr(unsafe.Pointer(&value[0])), len(value))
+			runtime.KeepAlive(value)
 		}
-		if _, err := unix.ExtattrSetFd(int(f.Fd()), ns.id, attr, p, len(value)); err != nil {
+		runtime.KeepAlive(f)
+		if err != nil {
 			if isUnsupported(err) || errors.Is(err, unix.EPERM) || errors.Is(err, unix.EINVAL) {
 				return fmt.Errorf("setting %s: %w", name, ErrRefused)
 			}

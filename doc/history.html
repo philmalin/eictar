@@ -2954,6 +2954,12 @@ replaced the two-pass <code>checkLinks</code> +
 Every symbolic link and junction - including nested links inside a link
 target - is now checked with <code>mayFollowLink</code> before its
 target is expanded. No format change.</li>
+<li>Security fix S2 (from <code>doc/gemini-review.eml</code>,
+FreeBSD/NetBSD): removed <code>bufPtr</code> and the stored
+<code>uintptr</code> variable in <code>meta/xattr_extattr.go</code>,
+converting <code>uintptr(unsafe.Pointer(&amp;buf[0]))</code> inline at
+each <code>Extattr*</code> call site with <code>runtime.KeepAlive</code>
+on the buffer and file handle. No format change.</li>
 </ul>
 </body>
 </html>

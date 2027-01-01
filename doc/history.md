@@ -1300,3 +1300,8 @@ but no version of eictar writes one.
   matching `resolve_other.go`. Every symbolic link and junction - including
   nested links inside a link target - is now checked with `mayFollowLink`
   before its target is expanded. No format change.
+- Security fix S2 (from `doc/gemini-review.eml`, FreeBSD/NetBSD): removed
+  `bufPtr` and the stored `uintptr` variable in `meta/xattr_extattr.go`,
+  converting `uintptr(unsafe.Pointer(&buf[0]))` inline at each `Extattr*`
+  call site with `runtime.KeepAlive` on the buffer and file handle. No format
+  change.
