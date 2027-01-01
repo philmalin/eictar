@@ -2,6 +2,7 @@ package archive
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,6 +103,52 @@ func TestJunctionOfAnotherUserIsRefused(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(target); len(entries) != 0 {
 		t.Errorf("the target of the junction holds %d entries", len(entries))
+	}
+}
+
+// TestNestedJunctionIsChecked: a caller-owned junction pointing to another
+// junction that mayFollowLink refuses must be refused during single-pass
+// resolution, even though the nested junction is not in the path as typed
+// (doc/gemini-review.eml S1). Uses a mayFollowLink hook so it runs on Windows
+// CI without requiring SeRestorePrivilege.
+func TestNestedJunctionIsChecked(t *testing.T) {
+	target := t.TempDir()
+	mid := t.TempDir()
+	inner := filepath.Join(mid, "inner")
+	junction(t, inner, target)
+	outer := filepath.Join(t.TempDir(), "outer")
+	junction(t, outer, inner)
+
+	saved := mayFollowLink
+	t.Cleanup(func() { mayFollowLink = saved })
+	mayFollowLink = func(link string, fi fs.FileInfo) bool {
+		if filepath.Clean(link) == filepath.Clean(inner) {
+			return false
+		}
+		return saved(link, fi)
+	}
+
+	archivePath := filepath.Join(outer, "a.ect")
+	_, err := CreateArchive(CreateConfig{
+		Archive: archivePath, Paths: []string{"t"}, BaseDir: mutTree(t).Root, Options: Options{Codec: "none"},
+	})
+	if !errors.Is(err, ErrUnsafeLink) {
+		t.Errorf("CreateArchive = %v, want %v", err, ErrUnsafeLink)
+	}
+	if entries, _ := os.ReadDir(target); len(entries) != 0 {
+		t.Errorf("the target of the nested junction holds %d entries", len(entries))
+	}
+}
+
+// TestJunctionLoopIsRefused: a cycle of junctions stops at maxLinks.
+func TestJunctionLoopIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a")
+	b := filepath.Join(dir, "b")
+	junction(t, a, b)
+	junction(t, b, a)
+	if _, err := resolveArchive(filepath.Join(a, "x.ect")); !errors.Is(err, errTooManyLinks) {
+		t.Errorf("resolveArchive(loop) = %v, want %v", err, errTooManyLinks)
 	}
 }
 

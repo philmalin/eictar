@@ -2946,6 +2946,14 @@ by <code>--exclude</code> or <code>--exclude-regex</code> under every
 stripped prefix, avoiding unnecessary traversal of large excluded
 directories such as <code>node_modules</code> or <code>.git</code>. No
 format change.</li>
+<li>Security fix S1 (from <code>doc/gemini-review.eml</code>, Windows):
+replaced the two-pass <code>checkLinks</code> +
+<code>filepath.EvalSymlinks</code> implementation in
+<code>resolve_windows.go</code> with a single-pass resolver bounded by
+<code>maxLinks</code> (40), matching <code>resolve_other.go</code>.
+Every symbolic link and junction - including nested links inside a link
+target - is now checked with <code>mayFollowLink</code> before its
+target is expanded. No format change.</li>
 </ul>
 </body>
 </html>

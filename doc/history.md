@@ -1294,3 +1294,9 @@ but no version of eictar writes one.
   disk path is excluded by `--exclude` or `--exclude-regex` under every
   stripped prefix, avoiding unnecessary traversal of large excluded
   directories such as `node_modules` or `.git`. No format change.
+- Security fix S1 (from `doc/gemini-review.eml`, Windows): replaced the
+  two-pass `checkLinks` + `filepath.EvalSymlinks` implementation in
+  `resolve_windows.go` with a single-pass resolver bounded by `maxLinks` (40),
+  matching `resolve_other.go`. Every symbolic link and junction - including
+  nested links inside a link target - is now checked with `mayFollowLink`
+  before its target is expanded. No format change.

@@ -7,54 +7,101 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/philmalin/eictar/src/internal/meta"
 )
 
-// resolveArchive gives the path of the file that -f names, with each link
-// resolved. Each link and each junction in the path as the user typed it
-// must pass mayFollowLink: on Windows, its owner must be the caller, the
-// owner of its directory, or the system (meta.MayFollow,
-// doc/Security_Audit_Pass_2.eml finding 41). Then filepath.EvalSymlinks
-// resolves the symbolic links. A path that does not exist is given as it
-// is.
+// maxLinks is the number of symbolic links or junctions that resolveArchive
+// follows in one path, matching resolve_other.go.
+const maxLinks = 40
+
+// errTooManyLinks is returned when resolveArchive follows more than maxLinks
+// reparse points.
+var errTooManyLinks = errors.New("too many symbolic links")
+
+// resolveArchive gives the path of the file that -f names, with each symbolic
+// link and junction resolved in a single pass. Every reparse point encountered
+// - including one inside the target of another link - must pass mayFollowLink
+// before its target is expanded (doc/Security_Audit_Pass_2.eml finding 41,
+// doc/gemini-review.eml S1).
+//
+// The last name can be missing: then the result names a file that does not
+// exist yet, and what does not exist is not a link. A missing intermediate
+// directory is an error.
 func resolveArchive(path string) (string, error) {
-	if err := checkLinks(path); err != nil {
-		return "", err
+	done, rest := splitWindowsPath(path)
+	links := 0
+	for len(rest) > 0 {
+		name := rest[0]
+		rest = rest[1:]
+		next := filepath.Join(done, name)
+		fi, err := os.Lstat(next)
+		if errors.Is(err, fs.ErrNotExist) && len(rest) == 0 {
+			return next, nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("resolving %s: %w", path, err)
+		}
+		if !meta.IsReparsePoint(fi) {
+			done = next
+			continue
+		}
+		if !mayFollowLink(next, fi) {
+			return "", fmt.Errorf("%s: %w; the program does not follow it", next, ErrUnsafeLink)
+		}
+		to, err := os.Readlink(next)
+		if errors.Is(err, syscall.EINVAL) {
+			// A non-name-surrogate reparse point (for example a cloud file
+			// placeholder) is not a link or junction; keep it as a normal entry.
+			done = next
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("resolving %s: %w", path, err)
+		}
+		if links++; links > maxLinks {
+			return "", fmt.Errorf("resolving %s: %w", path, errTooManyLinks)
+		}
+		toRoot, toNames := splitWindowsPath(to)
+		if toRoot != "" {
+			if toRoot == `\` {
+				// Root-relative target (\dir\file) keeps the current volume.
+				done = filepath.VolumeName(done) + `\`
+			} else {
+				done = toRoot
+			}
+		}
+		rest = append(toNames, rest...)
 	}
-	resolved, err := filepath.EvalSymlinks(path)
-	switch {
-	case err == nil:
-		return resolved, nil
-	case errors.Is(err, fs.ErrNotExist):
-		return path, nil
+	if done == "" {
+		return ".", nil
 	}
-	return "", fmt.Errorf("resolving %s: %w", path, err)
+	return done, nil
 }
 
-// checkLinks applies mayFollowLink to each part of path that is a reparse
-// point: a symbolic link, a junction, or another kind, which
-// meta.MayFollow allows when it names no other file.
-func checkLinks(path string) error {
-	clean := filepath.Clean(path)
-	// The walk starts at the root of the path: the volume and a separator
-	// (C:\). A separator alone made \C:, which is no path, and the walk
-	// stopped there.
-	prefix := filepath.VolumeName(clean)
-	rest := clean[len(prefix):]
-	if sep := string(filepath.Separator); strings.HasPrefix(rest, sep) {
-		prefix += sep
-		rest = rest[len(sep):]
-	}
-	for _, part := range strings.Split(rest, string(filepath.Separator)) {
-		prefix = filepath.Join(prefix, part)
-		fi, err := os.Lstat(prefix)
-		if err != nil {
-			return nil // what does not exist is not a link; the caller reports it
+// splitWindowsPath splits p into its root prefix (volume and/or leading
+// backslash, or "" for a relative path) and its non-empty, non-"." path
+// components.
+func splitWindowsPath(p string) (root string, names []string) {
+	p = filepath.FromSlash(p)
+	vol := filepath.VolumeName(p)
+	after := p[len(vol):]
+	if vol != "" {
+		if strings.HasPrefix(after, `\`) {
+			root = vol + `\`
+			after = after[1:]
+		} else {
+			root = vol
 		}
-		if meta.IsReparsePoint(fi) && !mayFollowLink(prefix, fi) {
-			return fmt.Errorf("%s: %w; the program does not follow it", prefix, ErrUnsafeLink)
+	} else if strings.HasPrefix(after, `\`) {
+		root = `\`
+		after = after[1:]
+	}
+	for part := range strings.SplitSeq(after, `\`) {
+		if part != "" && part != "." {
+			names = append(names, part)
 		}
 	}
-	return nil
+	return root, names
 }
