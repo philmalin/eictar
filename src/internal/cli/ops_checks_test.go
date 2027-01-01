@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -397,5 +398,66 @@ func TestEscapeJSONShortAndClean(t *testing.T) {
 	clean := []byte(`["na` + "ï" + `ve"]`)
 	if got := escapeJSON(clean); &got[0] != &clean[0] || !bytes.Equal(got, clean) {
 		t.Errorf("escapeJSON copied JSON that needs no escape: %q", got)
+	}
+}
+
+type errWriter struct{ err error }
+
+func (w errWriter) Write([]byte) (int, error) { return 0, w.err }
+
+// TestWriteJSONListStreaming checks that streaming JSON matches indented array
+// encoding byte for byte (empty, single, and multiple members) and propagates
+// write errors both on flush and mid-stream.
+func TestWriteJSONListStreaming(t *testing.T) {
+	var empty bytes.Buffer
+	if err := writeJSONList(&empty, &archive.Listing{}); err != nil {
+		t.Fatal(err)
+	}
+	if empty.String() != "[]\n" {
+		t.Errorf("empty listing = %q, want %q", empty.String(), "[]\n")
+	}
+
+	l := &archive.Listing{
+		Members: []format.Member{
+			{
+				ID: 1, Path: "a.txt", Type: format.TypeReg, Size: 10, Mode: 0o644,
+				Length: 10, Chunks: []uint32{10}, Digest: bytes.Repeat([]byte{0xab}, 32),
+				Xattrs: map[string][]byte{"user.b": []byte("2"), "user.a": []byte("1")},
+			},
+			{
+				ID: 2, Path: "dir/evil\u202etxt", Type: format.TypeSymlink, Mode: 0o777,
+				LinkTarget: "target",
+			},
+		},
+	}
+	var got bytes.Buffer
+	if err := writeJSONList(&got, l); err != nil {
+		t.Fatal(err)
+	}
+	// Re-decode and re-encode with MarshalIndent to verify exact formatting.
+	var decoded []jsonMember
+	if err := json.Unmarshal(got.Bytes(), &decoded); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, got.String())
+	}
+	wantRaw, err := json.MarshalIndent(decoded, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := append(escapeJSON(wantRaw), '\n')
+	if !bytes.Equal(got.Bytes(), want) {
+		t.Errorf("streamed JSON differs from array JSON:\ngot:\n%s\nwant:\n%s", got.Bytes(), want)
+	}
+
+	errBroken := errors.New("broken pipe")
+	if err := writeJSONList(errWriter{errBroken}, l); !errors.Is(err, errBroken) {
+		t.Errorf("write error on flush = %v, want %v", err, errBroken)
+	}
+	// Large enough to overflow the 64 KiB bufio.Writer mid-stream.
+	big := &archive.Listing{Members: make([]format.Member, 600)}
+	for i := range big.Members {
+		big.Members[i] = format.Member{ID: uint64(i + 1), Path: fmt.Sprintf("dir/member-%04d.txt", i), Type: format.TypeReg}
+	}
+	if err := writeJSONList(errWriter{errBroken}, big); !errors.Is(err, errBroken) {
+		t.Errorf("write error mid-stream = %v, want %v", err, errBroken)
 	}
 }

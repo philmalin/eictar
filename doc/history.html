@@ -2891,6 +2891,22 @@ adapter so <code>io.Copy</code> does not bypass the buffer via
 <code>copyBlobs</code>, flushing once after <code>copyBlobs</code>.
 Before, each small dictionary or member blob issued a separate write
 syscall. No format change.</li>
+<li>Optimisation O4 (from <code>doc/gemini-review.eml</code>):
+<code>writeJSONList</code> (<code>-t --json</code>) now streams each
+<code>jsonMember</code> through <code>escapeJSON</code> into a 64 KiB
+<code>bufio.Writer</code> instead of building a
+<code>[]jsonMember</code> slice and buffering the full JSON array in
+memory. Output is byte-for-byte identical; peak memory during JSON
+listing is now constant rather than proportional to member count. No
+format change.</li>
+<li>Optimisation O5 (from <code>doc/gemini-review.eml</code>):
+<code>Index.Validate</code> now builds a single <code>byID</code> map
+(<code>map[uint64]*Member</code>) shared across duplicate-ID checks,
+<code>validateData</code>, and hardlink target checks instead of
+allocating two separate ID maps. In <code>format/cost.go</code>,
+<code>fieldsOf</code> now caches struct field layouts at package level
+in a <code>sync.Map</code> instead of running reflection on every
+<code>DecodeIndex</code> call. No format change.</li>
 </ul>
 </body>
 </html>

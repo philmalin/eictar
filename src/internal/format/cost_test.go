@@ -437,4 +437,20 @@ func TestIndexMemoryLimitIsInclusive(t *testing.T) {
 	}
 }
 
+func TestFieldsOfIsCached(t *testing.T) {
+	ty := reflect.TypeFor[Index]()
+	first := fieldsOf(ty)
+	if len(first) == 0 {
+		t.Fatal("fieldsOf returned an empty map")
+	}
+	allocs := testing.AllocsPerRun(100, func() {
+		if got := fieldsOf(ty); len(got) != len(first) {
+			t.Fatalf("fieldsOf returned %d fields, want %d", len(got), len(first))
+		}
+	})
+	if allocs != 0 {
+		t.Errorf("cached fieldsOf allocated %.1f times per call, want 0", allocs)
+	}
+}
+
 func cat(parts ...[]byte) []byte { return bytes.Join(parts, nil) }

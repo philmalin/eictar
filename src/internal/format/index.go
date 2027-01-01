@@ -429,7 +429,7 @@ func (ix *Index) Validate() error {
 		return err
 	}
 
-	types := make(map[uint64]MemberType, len(ix.Members))
+	byID := make(map[uint64]*Member, len(ix.Members))
 
 	for i := range ix.Members {
 		m := &ix.Members[i]
@@ -441,10 +441,10 @@ func (ix *Index) Validate() error {
 		if m.ID == 0 || m.ID > MaxMemberID {
 			return corrupt(m, fmt.Sprintf("member id %d is not between 1 and %d", m.ID, uint64(MaxMemberID)))
 		}
-		if _, dup := types[m.ID]; dup {
+		if _, dup := byID[m.ID]; dup {
 			return corrupt(m, "duplicate member id")
 		}
-		types[m.ID] = m.Type
+		byID[m.ID] = m
 
 		if err := validateCommon(ix, m); err != nil {
 			return err
@@ -457,7 +457,7 @@ func (ix *Index) Validate() error {
 		}
 	}
 
-	if err := ix.validateData(); err != nil {
+	if err := ix.validateData(byID); err != nil {
 		return err
 	}
 
@@ -469,12 +469,12 @@ func (ix *Index) Validate() error {
 		if m.Type != TypeHardlink {
 			continue
 		}
-		target, ok := types[m.HardlinkTo]
+		target, ok := byID[m.HardlinkTo]
 		if !ok {
 			return corrupt(m, fmt.Sprintf("hardlink to member %d, which does not exist", m.HardlinkTo))
 		}
-		if target != TypeReg {
-			return corrupt(m, fmt.Sprintf("hardlink to member %d, which is a %s", m.HardlinkTo, target))
+		if target.Type != TypeReg {
+			return corrupt(m, fmt.Sprintf("hardlink to member %d, which is a %s", m.HardlinkTo, target.Type))
 		}
 	}
 	return nil
@@ -484,11 +484,7 @@ func (ix *Index) Validate() error {
 // (doc/design.eml 4.3): the owner is a regular file with a blob of its own,
 // so that there are no chains, and it has the same payload - size, sparse map
 // and digest - so that the member reads what its own fields describe.
-func (ix *Index) validateData() error {
-	byID := make(map[uint64]*Member, len(ix.Members))
-	for i := range ix.Members {
-		byID[ix.Members[i].ID] = &ix.Members[i]
-	}
+func (ix *Index) validateData(byID map[uint64]*Member) error {
 	for i := range ix.Members {
 		m := &ix.Members[i]
 		if m.Data == 0 {

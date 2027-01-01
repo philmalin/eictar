@@ -1029,6 +1029,12 @@ src/internal/cli/ops.go: writeJSONList: if false: err != nil → false
 	Validate gives the codec parameters only integers and text strings
 	(doc/format.md 6). JSON encodes all of these, and a bytes.Buffer does
 	not fail a write.
+src/internal/cli/ops.go: writeJSONList: if false: err != nil → false #2
+	Equivalent. A bufio.Writer keeps its first error and returns it on
+	Flush, so writeJSONList still returns the write error.
+src/internal/cli/ops.go: writeJSONList: operator: << → >>
+	Equivalent. A buffer size of 0 gives bufio's default size; only the
+	number of writes changes.
 src/internal/cli/options.go: noOperation: operator: || → &&
 	Equivalent. noOperation runs only when resolveOperation failed: with no
 	operation, or with two or more. With none, each form is false. With

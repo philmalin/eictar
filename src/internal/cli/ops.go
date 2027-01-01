@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/hex"
@@ -704,7 +705,15 @@ type jsonCodec struct {
 }
 
 func writeJSONList(w io.Writer, l *archive.Listing) error {
-	out := make([]jsonMember, 0, len(l.Members))
+	if len(l.Members) == 0 {
+		_, err := io.WriteString(w, "[]\n")
+		return err
+	}
+	bw := bufio.NewWriterSize(w, 64<<10)
+	bw.WriteString("[\n")
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetIndent("  ", "  ")
 	for i := range l.Members {
 		m := &l.Members[i]
 		rec := jsonMember{
@@ -741,17 +750,21 @@ func writeJSONList(w io.Writer, l *archive.Listing) error {
 		if !utf8.ValidString(m.Path) {
 			rec.PathBase64 = base64.StdEncoding.EncodeToString([]byte(m.Path))
 		}
-		out = append(out, rec)
+		buf.Reset()
+		if err := enc.Encode(&rec); err != nil {
+			return err
+		}
+		if i > 0 {
+			bw.WriteString(",\n  ")
+		} else {
+			bw.WriteString("  ")
+		}
+		if _, err := bw.Write(escapeJSON(bytes.TrimSuffix(buf.Bytes(), []byte{'\n'}))); err != nil {
+			return err
+		}
 	}
-
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(out); err != nil {
-		return err
-	}
-	_, err := w.Write(escapeJSON(buf.Bytes()))
-	return err
+	bw.WriteString("\n]\n")
+	return bw.Flush()
 }
 
 // escapeJSON writes each C1 control character and each character that

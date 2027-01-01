@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 )
 
 // The bound on the memory of a decoded index (doc/Security_Audit_Pass_2.eml,
@@ -54,7 +55,7 @@ const mapEntryCost = 8
 // nested array or map there was the bomb of finding 19. The walk must end at
 // the last byte of b: the decoder refuses the bytes after the item.
 func decodedCost(b []byte, t reflect.Type) (uint64, error) {
-	w := &costWalker{b: b, fields: map[reflect.Type]map[string]reflect.Type{}}
+	w := &costWalker{b: b}
 	if err := w.value(t); err != nil {
 		return 0, err
 	}
@@ -65,10 +66,9 @@ func decodedCost(b []byte, t reflect.Type) (uint64, error) {
 }
 
 type costWalker struct {
-	b      []byte
-	off    int
-	cost   uint64
-	fields map[reflect.Type]map[string]reflect.Type
+	b    []byte
+	off  int
+	cost uint64
 }
 
 func (w *costWalker) fail(what string) error {
@@ -215,7 +215,7 @@ func (w *costWalker) value(t reflect.Type) error {
 		if major != majorMap {
 			return w.skip(major, arg)
 		}
-		fields := w.fieldsOf(t)
+		fields := fieldsOf(t)
 		for range arg {
 			kmajor, karg, err := w.head()
 			if err != nil {
@@ -262,11 +262,14 @@ func (w *costWalker) value(t reflect.Type) error {
 	return w.skip(major, arg)
 }
 
+var structFields sync.Map // reflect.Type -> map[string]reflect.Type
+
 // fieldsOf gives the fields of t by their CBOR key, as the decoder matches
-// them: the name in the cbor tag, or the name of the field.
-func (w *costWalker) fieldsOf(t reflect.Type) map[string]reflect.Type {
-	if f, ok := w.fields[t]; ok {
-		return f
+// them: the name in the cbor tag, or the name of the field. Results are cached
+// at package level because struct definitions are immutable.
+func fieldsOf(t reflect.Type) map[string]reflect.Type {
+	if f, ok := structFields.Load(t); ok {
+		return f.(map[string]reflect.Type)
 	}
 	f := map[string]reflect.Type{}
 	for i := range t.NumField() {
@@ -283,6 +286,6 @@ func (w *costWalker) fieldsOf(t reflect.Type) map[string]reflect.Type {
 		}
 		f[name] = sf.Type
 	}
-	w.fields[t] = f
-	return f
+	actual, _ := structFields.LoadOrStore(t, f)
+	return actual.(map[string]reflect.Type)
 }

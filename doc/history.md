@@ -1253,3 +1253,15 @@ but no version of eictar writes one.
   across `copyDicts` and `copyBlobs`, flushing once after `copyBlobs`. Before,
   each small dictionary or member blob issued a separate write syscall. No
   format change.
+- Optimisation O4 (from `doc/gemini-review.eml`): `writeJSONList` (`-t --json`)
+  now streams each `jsonMember` through `escapeJSON` into a 64 KiB
+  `bufio.Writer` instead of building a `[]jsonMember` slice and buffering the
+  full JSON array in memory. Output is byte-for-byte identical; peak memory
+  during JSON listing is now constant rather than proportional to member count.
+  No format change.
+- Optimisation O5 (from `doc/gemini-review.eml`): `Index.Validate` now builds
+  a single `byID` map (`map[uint64]*Member`) shared across duplicate-ID checks,
+  `validateData`, and hardlink target checks instead of allocating two separate
+  ID maps. In `format/cost.go`, `fieldsOf` now caches struct field layouts at
+  package level in a `sync.Map` instead of running reflection on every
+  `DecodeIndex` call. No format change.
