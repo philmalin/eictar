@@ -63,7 +63,8 @@ type walkOptions struct {
 	exclude       []string       // --exclude and -X patterns
 	regex         fsutil.Regexps // -R: store only the paths that match
 	excludeRegex  fsutil.Regexps // --exclude-regex
-	oneFileSystem bool           // --one-file-system
+	excludeFunc   func(string) bool
+	oneFileSystem bool // --one-file-system
 	// root, when set, holds the requested paths: each one is a name inside
 	// it, and the walk does not leave it. --diff walks the paths that the
 	// archive names this way.
@@ -291,7 +292,8 @@ func (w *walker) walk(dir srcDir, name, src, rel string, top bool) error {
 	}
 	// An excluded directory is not entered: that is what excluding a
 	// directory means, and it is how tar behaves.
-	if stored != fsutil.RootPath && (w.exclude.MatchAny(stored) || w.opt.excludeRegex.MatchAny(stored)) {
+	if stored != fsutil.RootPath && (w.exclude.MatchAny(stored) || w.opt.excludeRegex.MatchAny(stored) ||
+		(w.opt.excludeFunc != nil && w.opt.excludeFunc(stored))) {
 		return nil
 	}
 

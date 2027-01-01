@@ -535,3 +535,70 @@ func TestDiffXattrsOfADirectoryThatDoesNotOpen(t *testing.T) {
 		t.Errorf("%v, %v, %d failed; want the attribute of t/sub, and one failure", diffKinds(res), err, res.Failed)
 	}
 }
+
+// TestDiffStripComponentsPrunesExcludedDir checks that --diff with
+// --strip-components prunes directories excluded under every stripped prefix
+// without entering them, while still walking paths excluded under only one
+// of multiple prefixes.
+func TestDiffStripComponentsPrunesExcludedDir(t *testing.T) {
+	// Multi-prefix: a/sub/keep.txt and b/sub/keep2.txt share the stripped
+	// directory "sub". Excluding "a/sub/extra" must not prune "sub/extra" on
+	// disk because "b/sub/extra" is not excluded; excluding "node_modules"
+	// (glob) or ".*/secret$" (regex) excludes under both prefixes and prunes.
+	tree := testutil.NewTree(t)
+	tree.Text("a/sub/keep.txt", 0o644, "one")
+	tree.Text("b/sub/keep2.txt", 0o644, "two")
+	archivePath := mkArchive(t, tree, false, "a", "b")
+
+	dest := t.TempDir()
+	if _, err := Extract(ExtractConfig{Archive: archivePath, Destination: dest, StripComponents: 1, Workers: 1}); err != nil {
+		t.Fatal(err)
+	}
+	subDir := filepath.Join(dest, "sub")
+	subInfo, err := os.Stat(subDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(subDir, "extra"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nm := filepath.Join(subDir, "node_modules")
+	if err := os.MkdirAll(nm, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(subDir, "secret")
+	if err := os.MkdirAll(secret, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(subDir, subInfo.ModTime(), subInfo.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	exRe, err := fsutil.CompileRegexps([]string{`.*/secret$`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Put symlink loops inside both excluded directories: under -h
+	// (Dereference), entering either directory fails with a loop error, so a
+	// clean diff proves the walk pruned both without entering them.
+	symlinkLoop := true
+	if err := os.Symlink("..", filepath.Join(nm, "loop")); err != nil {
+		symlinkLoop = false
+	} else if err := os.Symlink("..", filepath.Join(secret, "loop")); err != nil {
+		symlinkLoop = false
+	}
+	res, err := DiffArchive(DiffConfig{
+		Archive:         archivePath,
+		BaseDir:         dest,
+		StripComponents: 1,
+		Dereference:     symlinkLoop,
+		Exclude:         []string{"a/sub/extra", "node_modules"},
+		ExcludeRegex:    exRe,
+	})
+	if err != nil {
+		t.Fatalf("DiffArchive: %v", err)
+	}
+	want := []string{"sub/extra:extra"}
+	if got := diffKinds(res); !slices.Equal(got, want) {
+		t.Errorf("diffs = %v, want %v", got, want)
+	}
+}

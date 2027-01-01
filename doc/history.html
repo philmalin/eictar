@@ -2937,6 +2937,15 @@ empty spool was intentionally left unchanged: switching an empty spool
 to disk mode is required to avoid budget deadlocks when
 <code>acquireFor</code> spills a member before its first chunk
 finishes.) No format change.</li>
+<li>Optimisation O8 (from <code>doc/gemini-review.eml</code>):
+<code>differ.walk</code> now prunes excluded directories on disk under
+<code>--strip-components</code> via a new
+<code>walkOptions.excludeFunc</code> predicate
+(<code>differ.excludedStripped</code>) whenever a disk path is excluded
+by <code>--exclude</code> or <code>--exclude-regex</code> under every
+stripped prefix, avoiding unnecessary traversal of large excluded
+directories such as <code>node_modules</code> or <code>.git</code>. No
+format change.</li>
 </ul>
 </body>
 </html>

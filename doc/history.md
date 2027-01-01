@@ -1288,3 +1288,9 @@ but no version of eictar writes one.
   an empty spool to disk mode is required to avoid budget deadlocks when
   `acquireFor` spills a member before its first chunk finishes.) No format
   change.
+- Optimisation O8 (from `doc/gemini-review.eml`): `differ.walk` now prunes
+  excluded directories on disk under `--strip-components` via a new
+  `walkOptions.excludeFunc` predicate (`differ.excludedStripped`) whenever a
+  disk path is excluded by `--exclude` or `--exclude-regex` under every
+  stripped prefix, avoiding unnecessary traversal of large excluded
+  directories such as `node_modules` or `.git`. No format change.

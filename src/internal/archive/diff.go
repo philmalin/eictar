@@ -554,9 +554,14 @@ func (d *differ) walk(roots []string) error {
 		},
 	}
 	// The selection options match stored paths. After --strip-components,
-	// the paths on disk are shorter, and inScope tests them instead.
+	// the paths on disk are shorter, and inScope tests them instead; we still
+	// prune paths that are excluded under every stripped prefix so the walk
+	// does not enter excluded directories on disk.
 	if d.cfg.StripComponents > 0 {
 		opt.exclude, opt.regex, opt.excludeRegex = nil, nil, nil
+		if len(d.prefixes) > 0 && (len(d.exclude) > 0 || len(d.cfg.ExcludeRegex) > 0) {
+			opt.excludeFunc = d.excludedStripped
+		}
 	}
 	wk := newWalker(opt, d.visit)
 	for _, root := range roots {
@@ -598,6 +603,18 @@ func (d *differ) rootThere(root string) (bool, error) {
 		}
 	}
 	return false, fmt.Errorf("%s: %w", root, err)
+}
+
+// excludedStripped reports whether disk path p is excluded under every prefix
+// removed by --strip-components, so the walk can prune p without entering it.
+func (d *differ) excludedStripped(p string) bool {
+	for _, prefix := range d.prefixes {
+		stored := prefix + "/" + p
+		if !d.exclude.MatchAny(stored) && !d.cfg.ExcludeRegex.MatchAny(stored) {
+			return false
+		}
+	}
+	return true
 }
 
 // inScope reports whether the path p on disk, which is not a member, is one
