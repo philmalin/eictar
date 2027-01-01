@@ -123,6 +123,46 @@ func TestPromptReadFails(t *testing.T) {
 	}
 }
 
+// TestPromptZerosFirstBufferWhenSecondReadFails checks that if the second
+// confirmation prompt fails, the first passphrase buffer is still zeroed
+// before returning (doc/gemini-review.eml S4).
+func TestPromptZerosFirstBufferWhenSecondReadFails(t *testing.T) {
+	_, slave := openPTY(t)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+
+	firstBuf := []byte("super-secret")
+	secondBuf := []byte("partial")
+	calls := 0
+	saved := readPasswordFn
+	t.Cleanup(func() { readPasswordFn = saved })
+	readPasswordFn = func(int) ([]byte, error) {
+		calls++
+		if calls == 1 {
+			return firstBuf, nil
+		}
+		return secondBuf, errors.New("terminal closed")
+	}
+
+	if _, err := (passphraseSource{stdin: slave, stderr: w, confirm: true}).prompt(); err == nil {
+		t.Fatal("expected error from second prompt")
+	}
+	for i, b := range firstBuf {
+		if b != 0 {
+			t.Fatalf("firstBuf[%d] = %#x, want 0", i, b)
+		}
+	}
+	for i, b := range secondBuf {
+		if b != 0 {
+			t.Fatalf("secondBuf[%d] = %#x, want 0", i, b)
+		}
+	}
+}
+
 // TestPromptOnTheProcessTerminal: with no terminal given, the prompt uses
 // the standard input and the standard error of the process.
 func TestPromptOnTheProcessTerminal(t *testing.T) {

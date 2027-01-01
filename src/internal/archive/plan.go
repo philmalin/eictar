@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"hash"
 	"io/fs"
-	"os"
 
 	"github.com/philmalin/eictar/src/internal/format"
 )
@@ -145,12 +144,14 @@ func PlanExtract(cfg ExtractConfig, plan PlanFunc) (Stats, error) {
 	}
 
 	// A destination that does not exist holds no files, and a dry run does
-	// not create it.
+	// not create it. When it exists, openBeneath matches real extraction by
+	// refusing symbolic links at every directory component, including links
+	// that stay inside the destination (doc/gemini-review.eml S5).
 	dest := cfg.Destination
 	if dest == "" {
 		dest = "."
 	}
-	root, err := os.OpenRoot(dest)
+	root, err := openBeneath(dest)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return stats, fmt.Errorf("opening %s: %w", dest, err)
 	}
@@ -190,7 +191,7 @@ func PlanExtract(cfg ExtractConfig, plan PlanFunc) (Stats, error) {
 // planMember decides what extraction would do with m: write it, replacing
 // what is there or not, or skip it under the overwrite policy. root is nil
 // when the destination does not exist.
-func planMember(root *os.Root, m *format.Member, cfg ExtractConfig) (replaces, skip bool, err error) {
+func planMember(root destDir, m *format.Member, cfg ExtractConfig) (replaces, skip bool, err error) {
 	if err := checkPath(m); err != nil {
 		return false, false, err
 	}
@@ -202,8 +203,15 @@ func planMember(root *os.Root, m *format.Member, cfg ExtractConfig) (replaces, s
 	case format.TypeSocket:
 		return false, false, &errSkipped{reason: fmt.Sprintf("%s: socket ignored", m.Path)}
 	}
-	// A directory that exists is used as it is, whatever the policy.
-	if root == nil || m.Type == format.TypeDir {
+	if root == nil {
+		return false, false, nil
+	}
+	// A directory that exists is used as it is, whatever the policy, but a
+	// symbolic link in its parent path is still refused as in extraction.
+	if m.Type == format.TypeDir {
+		if _, err := root.Lstat(m.Path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, false, unsafeOrRaw(root, m, err)
+		}
 		return false, false, nil
 	}
 	skip, err = shouldSkip(root, m.Path, m.MTimeNanos, cfg.Overwrite)

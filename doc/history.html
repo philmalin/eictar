@@ -2967,6 +2967,19 @@ refuses non-regular files (such as <code>/dev/zero</code> or
 <code>io.LimitReader</code> (refusing first lines longer than 64 KiB),
 and zeroes any discarded <code>\r</code>, <code>\n</code>, and trailing
 bytes in the backing slice before returning. No format change.</li>
+<li>Security fix S4 (from <code>doc/gemini-review.eml</code>):
+<code>passphraseSource.prompt</code> (<code>cli/passphrase.go</code>)
+now zeroes the first passphrase buffer (and any partial second buffer)
+when the confirmation read fails. Also made <code>TestDiffDevice</code>
+ignore <code>null:mtime</code> so concurrent writes to
+<code>/dev/null</code> on macOS CI runners do not flake the test. No
+format change.</li>
+<li>Security fix S5 (from <code>doc/gemini-review.eml</code>):
+<code>PlanExtract</code> (<code>-xn</code>) now opens an existing
+destination with <code>openBeneath</code> instead of
+<code>os.OpenRoot</code> (and checks directory members too), so a
+dry-run extraction refuses internal symbolic links in the destination
+just as real extraction does. No format change.</li>
 </ul>
 </body>
 </html>

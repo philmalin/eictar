@@ -305,16 +305,21 @@ func TestDiffDevice(t *testing.T) {
 	if fi, err := os.Lstat("/dev/null"); err != nil || fi.Mode()&fs.ModeCharDevice == 0 {
 		t.Skip("no /dev/null")
 	}
+	// Another process on the host can write to /dev/null and update its mtime
+	// (common on macOS runners), so ignore null:mtime here.
+	withoutMtime := func(kinds []string) []string {
+		return slices.DeleteFunc(slices.Clone(kinds), func(k string) bool { return k == "null:mtime" })
+	}
 	path := filepath.Join(t.TempDir(), "x.ect")
 	if _, err := CreateArchive(CreateConfig{Archive: path, Paths: []string{"null"}, BaseDir: "/dev"}); err != nil {
 		t.Fatal(err)
 	}
-	if res, err := DiffArchive(DiffConfig{Archive: path, BaseDir: "/dev"}); err != nil || len(res.Differences) != 0 {
+	if res, err := DiffArchive(DiffConfig{Archive: path, BaseDir: "/dev"}); err != nil || len(withoutMtime(diffKinds(res))) != 0 {
 		t.Fatalf("the same device: %v, %v", diffKinds(res), err)
 	}
 	forgeIndex(t, path, nil, func(ix *format.Index) { ix.Members[0].RDev[1]++ })
 	res, err := DiffArchive(DiffConfig{Archive: path, BaseDir: "/dev"})
-	if err != nil || !slices.Equal(diffKinds(res), []string{"null:device"}) {
+	if err != nil || !slices.Equal(withoutMtime(diffKinds(res)), []string{"null:device"}) {
 		t.Errorf("other numbers: %v, %v; want a difference of device", diffKinds(res), err)
 	}
 }

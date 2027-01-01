@@ -1310,3 +1310,13 @@ but no version of eictar writes one.
   `/dev/null`), caps its read to 64 KiB + 1 byte via `io.LimitReader` (refusing
   first lines longer than 64 KiB), and zeroes any discarded `\r`, `\n`, and
   trailing bytes in the backing slice before returning. No format change.
+- Security fix S4 (from `doc/gemini-review.eml`): `passphraseSource.prompt`
+  (`cli/passphrase.go`) now zeroes the first passphrase buffer (and any
+  partial second buffer) when the confirmation read fails. Also made
+  `TestDiffDevice` ignore `null:mtime` so concurrent writes to `/dev/null` on
+  macOS CI runners do not flake the test. No format change.
+- Security fix S5 (from `doc/gemini-review.eml`): `PlanExtract` (`-xn`) now
+  opens an existing destination with `openBeneath` instead of `os.OpenRoot`
+  (and checks directory members too), so a dry-run extraction refuses internal
+  symbolic links in the destination just as real extraction does. No format
+  change.

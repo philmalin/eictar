@@ -116,6 +116,10 @@ func (p passphraseSource) fromEnv() ([]byte, error) {
 	return []byte(v), nil
 }
 
+// readPasswordFn is readPassword; tests replace it to inspect zeroing of
+// returned passphrase buffers on error paths.
+var readPasswordFn = readPassword
+
 // prompt reads from the terminal with echo off.
 func (p passphraseSource) prompt() ([]byte, error) {
 	in, errOut := p.stdin, p.stderr
@@ -139,9 +143,10 @@ func (p passphraseSource) prompt() ([]byte, error) {
 	// The prompt goes to stderr so that it cannot land in a redirected
 	// listing or in extracted content.
 	fmt.Fprint(errOut, label+": ")
-	first, err := readPassword(fd)
+	first, err := readPasswordFn(fd)
 	fmt.Fprintln(errOut)
 	if err != nil {
+		zeroBytes(first)
 		return nil, fmt.Errorf("reading the passphrase: %w", err)
 	}
 	if len(first) == 0 {
@@ -150,9 +155,11 @@ func (p passphraseSource) prompt() ([]byte, error) {
 
 	if p.confirm {
 		fmt.Fprint(errOut, label+" (again): ")
-		second, err := readPassword(fd)
+		second, err := readPasswordFn(fd)
 		fmt.Fprintln(errOut)
 		if err != nil {
+			zeroBytes(first)
+			zeroBytes(second)
 			return nil, fmt.Errorf("reading the passphrase: %w", err)
 		}
 		// A mistyped passphrase on create is unrecoverable: nothing else in

@@ -308,6 +308,30 @@ func TestPlanExtractRefusesAnUnsafePath(t *testing.T) {
 	}
 }
 
+// TestPlanExtractRefusesInternalSymlink checks that -xn refuses an internal
+// symbolic link inside the destination directory, matching real extraction
+// (doc/gemini-review.eml S5).
+func TestPlanExtractRefusesInternalSymlink(t *testing.T) {
+	tree := diffFixture(t)
+	fileArchive := diffArchive(t, tree, "tree/same.txt")
+	dirArchive := diffArchive(t, tree, "tree/gonedir")
+
+	dest := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dest, "real"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", filepath.Join(dest, "tree")); err != nil {
+		t.Skipf("no symbolic links: %v", err)
+	}
+
+	for name, archivePath := range map[string]string{"file": fileArchive, "dir": dirArchive} {
+		_, err := PlanExtract(ExtractConfig{Archive: archivePath, Destination: dest}, func(Planned) {})
+		if !errors.Is(err, fsutil.ErrUnsafePath) {
+			t.Errorf("%s through internal symlink: got %v, want ErrUnsafePath", name, err)
+		}
+	}
+}
+
 func TestPlanDeleteIsWhatDeleteRemoves(t *testing.T) {
 	tree := diffFixture(t)
 	archivePath := diffArchive(t, tree, "tree")
