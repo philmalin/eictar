@@ -1325,3 +1325,9 @@ but no version of eictar writes one.
   `(m.Enc != nil) == r.hdr.Encrypted()` for every member with a blob, so
   mismatched encryption metadata is rejected at `Open` with `ErrCorruptIndex`
   (exit 3) instead of failing later as an I/O error (exit 4). No format change.
+- Bug fix I1 (from `doc/gemini-review.eml`, Unix): `renameNew` in
+  `archive/file_other.go` now falls back to `os.Rename` only when `os.Link`
+  fails with an unsupported-link error (`EPERM`, `EOPNOTSUPP`, `ENOTSUP`,
+  `ENOSYS`, or `EXDEV`), returning unrelated errors such as `ENOSPC` or
+  `EACCES` directly; and ignores a post-link `os.Remove` failure once
+  `newpath` is already committed. No format change.

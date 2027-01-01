@@ -2987,6 +2987,15 @@ and <code>(m.Enc != nil) == r.hdr.Encrypted()</code> for every member
 with a blob, so mismatched encryption metadata is rejected at
 <code>Open</code> with <code>ErrCorruptIndex</code> (exit 3) instead of
 failing later as an I/O error (exit 4). No format change.</li>
+<li>Bug fix I1 (from <code>doc/gemini-review.eml</code>, Unix):
+<code>renameNew</code> in <code>archive/file_other.go</code> now falls
+back to <code>os.Rename</code> only when <code>os.Link</code> fails with
+an unsupported-link error (<code>EPERM</code>, <code>EOPNOTSUPP</code>,
+<code>ENOTSUP</code>, <code>ENOSYS</code>, or <code>EXDEV</code>),
+returning unrelated errors such as <code>ENOSPC</code> or
+<code>EACCES</code> directly; and ignores a post-link
+<code>os.Remove</code> failure once <code>newpath</code> is already
+committed. No format change.</li>
 </ul>
 </body>
 </html>
