@@ -16,14 +16,14 @@ at the version in the table.
 | Module | Version | Used for | License |
 |---|---|---|---|
 | [`github.com/fxamacker/cbor/v2`](https://pkg.go.dev/github.com/fxamacker/cbor/v2@v2.10.0) | v2.10.0 | The index and the crypto header, in CBOR | MIT |
-| [`github.com/klauspost/compress`](https://pkg.go.dev/github.com/klauspost/compress@v1.20.5) | v1.20.5 | The zstd, s2, gzip and flate codecs | BSD-3-Clause; MIT for zstd/internal/xxhash |
+| [`github.com/klauspost/compress`](https://pkg.go.dev/github.com/klauspost/compress@v1.21.0) | v1.21.0 | The zstd, s2, gzip and flate codecs | BSD-3-Clause; MIT for zstd/internal/xxhash |
 | [`github.com/klauspost/cpuid/v2`](https://pkg.go.dev/github.com/klauspost/cpuid/v2@v2.4.0) | v2.4.0 | CPU feature detection, for klauspost/compress | MIT |
 | [`github.com/spf13/pflag`](https://pkg.go.dev/github.com/spf13/pflag@v1.1.0) | v1.1.0 | Command-line parsing | BSD-3-Clause |
-| [`github.com/ulikunitz/xz`](https://pkg.go.dev/github.com/ulikunitz/xz@v0.5.17) | v0.5.17 | The xz (LZMA2) codec | BSD-3-Clause |
+| [`github.com/ulikunitz/xz`](https://pkg.go.dev/github.com/ulikunitz/xz@v0.5.18) | v0.5.18 | The xz (LZMA2) codec | BSD-3-Clause |
 | [`github.com/x448/float16`](https://pkg.go.dev/github.com/x448/float16@v0.8.4) | v0.8.4 | Half-precision floats, for fxamacker/cbor | MIT |
-| [`golang.org/x/crypto`](https://pkg.go.dev/golang.org/x/crypto@v0.59.0) | v0.59.0 | Argon2id, XChaCha20-Poly1305 and HKDF | BSD-3-Clause |
-| [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys@v0.50.0) | v0.50.0 | System calls: extended attributes, file locks, holes, device nodes | BSD-3-Clause |
-| [`golang.org/x/term`](https://pkg.go.dev/golang.org/x/term@v0.48.0) | v0.48.0 | Reading a passphrase from the terminal | BSD-3-Clause |
+| [`golang.org/x/crypto`](https://pkg.go.dev/golang.org/x/crypto@v0.62.0) | v0.62.0 | Argon2id, XChaCha20-Poly1305 and HKDF | BSD-3-Clause |
+| [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys@v0.51.0) | v0.51.0 | System calls: extended attributes, file locks, holes, device nodes | BSD-3-Clause |
+| [`golang.org/x/term`](https://pkg.go.dev/golang.org/x/term@v0.49.0) | v0.49.0 | Reading a passphrase from the terminal | BSD-3-Clause |
 | [`lukechampine.com/blake3`](https://pkg.go.dev/lukechampine.com/blake3@v1.5.3) | v1.5.3 | BLAKE3, the content and index digests | MIT |
 | Go standard library and runtime | the Go release of the build (1.27) | everything else | BSD-3-Clause |
 
@@ -55,7 +55,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/klauspost/compress v1.20.5
+### github.com/klauspost/compress v1.21.0
 
 The module (the part of its LICENSE that covers the packages that eictar uses; the gzhttp and s2/cmd packages are not in the binary):
 
@@ -241,7 +241,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### github.com/ulikunitz/xz v0.5.17
+### github.com/ulikunitz/xz v0.5.18
 
 ```text
 Copyright (c) 2014-2022  Ulrich Kunitz
@@ -298,7 +298,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### golang.org/x/crypto v0.59.0
+### golang.org/x/crypto v0.62.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -330,7 +330,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### golang.org/x/sys v0.50.0
+### golang.org/x/sys v0.51.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -362,7 +362,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### golang.org/x/term v0.48.0
+### golang.org/x/term v0.49.0
 
 ```text
 Copyright 2009 The Go Authors.
