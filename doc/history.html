@@ -2980,6 +2980,13 @@ destination with <code>openBeneath</code> instead of
 <code>os.OpenRoot</code> (and checks directory members too), so a
 dry-run extraction refuses internal symbolic links in the destination
 just as real extraction does. No format change.</li>
+<li>Security fix S6 (from <code>doc/gemini-review.eml</code>):
+<code>Reader.validateMemberRanges</code> now enforces
+<code>(d.Enc != nil) == r.hdr.Encrypted()</code> for every dictionary
+and <code>(m.Enc != nil) == r.hdr.Encrypted()</code> for every member
+with a blob, so mismatched encryption metadata is rejected at
+<code>Open</code> with <code>ErrCorruptIndex</code> (exit 3) instead of
+failing later as an I/O error (exit 4). No format change.</li>
 </ul>
 </body>
 </html>

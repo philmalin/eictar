@@ -1320,3 +1320,8 @@ but no version of eictar writes one.
   (and checks directory members too), so a dry-run extraction refuses internal
   symbolic links in the destination just as real extraction does. No format
   change.
+- Security fix S6 (from `doc/gemini-review.eml`): `Reader.validateMemberRanges`
+  now enforces `(d.Enc != nil) == r.hdr.Encrypted()` for every dictionary and
+  `(m.Enc != nil) == r.hdr.Encrypted()` for every member with a blob, so
+  mismatched encryption metadata is rejected at `Open` with `ErrCorruptIndex`
+  (exit 3) instead of failing later as an I/O error (exit 4). No format change.

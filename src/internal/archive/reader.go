@@ -320,6 +320,14 @@ func (r *Reader) validateMemberRanges() error {
 			return fmt.Errorf("%s: %w: dictionary %d blob [%d,+%d) lies outside the archive body [%d,%d)",
 				r.path, format.ErrCorruptIndex, d.ID, d.Offset, d.Length, body, indexStart)
 		}
+		if (d.Enc != nil) != r.hdr.Encrypted() {
+			if d.Enc != nil {
+				return fmt.Errorf("%s: %w: dictionary %d is sealed in a plaintext archive",
+					r.path, format.ErrCorruptIndex, d.ID)
+			}
+			return fmt.Errorf("%s: %w: dictionary %d is unsealed in an encrypted archive",
+				r.path, format.ErrCorruptIndex, d.ID)
+		}
 		// A dictionary is one message: its plaintext, and the tag when it
 		// is sealed.
 		want := uint64(d.Size)
@@ -336,6 +344,14 @@ func (r *Reader) validateMemberRanges() error {
 		m := &r.index.Members[i]
 		if !m.Type.HasPayload() || m.Length == 0 {
 			continue
+		}
+		if (m.Enc != nil) != r.hdr.Encrypted() {
+			if m.Enc != nil {
+				return fmt.Errorf("%s: %w: member %q is sealed in a plaintext archive",
+					r.path, format.ErrCorruptIndex, m.Path)
+			}
+			return fmt.Errorf("%s: %w: member %q is unsealed in an encrypted archive",
+				r.path, format.ErrCorruptIndex, m.Path)
 		}
 		if !inBody(m.Offset, m.Length) {
 			return fmt.Errorf("%s: %w: member %q blob [%d,+%d) lies outside the archive body [%d,%d)",

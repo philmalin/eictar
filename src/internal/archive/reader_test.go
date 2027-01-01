@@ -176,22 +176,69 @@ func TestPassphraseErrorIsReturned(t *testing.T) {
 }
 
 // TestSealedMemberInAPlainArchive: a member of a plain archive whose index
-// gives it an enc is refused. Without a key, the reader cannot open it.
+// gives it an enc is refused at Open as a corrupt index (exit 3), and
+// WriteMember also refuses it in memory (doc/gemini-review.eml S6).
 func TestSealedMemberInAPlainArchive(t *testing.T) {
-	path := copyArchive(t, mkArchive(t, mutTree(t), false, "t"))
-	first := -1
+	plain := mkArchive(t, mutTree(t), false, "t")
+	path := copyArchive(t, plain)
 	forgeIndex(t, path, nil, func(ix *format.Index) {
-		first = slices.IndexFunc(ix.Members, func(m format.Member) bool { return m.Length > 0 })
+		first := slices.IndexFunc(ix.Members, func(m format.Member) bool { return m.Length > 0 })
 		ix.Members[first].Enc = &format.EncInfo{Salt: make([]byte, format.CryptoSaltSize)}
 	})
-	r, err := Open(path, nil)
+	if _, err := Open(path, nil); !errors.Is(err, format.ErrCorruptIndex) || !strings.Contains(err.Error(), "sealed in a plaintext archive") {
+		t.Errorf("Open = %v, want ErrCorruptIndex for sealed member in plaintext archive", err)
+	}
+
+	// Defense-in-depth: WriteMember also refuses a member with Enc when keys are nil.
+	r, err := Open(plain, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	err = r.WriteMember(&r.index.Members[first], &bytes.Buffer{})
+	first := slices.IndexFunc(r.index.Members, func(m format.Member) bool { return m.Length > 0 })
+	m := r.index.Members[first]
+	m.Enc = &format.EncInfo{Salt: make([]byte, format.CryptoSaltSize)}
+	err = r.WriteMember(&m, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "is encrypted and no passphrase was supplied") {
 		t.Errorf("WriteMember = %v, want the member refused", err)
+	}
+}
+
+// TestEncMetadataMatchesHeader checks that validateMemberRanges refuses an
+// unsealed member or dictionary in an encrypted archive, and a sealed
+// dictionary in a plaintext archive, all as ErrCorruptIndex
+// (doc/gemini-review.eml S6).
+func TestEncMetadataMatchesHeader(t *testing.T) {
+	// Sealed dictionary in a plaintext archive (through Open).
+	plainDict := copyArchive(t, dictCreate(t, dictTree(t, "src", 150), false, trainParams, nil, "src"))
+	forgeIndex(t, plainDict, nil, func(ix *format.Index) {
+		ix.Dicts[0].Enc = &format.EncInfo{Salt: make([]byte, format.CryptoSaltSize)}
+	})
+	if _, err := Open(plainDict, nil); !errors.Is(err, format.ErrCorruptIndex) || !strings.Contains(err.Error(), "sealed in a plaintext archive") {
+		t.Errorf("sealed dict in plaintext archive: Open = %v, want ErrCorruptIndex", err)
+	}
+
+	// Unsealed member in an encrypted archive.
+	r, err := OpenWith(mkArchive(t, mutTree(t), true, "t"), openFor(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	first := slices.IndexFunc(r.index.Members, func(m format.Member) bool { return m.Length > 0 })
+	r.index.Members[first].Enc = nil
+	if err := r.validateMemberRanges(); !errors.Is(err, format.ErrCorruptIndex) || !strings.Contains(err.Error(), "unsealed in an encrypted archive") {
+		t.Errorf("unsealed member in encrypted archive: validateMemberRanges = %v, want ErrCorruptIndex", err)
+	}
+
+	// Unsealed dictionary in an encrypted archive.
+	rd, err := OpenWith(dictCreate(t, dictTree(t, "src", 150), true, trainParams, nil, "src"), openFor(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rd.Close()
+	rd.index.Dicts[0].Enc = nil
+	if err := rd.validateMemberRanges(); !errors.Is(err, format.ErrCorruptIndex) || !strings.Contains(err.Error(), "unsealed in an encrypted archive") {
+		t.Errorf("unsealed dict in encrypted archive: validateMemberRanges = %v, want ErrCorruptIndex", err)
 	}
 }
 
