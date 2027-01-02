@@ -155,7 +155,7 @@ func TestRunTrials(t *testing.T) {
 	t.Run("all", func(t *testing.T) {
 		var mu sync.Mutex
 		var ran []int
-		best, err := runTrials(5, 8, func(i int) (dictTrial, error) {
+		best, _, err := runTrials(5, 8, func(i int) (dictTrial, error) {
 			mu.Lock()
 			ran = append(ran, i)
 			mu.Unlock()
@@ -179,7 +179,7 @@ func TestRunTrials(t *testing.T) {
 		}
 		done := make(chan error, 1)
 		go func() {
-			_, err := runTrials(5, slots, func(i int) (dictTrial, error) {
+			_, _, err := runTrials(5, slots, func(i int) (dictTrial, error) {
 				g.started <- i
 				<-g.release[i]
 				return gain(i), nil
@@ -236,7 +236,7 @@ func TestRunTrials(t *testing.T) {
 
 	t.Run("errors", func(t *testing.T) {
 		e0, e1 := errors.New("first"), errors.New("second")
-		_, err := runTrials(5, 2, func(i int) (dictTrial, error) {
+		_, _, err := runTrials(5, 2, func(i int) (dictTrial, error) {
 			switch i {
 			case 0:
 				return dictTrial{}, e0
@@ -250,7 +250,7 @@ func TestRunTrials(t *testing.T) {
 		if err != e0 {
 			t.Errorf("both fail: %v, want %v", err, e0)
 		}
-		_, err = runTrials(5, 1, func(i int) (dictTrial, error) {
+		_, _, err = runTrials(5, 1, func(i int) (dictTrial, error) {
 			if i == 1 {
 				return dictTrial{}, e1
 			}
@@ -279,7 +279,7 @@ func TestRunTrials(t *testing.T) {
 		started := make(chan int, len(vals))
 		done := make(chan int, 1)
 		go func() {
-			best, err := runTrials(len(vals), 8, func(i int) (dictTrial, error) {
+			best, _, err := runTrials(len(vals), 8, func(i int) (dictTrial, error) {
 				mu.Lock()
 				ran = append(ran, i)
 				mu.Unlock()
@@ -324,7 +324,7 @@ func TestRunTrials(t *testing.T) {
 	t.Run("first miss stops", func(t *testing.T) {
 		var mu sync.Mutex
 		var ran []int
-		best, err := runTrials(5, 1, func(i int) (dictTrial, error) {
+		best, _, err := runTrials(5, 1, func(i int) (dictTrial, error) {
 			mu.Lock()
 			ran = append(ran, i)
 			mu.Unlock()
@@ -344,6 +344,62 @@ func TestBestTrialAtTheMargin(t *testing.T) {
 		t.Errorf("best %d, want 4", best)
 	}
 }
+
+// TestChooseDictSizeRejectsNegligibleGain: when the best candidate saves
+// less than trialMinSaving of the estimated compressed size without a
+// dictionary, chooseDictSize returns 0 instead of paying for a full final
+// training pass (doc/gemini-review.eml D4).
+func TestChooseDictSizeRejectsNegligibleGain(t *testing.T) {
+	savedTrain, savedEnc := trainDict, trialEncoder
+	t.Cleanup(func() { trainDict, trialEncoder = savedTrain, savedEnc })
+	trainDict = func(_ string, _ codec.Params, _ [][]byte, size int, _ uint32) ([]byte, error) {
+		return make([]byte, size), nil
+	}
+	// Each 4000-byte sample shrinks by 40 bytes (1.0%) gross, so after
+	// subtracting the 4096-byte dictionary, net gain is positive (~2000 B
+	// on 400 KB) but below 1% of scaledBase (~4000 B).
+	trialEncoder = func(_ string, _ codec.Params, o codec.EncoderOptions) (codec.Encoder, error) {
+		return tinyShrinkEncoder{hasDict: len(o.Dict) > 0, drop: 25}, nil
+	}
+	samples := blockSamples(100, 4000) // 400,000 bytes
+	total := sampleBytes(samples)
+	w := &Writer{codecName: "zstd", params: codec.Params{"train": "auto"}, concurrency: 1}
+	got, err := w.chooseDictSize(samples, total, sampleFactor*format.MaxDictSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != 0 {
+		t.Errorf("negligible gain chose %d, want 0", got)
+	}
+	// With a 2% gross saving (80 bytes per 4000-byte sample = 8000 B gross,
+	// ~3904 B net on 400 KB -> ~0.98%) vs 3% (120 bytes -> 12000 B gross,
+	// ~7904 B net -> ~1.98%), the 3% saving must be accepted.
+	trialEncoder = func(_ string, _ codec.Params, o codec.EncoderOptions) (codec.Encoder, error) {
+		return tinyShrinkEncoder{hasDict: len(o.Dict) > 0, drop: 120}, nil
+	}
+	got, err = w.chooseDictSize(samples, total, sampleFactor*format.MaxDictSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == 0 {
+		t.Errorf("meaningful gain chose 0, want > 0")
+	}
+}
+
+type tinyShrinkEncoder struct {
+	hasDict bool
+	drop    int
+}
+
+func (e tinyShrinkEncoder) Encode(dst, src []byte) ([]byte, error) {
+	n := len(src)
+	if e.hasDict && e.drop < n {
+		n -= e.drop
+	}
+	return append(dst, src[:n]...), nil
+}
+func (tinyShrinkEncoder) Resolved() map[string]any { return nil }
+func (tinyShrinkEncoder) Close() error             { return nil }
 
 // TestNewDictID: an id is outside the reserved range, and is not one that
 // the archive has. A fault of the source of random bytes stops it.

@@ -3072,6 +3072,13 @@ immediately when the first candidate (4 KiB) has no positive net gain,
 and <code>runTrials</code> drops its lookahead from 2 to 1 once
 <code>misses == 1</code> so no speculative large candidate is launched
 past a pending second miss. No format change.</li>
+<li>Auto-dictionary improvement D4 (from
+<code>doc/gemini-review.eml</code>): <code>chooseDictSizeWith</code> now
+requires the winning candidate’s net gain to be at least 1%
+(<code>trialMinSaving = 0.01</code>) of the estimated compressed size
+without a dictionary (<code>base * total / heldBytes</code>), skipping
+the full <code>100 * size</code> final training pass when the payoff is
+negligible. No format change.</li>
 </ul>
 </body>
 </html>

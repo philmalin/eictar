@@ -48,6 +48,11 @@ const (
 	// trialMargin is the share of the best net gain that a larger candidate
 	// must add to win.
 	trialMargin = 0.02
+	// trialMinSaving is the minimum net gain, as a share of the estimated
+	// compressed size without a dictionary, required to accept a dictionary
+	// (doc/gemini-review.eml D4). Below this, the final training pass and
+	// dictionary overhead are not worth the negligible size reduction.
+	trialMinSaving = 0.01
 	// trialLookahead is how many candidates may run at once from the first
 	// one that is not done. Two lets each candidate run beside the next.
 	trialLookahead = 2
@@ -414,7 +419,7 @@ func (w *Writer) chooseDictSizeWith(samples []sample, total int, sizes, caps []i
 	if err != nil {
 		return 0, err
 	}
-	return runTrials(len(sizes), max(1, w.concurrency), func(i int) (dictTrial, error) {
+	best, bestNet, err := runTrials(len(sizes), max(1, w.concurrency), func(i int) (dictTrial, error) {
 		t := dictTrial{size: sizes[i]}
 		dict, err := trainDict(w.codecName, w.params, dataOf(pick(training, caps[i])), t.size, trialID)
 		if err != nil {
@@ -427,6 +432,14 @@ func (w *Writer) chooseDictSizeWith(samples []sample, total int, sizes, caps []i
 		t.net, t.ok = netGain(base, n, len(dict), total, heldBytes), true
 		return t, nil
 	})
+	if err != nil || best == 0 {
+		return 0, err
+	}
+	scaledBase := float64(base) * float64(total) / float64(heldBytes)
+	if bestNet < trialMinSaving*scaledBase {
+		return 0, nil
+	}
+	return best, nil
 }
 
 // nothingToMeasure is true when chooseDictSize has nothing to measure: no
@@ -491,7 +504,7 @@ func netGain(base, n, dictLen, total, heldBytes int) float64 {
 // the measurement. Lookahead is trialLookahead while candidates are winning
 // and drops to 1 after a miss so no speculative candidate launches past a
 // pending second miss (doc/gemini-review.eml D3).
-func runTrials(n, slots int, trial func(i int) (dictTrial, error)) (int, error) {
+func runTrials(n, slots int, trial func(i int) (dictTrial, error)) (int, float64, error) {
 	trials := make([]dictTrial, n)
 	type result struct {
 		i   int
@@ -502,7 +515,7 @@ func runTrials(n, slots int, trial func(i int) (dictTrial, error)) (int, error) 
 	done := make([]bool, n)
 	next, running, prefix := 0, 0, 0
 	var firstErr error
-	best, misses, stop := 0, 0, false
+	best, bestNet, misses, stop := 0, 0.0, 0, false
 	for {
 		lookahead := trialLookahead
 		if misses > 0 {
@@ -527,12 +540,12 @@ func runTrials(n, slots int, trial func(i int) (dictTrial, error)) (int, error) 
 		for prefix < n && done[prefix] {
 			prefix++
 		}
-		best, misses, stop = evalTrials(trials[:prefix])
+		best, bestNet, misses, stop = evalTrials(trials[:prefix])
 	}
 	if firstErr != nil {
-		return 0, firstErr
+		return 0, 0, firstErr
 	}
-	return best, nil
+	return best, bestNet, nil
 }
 
 // bestTrial walks the trials in order of size, and returns the size with the
@@ -545,12 +558,11 @@ func runTrials(n, slots int, trial func(i int) (dictTrial, error)) (int, error) 
 // gain, and otherwise at the second trial in a row that does not improve on
 // the best (doc/gemini-review.eml D3).
 func bestTrial(trials []dictTrial) (best int, stop bool) {
-	best, _, stop = evalTrials(trials)
+	best, _, _, stop = evalTrials(trials)
 	return best, stop
 }
 
-func evalTrials(trials []dictTrial) (best, misses int, stop bool) {
-	bestNet := 0.0
+func evalTrials(trials []dictTrial) (best int, bestNet float64, misses int, stop bool) {
 	for i, t := range trials {
 		if t.ok && t.net > 0 && t.net > bestNet*(1+trialMargin) {
 			best, bestNet, misses = t.size, t.net, 0
@@ -558,10 +570,10 @@ func evalTrials(trials []dictTrial) (best, misses int, stop bool) {
 		}
 		misses++
 		if i == 0 || misses == 2 {
-			return best, misses, true
+			return best, bestNet, misses, true
 		}
 	}
-	return best, misses, false
+	return best, bestNet, misses, false
 }
 
 // pick keeps the samples that pickSamples chooses within the budget of bytes,

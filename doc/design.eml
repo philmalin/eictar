@@ -500,8 +500,8 @@ default form ({ref t=#compression-selection:§10.2}). The writer:
     second candidate in a row that does not win.
   }
   {item:
-    Uses no dictionary when no candidate has a positive net gain, and prints
-    a notice.
+    Uses no dictionary when no candidate saves at least 1% of the estimated
+    compressed size without a dictionary, and prints a notice.
   }
   {item:
     Trains the final dictionary at the chosen size, from 100 times its size

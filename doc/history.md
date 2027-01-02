@@ -1385,3 +1385,8 @@ but no version of eictar writes one.
   gain, and `runTrials` drops its lookahead from 2 to 1 once `misses == 1` so
   no speculative large candidate is launched past a pending second miss. No
   format change.
+- Auto-dictionary improvement D4 (from `doc/gemini-review.eml`):
+  `chooseDictSizeWith` now requires the winning candidate's net gain to be at
+  least 1% (`trialMinSaving = 0.01`) of the estimated compressed size without
+  a dictionary (`base * total / heldBytes`), skipping the full `100 * size`
+  final training pass when the payoff is negligible. No format change.
