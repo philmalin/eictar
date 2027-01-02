@@ -1365,3 +1365,11 @@ but no version of eictar writes one.
   resolved path in `w.entered`, not only directories reached through a symlink,
   so a symlink pointing back to a real ancestor directory is caught on the
   first link without traversing the ancestor a second time. No format change.
+- Auto-dictionary improvement D1 (from `doc/gemini-review.eml`): `sampleTree`
+  and `sampleMembers` now skip files larger than 128 KiB (`sampleMaxFile`) so
+  large files do not dilute dictionary samples or inflate `total`; `sampleTree`
+  deduplicates identical sample content (scaling `total` by the unique ratio)
+  when dedup is enabled, and `sampleMembers` skips shared-content members
+  (`m.Data != 0`); and `pickSamples` stops at the first sample that exceeds
+  remaining budget once non-empty so tail packing does not skew the sample size
+  distribution. No format change.

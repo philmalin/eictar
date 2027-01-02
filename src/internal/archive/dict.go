@@ -26,6 +26,10 @@ const (
 	// sampleSize is how much of each file the trainer sees. The start of a
 	// file is what the trainer learns from; more adds little.
 	sampleSize = 32 << 10
+	// sampleMaxFile is the largest file that contributes to dictionary
+	// training. Larger files already have ample internal history for zstd
+	// and dilute the dictionary away from small files (doc/gemini-review.eml D1).
+	sampleMaxFile = 128 << 10
 	// sampleFactor bounds the samples: at most this many times the
 	// dictionary size, which is what zstd's own trainer asks for.
 	sampleFactor = 100
@@ -762,8 +766,8 @@ func sampleTree(w *Writer, cfg CreateConfig, budget int) ([]sample, int, error) 
 			// sample goes on without it.
 			onError: func(string, error) error { return nil },
 		}, func(e entry) error {
-			if e.Kind != kindFile || e.Info.Size() == 0 || w.SameFile(e.Info) ||
-				(oldErr == nil && os.SameFile(e.Info, oldArchive)) {
+			if e.Kind != kindFile || e.Info.Size() == 0 || e.Info.Size() > sampleMaxFile ||
+				w.SameFile(e.Info) || (oldErr == nil && os.SameFile(e.Info, oldArchive)) {
 				return nil
 			}
 			visit(e, int(min(e.Info.Size(), sampleSize)))
@@ -790,7 +794,13 @@ func sampleTree(w *Writer, cfg CreateConfig, budget int) ([]sample, int, error) 
 		picked[cands[i].path] = true
 	}
 
+	type contentID struct {
+		size int64
+		hash uint64
+	}
+	seenContent := map[contentID]bool{}
 	var samples []sample
+	pickedBytes, uniqueBytes := 0, 0
 	walkFiles(func(e entry, n int) {
 		if !picked[e.Stored] {
 			return
@@ -806,20 +816,35 @@ func sampleTree(w *Writer, cfg CreateConfig, budget int) ([]sample, int, error) 
 		got, _ := io.ReadFull(f, buf)
 		f.Close()
 		if got > 0 {
+			pickedBytes += got
+			if !cfg.NoDedup {
+				h := fnv.New64a()
+				h.Write(buf[:got])
+				cid := contentID{size: e.Info.Size(), hash: h.Sum64()}
+				if seenContent[cid] {
+					return
+				}
+				seenContent[cid] = true
+				uniqueBytes += got
+			}
 			samples = append(samples, newSample(e.Stored, buf[:got]))
 		}
 	})
+	if !cfg.NoDedup && pickedBytes > 0 && uniqueBytes < pickedBytes {
+		total = max(uniqueBytes, int(float64(total)*float64(uniqueBytes)/float64(pickedBytes)))
+	}
 	return samples, total, nil
 }
 
 // sampleMembers is the pass before --recompress with a dictionary: the start
-// of each kept member's content, decoded.
+// of each kept member's content, decoded. Members that share content with
+// another (m.Data != 0) or exceed sampleMaxFile are skipped (doc/gemini-review.eml D1).
 func sampleMembers(r *Reader, keep []format.Member, budget int) ([]sample, int, error) {
 	var members []format.Member
 	var cands []candidate
 	total := 0
 	for _, m := range keep {
-		if m.Type.HasPayload() && m.PayloadSize() > 0 {
+		if m.Type.HasPayload() && m.Data == 0 && m.PayloadSize() > 0 && m.PayloadSize() <= sampleMaxFile {
 			members = append(members, m)
 			n := int(min(m.PayloadSize(), sampleSize))
 			cands = append(cands, candidate{m.Path, pathKey(m.Path), n})
@@ -865,6 +890,9 @@ func pickSamples(cands []candidate, budget int) []int {
 	used := 0
 	for _, i := range order {
 		if used+cands[i].size > budget {
+			if used > 0 {
+				break
+			}
 			continue
 		}
 		used += cands[i].size

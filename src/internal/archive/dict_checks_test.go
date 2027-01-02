@@ -508,6 +508,50 @@ func TestSampleMembers(t *testing.T) {
 	}
 }
 
+// TestSampleTreeSkipsLargeAndDeduplicates checks that sampleTree skips files
+// larger than sampleMaxFile, deduplicates identical content when dedup is on
+// (scaling total down), and keeps duplicates when NoDedup is set
+// (doc/gemini-review.eml D1).
+func TestSampleTreeSkipsLargeAndDeduplicates(t *testing.T) {
+	tree := testutil.NewTree(t)
+	tree.File("s/big.bin", 0o644, bytes.Repeat([]byte("L"), sampleMaxFile+1))
+	for i := range 10 {
+		tree.Text(fmt.Sprintf("s/dup%d.txt", i), 0o644, "same content")
+	}
+	tree.Text("s/unique.txt", 0o644, "other content")
+	cfg := CreateConfig{Archive: filepath.Join(t.TempDir(), "out.ect"), Paths: []string{"s"}, BaseDir: tree.Root}
+	w, err := Create(cfg.Archive, Options{Codec: "zstd"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Abort()
+
+	samples, total, err := sampleTree(w, cfg, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) != 2 {
+		t.Errorf("with dedup: got %d samples (%v), want 2 (1 dup + 1 unique, no big.bin)", len(samples), samplePaths(samples))
+	}
+	wantTotal := len("same content") + len("other content")
+	if total != wantTotal {
+		t.Errorf("with dedup: total = %d, want %d", total, wantTotal)
+	}
+
+	cfg.NoDedup = true
+	samplesNoDedup, totalNoDedup, err := sampleTree(w, cfg, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samplesNoDedup) != 11 {
+		t.Errorf("with NoDedup: got %d samples, want 11 (big.bin still excluded)", len(samplesNoDedup))
+	}
+	wantNoDedup := 10*len("same content") + len("other content")
+	if totalNoDedup != wantNoDedup {
+		t.Errorf("with NoDedup: total = %d, want %d", totalNoDedup, wantNoDedup)
+	}
+}
+
 // TestSampleWriter: the writer keeps its capacity of bytes, and stops the
 // decode when it is full, also when a write fills it exactly.
 func TestSampleWriter(t *testing.T) {

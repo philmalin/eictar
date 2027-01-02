@@ -141,7 +141,15 @@ func TestSecondReaderCodecs(t *testing.T) {
 		File("work/random.bin", 0o644, random)
 	for i := range 40 {
 		tree.Text(fmt.Sprintf("work/sub/f%02d.go", i), 0o644,
-			fmt.Sprintf("package sub\n\n// F%d returns %d.\nfunc F%d() int { return %d }\n", i, i*i, i, i*i))
+			fmt.Sprintf("package sub\n\nimport \"fmt\"\n\n"+
+				"// F%d formats and returns a description of value %d.\n"+
+				"func F%d(prefix string) string {\n"+
+				"\treturn fmt.Sprintf(\"%%s: item=%d square=%d\", prefix, %d, %d)\n"+
+				"}\n\n"+
+				"// Check%d reports whether value %d is within the expected range.\n"+
+				"func Check%d(limit int) bool {\n"+
+				"\treturn %d >= 0 && %d < limit\n"+
+				"}\n", i, i*i, i, i, i*i, i, i*i, i, i, i, i, i))
 	}
 	work := filepath.Join(tree.Root, "work")
 	if err := os.Link(filepath.Join(work, "random.bin"), filepath.Join(work, "hard.bin")); err != nil {

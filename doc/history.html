@@ -3045,6 +3045,17 @@ resolved path in <code>w.entered</code>, not only directories reached
 through a symlink, so a symlink pointing back to a real ancestor
 directory is caught on the first link without traversing the ancestor a
 second time. No format change.</li>
+<li>Auto-dictionary improvement D1 (from
+<code>doc/gemini-review.eml</code>): <code>sampleTree</code> and
+<code>sampleMembers</code> now skip files larger than 128 KiB
+(<code>sampleMaxFile</code>) so large files do not dilute dictionary
+samples or inflate <code>total</code>; <code>sampleTree</code>
+deduplicates identical sample content (scaling <code>total</code> by the
+unique ratio) when dedup is enabled, and <code>sampleMembers</code>
+skips shared-content members (<code>m.Data != 0</code>); and
+<code>pickSamples</code> stops at the first sample that exceeds
+remaining budget once non-empty so tail packing does not skew the sample
+size distribution. No format change.</li>
 </ul>
 </body>
 </html>
