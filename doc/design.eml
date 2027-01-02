@@ -1726,6 +1726,10 @@ directory and put one of their own at its name, but they cannot make one
 that this user owns. They also cannot give this user a directory that
 others can write, as the owner of a directory that this user owns can.
 So the check refuses the swap with exit 3, for root and for any other user.
+If the parent directory carries a default POSIX ACL that grants group or other
+permissions, the kernel gives the new directory group or other mode bits
+despite {C:0700}, so the same check fails closed with exit 3 rather than
+staging a node where others can reach it.
 A user who is not root is at risk too: with no protection of hard links,
 alice could link a file of bob at the name of the node that bob extracts into
 a directory that alice can write. A system that cannot make a pipe or a

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -161,8 +162,8 @@ func TestStageThatIsNotOurs(t *testing.T) {
 	for _, member := range []string{"d/pipe", "d/sym"} {
 		dest := t.TempDir()
 		_, err := Extract(ExtractConfig{Archive: archive, Destination: dest, Patterns: []string{member}})
-		if !errors.Is(err, fsutil.ErrUnsafePath) {
-			t.Errorf("%s: error %v, want %v", member, err, fsutil.ErrUnsafePath)
+		if !errors.Is(err, fsutil.ErrUnsafePath) || !strings.Contains(err.Error(), "not owned by this user") {
+			t.Errorf("%s: error %v, want %v mentioning ownership", member, err, fsutil.ErrUnsafePath)
 		}
 		if _, err := os.Lstat(filepath.Join(dest, member)); err == nil {
 			t.Errorf("%s: the node was made", member)
@@ -199,8 +200,8 @@ func TestStageThatOthersCanWrite(t *testing.T) {
 	for _, member := range []string{"d/pipe", "d/sym"} {
 		dest := t.TempDir()
 		_, err := Extract(ExtractConfig{Archive: archive, Destination: dest, Patterns: []string{member}})
-		if !errors.Is(err, fsutil.ErrUnsafePath) {
-			t.Errorf("%s: error %v, want %v", member, err, fsutil.ErrUnsafePath)
+		if !errors.Is(err, fsutil.ErrUnsafePath) || !strings.Contains(err.Error(), "default ACL") {
+			t.Errorf("%s: error %v, want %v mentioning default ACL", member, err, fsutil.ErrUnsafePath)
 		}
 		if _, err := os.Lstat(filepath.Join(dest, member)); err == nil {
 			t.Errorf("%s: the node was made", member)

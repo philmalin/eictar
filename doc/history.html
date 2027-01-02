@@ -3010,6 +3010,12 @@ ignored cleanly. No format change.</li>
 instead of 64-bit FNV-1a hash (<code>map[uint64]bool</code>), avoiding
 both hash-collision ambiguity and re-hashing every path on the second
 walk. No format change.</li>
+<li>Security note S7 (from <code>doc/gemini-review.eml</code>, Unix):
+clarified the <code>makeStage</code> refusal messages in
+<code>archive/stage_unix.go</code> (separating owner mismatch from
+group/other mode bits and noting parent default POSIX ACLs as a possible
+cause) and documented the fail-closed default-ACL behavior in
+<code>doc/design.eml</code> §7.7. No format change.</li>
 </ul>
 </body>
 </html>

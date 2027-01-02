@@ -1341,3 +1341,8 @@ but no version of eictar writes one.
   now keys `picked` by exact stored path (`map[string]bool`) instead of 64-bit
   FNV-1a hash (`map[uint64]bool`), avoiding both hash-collision ambiguity and
   re-hashing every path on the second walk. No format change.
+- Security note S7 (from `doc/gemini-review.eml`, Unix): clarified the
+  `makeStage` refusal messages in `archive/stage_unix.go` (separating owner
+  mismatch from group/other mode bits and noting parent default POSIX ACLs as
+  a possible cause) and documented the fail-closed default-ACL behavior in
+  `doc/design.eml` §7.7. No format change.

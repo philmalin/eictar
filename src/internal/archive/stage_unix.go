@@ -81,12 +81,17 @@ func makeStage(parent *os.File, base string) (*stage, error) {
 		unlinkAt(parent, name, true)
 		return nil, fmt.Errorf("checking the private directory: %w", err)
 	}
-	if info := meta.Stat(fi); !info.OK || info.UID != uint32(geteuid()) || fi.Mode().Perm()&0o077 != 0 {
+	if info := meta.Stat(fi); !info.OK || info.UID != uint32(geteuid()) {
 		// What is at the name is not what was made. rmdir takes away only an
 		// empty directory.
 		dir.Close()
 		unlinkAt(parent, name, true)
-		return nil, fmt.Errorf("%w: the private directory %q is not the one that was made", fsutil.ErrUnsafePath, name)
+		return nil, fmt.Errorf("%w: the private directory %q is not owned by this user", fsutil.ErrUnsafePath, name)
+	}
+	if perm := fi.Mode().Perm(); perm&0o077 != 0 {
+		dir.Close()
+		unlinkAt(parent, name, true)
+		return nil, fmt.Errorf("%w: the private directory %q has mode %04o (group or other access, for example from a parent default ACL or a swap)", fsutil.ErrUnsafePath, name, perm)
 	}
 	return &stage{parent: parent, dir: dir, name: name}, nil
 }
