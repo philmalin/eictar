@@ -797,7 +797,7 @@
 <tbody><tr>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Date </div>
 </td>
-<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 2026-12-29 </div>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> 2026-12-29 (updated 2027-01-02 with <tt class="code">train=auto</tt> review) </div>
 </td>
 </tr>
 <tr>
@@ -955,6 +955,45 @@ repeated here.</div>
 </tr>
 <tr>
 <td class="contents-1" width="3%"><div style="display:inline;white-space:nowrap;">5</div></td>
+<td class="contents-1" colspan="2"><a href="#auto-dict"> Auto-Dictionary Algorithm Review (train=auto)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">5.1</div></td>
+<td class="contents-2"><a href="#d1"> D1. Large and deduplicated files bias netGain and dilute samples (High on mixed trees)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">5.2</div></td>
+<td class="contents-2"><a href="#d2"> D2. --memory-limit sizes the initial sample budget for 1 MiB (Medium)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">5.3</div></td>
+<td class="contents-2"><a href="#d3"> D3. Speculative lookahead wastes work on flat and incompressible trees (High on speed)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">5.4</div></td>
+<td class="contents-2"><a href="#d4"> D4. netGain &gt; 0 accepts dictionaries with negligible payoff (Medium on speed)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">5.5</div></td>
+<td class="contents-2"><a href="#d5"> D5. Bernoulli 1/4 splitHeldOut has high variance on small trees (Medium)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">5.6</div></td>
+<td class="contents-2"><a href="#d6"> D6. trialSizes tries candidates up to total / 2 (Low on speed)</a></td>
+</tr>
+<tr>
+<td/>
+<td class="contents-2" width="4%"><div style="display:inline;white-space:nowrap;">5.7</div></td>
+<td class="contents-2"><a href="#d7"> D7. zstdFactory.train often pays for a full second training pass (High on speed)</a></td>
+</tr>
+<tr>
+<td class="contents-1" width="3%"><div style="display:inline;white-space:nowrap;">6</div></td>
 <td class="contents-1" colspan="2"><a href="#sound"> Areas Reviewed With No New Defects</a></td>
 </tr>
 </table></div>
@@ -962,8 +1001,9 @@ repeated here.</div>
 <h1 id="summary">1&#x00A0;&#x00A0; Summary</h1>
 <div class="par">The codebase is clean and well defended against common archiver attacks.
 The review found no critical remote exploit. It found 7 security concerns
-(2 medium, 5 low), 7 code issues (all low or minor), and 8 optimisation
-opportunities (4 high impact on specific workloads).</div>
+(2 medium, 5 low), 7 code issues (all low or minor), 8 optimisation
+opportunities (4 high impact on specific workloads), and 7 improvements
+to the <tt class="code">train=auto</tt> dictionary selection algorithm (D1-D7).</div>
 </div>
 <table style="width : 94%;margin-left : 3%;border-top:2px solid #777777;border-bottom:2px solid #777777;">
 <thead style="border-bottom:2px solid #777777;;">
@@ -1194,6 +1234,76 @@ opportunities (4 high impact on specific workloads).</div>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low </div>
 </td>
 <td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">differ.walk</tt> disables exclude pruning on disk when <tt class="code">--strip-components</tt> is set </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#d1">D1</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Auto-Dict </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> High (mixed trees) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Large and deduplicated files bias <tt class="code">netGain</tt> and dilute dictionary samples </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#d2">D2</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Auto-Dict </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Medium (<tt class="code">--memory-limit</tt>) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Initial sample budget assumes 1 MiB dictionary even when a small one wins </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#d3">D3</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Auto-Dict </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> High (speed) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Flat curves and incompressible trees pay for speculative large candidates </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#d4">D4</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Auto-Dict </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Medium (speed) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">netGain &gt; 0</tt> accepts dictionaries with negligible payoff </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#d5">D5</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Auto-Dict </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Medium (small trees) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Bernoulli 1/4 <tt class="code">splitHeldOut</tt> has high variance on small trees </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#d6">D6</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Auto-Dict </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Low (speed) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">trialSizes</tt> tries candidates up to <tt class="code">total / 2</tt> with too little training data </div>
+</td>
+</tr>
+<tr>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <a href = "#d7">D7</a> </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> Auto-Dict </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> High (speed) </div>
+</td>
+<td style="padding : 0.25em;border-top:1px solid #777777;;border-bottom:1px solid #777777;;text-align:left;"><div class="par" style="margin-top:0px;margin-bottom:0px;"> <tt class="code">zstdFactory.train</tt> often runs a full second training pass to fit header overhead </div>
 </td>
 </tr>
 </tbody>
@@ -1531,7 +1641,108 @@ before <tt class="code">inScope</tt> discards every entry inside them. On trees 
 excluded directories (such as <tt class="code">node_modules</tt> or <tt class="code">.git</tt>), matching against
 the removed prefixes during the walk avoids unnecessary directory traversal.</div>
 <div style="page-break-inside:avoid;">
-<h1 id="sound">5&#x00A0;&#x00A0; Areas Reviewed With No New Defects</h1>
+<h1 id="auto-dict">5&#x00A0;&#x00A0; Auto-Dictionary Algorithm Review (train=auto)</h1>
+<div class="par">The core design of <tt class="code">train=auto</tt> in <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go</tt> is
+sound: deterministic path-hash holdout validation avoids overfitting,
+independent seeds decouple holdout from budget selection, order-independent
+stopping keeps archive output independent of <tt class="code">-j</tt>, and the memory model
+prevents OOM under <tt class="code">--memory-limit</tt>. A focused review found seven
+weaknesses in sample selection, stopping rules, and trainer retries.</div>
+</div>
+<div style="page-break-inside:avoid;">
+<h2 id="d1">5.1&#x00A0;&#x00A0; D1. Large and deduplicated files bias netGain and dilute samples (High on mixed trees)</h2>
+<div class="par">Files: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:462,774,868</tt>.</div>
+</div>
+<div class="par"><tt class="code">sampleTree</tt> takes the first 32 KiB (<tt class="code">sampleSize</tt>) of every regular file,
+including large files (for example 50 MiB) that gain almost nothing from a
+dictionary because zstd finds matches inside the file itself. Those prefixes
+consume sample budget and dilute dictionary space away from small files.</div>
+<div class="par">In addition, <tt class="code">netGain</tt> scales <tt class="code">(base - n)</tt> by <tt class="code">total / heldBytes</tt>,
+assuming every file is compressed. Under default content deduplication,
+identical copies are compressed once and shared via <tt class="code">Data</tt>, so repeated
+small files inflate <tt class="code">total</tt> and can justify a large dictionary for a tiny
+compressed payload. Finally, <tt class="code">pickSamples</tt> skips samples that exceed
+remaining budget and continues to smaller ones, packing small files into the
+tail of <tt class="code">trialBudget</tt> and skewing the size mix of <tt class="code">held</tt> relative to
+<tt class="code">total</tt>.</div>
+<div class="par">Fix: exclude or down-weight large files (above e.g. 128 KiB) during sampling
+and <tt class="code">total</tt> accounting, and account for size distribution when packing
+<tt class="code">trialBudget</tt>.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="d2">5.2&#x00A0;&#x00A0; D2. --memory-limit sizes the initial sample budget for 1 MiB (Medium)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:136-184</tt>.</div>
+</div>
+<div class="par">For <tt class="code">train=auto</tt>, <tt class="code">useDictionary</tt> sets <tt class="code">largest = format.MaxDictSize</tt>
+(1 MiB) before calling <tt class="code">fitInput</tt>. Under <tt class="code">--memory-limit 256M</tt>, a 1 MiB
+dictionary exceeds the limit on its own, so <tt class="code">fitInput</tt> clamps <tt class="code">budget</tt> to
+<tt class="code">trainFloor</tt> (1 MiB). If <tt class="code">train=auto</tt> then selects a 16 KiB or 64 KiB
+dictionary, <tt class="code">useDictionary</tt> computes a larger <tt class="code">inputCap</tt>, but
+<tt class="code">pick(samples, inputCap)</tt> can only shrink <tt class="code">samples</tt>, never grow them past
+the 1 MiB that was sampled.</div>
+<div class="par">Fix: resample up to <tt class="code">inputCap</tt> when the chosen size fits a larger sample
+budget than the initial 1 MiB estimate, or size the initial budget from
+<tt class="code">total</tt> and the largest candidate that fits in <tt class="code">--memory-limit</tt>.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="d3">5.3&#x00A0;&#x00A0; D3. Speculative lookahead wastes work on flat and incompressible trees (High on speed)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:477-537</tt>.</div>
+</div>
+<div class="par"><tt class="code">bestTrial</tt> stops after two consecutive misses (<tt class="code">misses == 2</tt>), while
+<tt class="code">runTrials</tt> launches up to <tt class="code">trialLookahead = 2</tt> candidates ahead of
+<tt class="code">prefix</tt>. Because training time roughly doubles with each power of 2, one
+speculative candidate past the stop point costs about as much CPU as all
+smaller candidates combined (explaining why the YAML benchmark in
+<tt class="code">doc/design.eml</tt> took 4.4 times longer than a fixed 112 KiB dictionary).
+When the first candidate (4 KiB) has <tt class="code">net &lt;= 0</tt>, <tt class="code">bestTrial</tt> still runs
+8 KiB and can launch 16 KiB before stopping.</div>
+<div class="par">Fix: stop immediately if the first candidate (4 KiB) has <tt class="code">net &lt;= 0</tt>, and
+drop lookahead to 1 once <tt class="code">misses == 1</tt> so no speculative candidate launches
+past a pending second miss.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="d4">5.4&#x00A0;&#x00A0; D4. netGain &gt; 0 accepts dictionaries with negligible payoff (Medium on speed)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:529</tt>.</div>
+</div>
+<div class="par">Any candidate with <tt class="code">t.net &gt; 0</tt> wins, even when it saves less than 0.5% on a
+large tree (such as the 232 MB Go benchmark in <tt class="code">doc/design.eml</tt>: 0.4% saved
+at 14.3 s instead of 0.8 s without a dictionary) and still pays for the full
+<tt class="code">100 * size</tt> final training pass.</div>
+<div class="par">Fix: require a modest minimum net saving (for example at least 1% of
+<tt class="code">base * total / heldBytes</tt> or at least <tt class="code">len(dict)</tt> net gain, so the
+dictionary saves twice its own size) before accepting a dictionary.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="d5">5.5&#x00A0;&#x00A0; D5. Bernoulli 1/4 splitHeldOut has high variance on small trees (Medium)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:95-98,440-448</tt>.</div>
+</div>
+<div class="par"><tt class="code">isHeldOut</tt> holds out each file independently with probability 1/4. On a
+20-file tree, <tt class="code">Binomial(20, 0.25)</tt> has a meaningful chance of holding out
+0, 1, or 2 files (causing noisy <tt class="code">netGain</tt> or triggering
+<tt class="code">nothingToMeasure</tt> by hash luck) or 8 or more files (starving training).</div>
+<div class="par">Fix: sort samples by <tt class="code">mixKey(s.key, seedHeldOut)</tt> (breaking ties by path)
+and take an exact 1-in-4 slice (for example every 4th sample). This stays
+deterministic and order-independent while eliminating variance on small trees.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="d6">5.6&#x00A0;&#x00A0; D6. trialSizes tries candidates up to total / 2 (Low on speed)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;archive/&#8203;dict.&#8203;go:454-459</tt>.</div>
+</div>
+<div class="par"><tt class="code">trialSizes</tt> generates candidates up to <tt class="code">2 * size &lt;= total</tt>. Because
+<tt class="code">heldOut = 4</tt> removes 25% of samples, the largest candidate trains on at
+most <tt class="code">1.5 * size</tt> bytes (far below <tt class="code">trialFactor = 20 * size</tt>), which
+rarely generalizes.</div>
+<div class="par">Fix: cap candidates at <tt class="code">size &lt;= total / 8</tt> (or a fraction of
+<tt class="code">trainingBytes</tt>) to skip futile top-end trials on small trees.</div>
+<div style="page-break-inside:avoid;">
+<h2 id="d7">5.7&#x00A0;&#x00A0; D7. zstdFactory.train often pays for a full second training pass (High on speed)</h2>
+<div class="par">File: <tt class="code">src/&#8203;internal/&#8203;codec/&#8203;zstd.&#8203;go:520-538</tt>.</div>
+</div>
+<div class="par"><tt class="code">dict.BuildZstdDict</tt> treats <tt class="code">MaxDictSize</tt> as the content size and prepends
+the zstd dictionary header and entropy tables (typically 100 to 250 bytes).
+Starting at <tt class="code">content := size</tt> therefore produces <tt class="code">len(out) &gt; size</tt>
+whenever the trainer fills the dictionary, forcing a full second call to
+<tt class="code">buildZstdDict</tt>.</div>
+<div class="par">Fix: start at <tt class="code">content := size - 256</tt> (when <tt class="code">size &gt;= zstdTrainMin + 256</tt>)
+so the first pass fits within <tt class="code">size</tt> in almost every run, nearly halving
+training time when dictionaries reach their size cap.</div>
+<div style="page-break-inside:avoid;">
+<h1 id="sound">6&#x00A0;&#x00A0; Areas Reviewed With No New Defects</h1>
 <div class="par">The following areas were reviewed and showed no new defects:</div>
 </div>
 <ul>

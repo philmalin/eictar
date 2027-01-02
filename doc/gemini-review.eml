@@ -4,7 +4,7 @@
 {Sty title center:{b:eictar - Source Code Review}}
 
 {stable col=2 b== i=3% w=94%:
-| Date | 2026-12-29 |
+| Date | 2026-12-29 (updated 2027-01-02 with {C:train=auto} review) |
 | Scope | All non-test Go source files under {C bc=/:src/cmd/eictar/} and {C bc=/:src/internal/} ({C:format}, {C:crypt}, {C:codec}, {C:pipeline}, {C:archive}, {C:meta}, {C:fsutil}, {C:interrupt}, {C:cli}) |
 | Baseline | Post-v1.1.5 working tree, compared against {C:doc/design.eml}, {C:doc/history.md}, {C:doc/Security_Audit.eml}, and {C:doc/Security_Audit_Pass_2.eml} |
 | Method | Full static code review of {C:src/}. Tests and builds were not run. |
@@ -22,8 +22,9 @@ repeated here.
 
 The codebase is clean and well defended against common archiver attacks.
 The review found no critical remote exploit. It found 7 security concerns
-(2 medium, 5 low), 7 code issues (all low or minor), and 8 optimisation
-opportunities (4 high impact on specific workloads).
+(2 medium, 5 low), 7 code issues (all low or minor), 8 optimisation
+opportunities (4 high impact on specific workloads), and 7 improvements
+to the {C:train=auto} dictionary selection algorithm (D1-D7).
 
 {stable col=4 header sb b== i=3% w=94%:
 | ID | Category | Impact | Summary |
@@ -49,6 +50,13 @@ opportunities (4 high impact on specific workloads).
 | {ref t=#o6:O6} | Optimisation | Medium | Avoid repeated {C:path.Clean} and {C:strings.Split} in {C:fsutil} |
 | {ref t=#o7:O7} | Optimisation | Low | Small syscall, channel, and buffer savings across six packages |
 | {ref t=#o8:O8} | Optimisation | Low | {C:differ.walk} disables exclude pruning on disk when {C:--strip-components} is set |
+| {ref t=#d1:D1} | Auto-Dict | High (mixed trees) | Large and deduplicated files bias {C:netGain} and dilute dictionary samples |
+| {ref t=#d2:D2} | Auto-Dict | Medium ({C:--memory-limit}) | Initial sample budget assumes 1 MiB dictionary even when a small one wins |
+| {ref t=#d3:D3} | Auto-Dict | High (speed) | Flat curves and incompressible trees pay for speculative large candidates |
+| {ref t=#d4:D4} | Auto-Dict | Medium (speed) | {C:netGain > 0} accepts dictionaries with negligible payoff |
+| {ref t=#d5:D5} | Auto-Dict | Medium (small trees) | Bernoulli 1/4 {C:splitHeldOut} has high variance on small trees |
+| {ref t=#d6:D6} | Auto-Dict | Low (speed) | {C:trialSizes} tries candidates up to {C:total / 2} with too little training data |
+| {ref t=#d7:D7} | Auto-Dict | High (speed) | {C:zstdFactory.train} often runs a full second training pass to fit header overhead |
 }
 
 {section 1 bid=security: Security Concerns}
@@ -415,6 +423,122 @@ longer than disk paths. The walk then enters excluded directories on disk
 before {C:inScope} discards every entry inside them. On trees with large
 excluded directories (such as {C:node_modules} or {C:.git}), matching against
 the removed prefixes during the walk avoids unnecessary directory traversal.
+
+{section 1 bid=auto-dict: Auto-Dictionary Algorithm Review (train=auto)}
+
+The core design of {C:train=auto} in {C bc=./:src/internal/archive/dict.go} is
+sound: deterministic path-hash holdout validation avoids overfitting,
+independent seeds decouple holdout from budget selection, order-independent
+stopping keeps archive output independent of {C:-j}, and the memory model
+prevents OOM under {C:--memory-limit}. A focused review found seven
+weaknesses in sample selection, stopping rules, and trainer retries.
+
+{section 2 bid=d1: D1. Large and deduplicated files bias netGain and dilute samples (High on mixed trees)}
+
+Files: {C bc=./:src/internal/archive/dict.go:462,774,868}.
+
+{C:sampleTree} takes the first 32 KiB ({C:sampleSize}) of every regular file,
+including large files (for example 50 MiB) that gain almost nothing from a
+dictionary because zstd finds matches inside the file itself. Those prefixes
+consume sample budget and dilute dictionary space away from small files.
+
+In addition, {C:netGain} scales {C:(base - n)} by {C:total / heldBytes},
+assuming every file is compressed. Under default content deduplication,
+identical copies are compressed once and shared via {C:Data}, so repeated
+small files inflate {C:total} and can justify a large dictionary for a tiny
+compressed payload. Finally, {C:pickSamples} skips samples that exceed
+remaining budget and continues to smaller ones, packing small files into the
+tail of {C:trialBudget} and skewing the size mix of {C:held} relative to
+{C:total}.
+
+Fix: exclude or down-weight large files (above e.g. 128 KiB) during sampling
+and {C:total} accounting, and account for size distribution when packing
+{C:trialBudget}.
+
+{section 2 bid=d2: D2. --memory-limit sizes the initial sample budget for 1 MiB (Medium)}
+
+File: {C bc=./:src/internal/archive/dict.go:136-184}.
+
+For {C:train=auto}, {C:useDictionary} sets {C:largest = format.MaxDictSize}
+(1 MiB) before calling {C:fitInput}. Under {C:--memory-limit 256M}, a 1 MiB
+dictionary exceeds the limit on its own, so {C:fitInput} clamps {C:budget} to
+{C:trainFloor} (1 MiB). If {C:train=auto} then selects a 16 KiB or 64 KiB
+dictionary, {C:useDictionary} computes a larger {C:inputCap}, but
+{C:pick(samples, inputCap)} can only shrink {C:samples}, never grow them past
+the 1 MiB that was sampled.
+
+Fix: resample up to {C:inputCap} when the chosen size fits a larger sample
+budget than the initial 1 MiB estimate, or size the initial budget from
+{C:total} and the largest candidate that fits in {C:--memory-limit}.
+
+{section 2 bid=d3: D3. Speculative lookahead wastes work on flat and incompressible trees (High on speed)}
+
+File: {C bc=./:src/internal/archive/dict.go:477-537}.
+
+{C:bestTrial} stops after two consecutive misses ({C:misses == 2}), while
+{C:runTrials} launches up to {C:trialLookahead = 2} candidates ahead of
+{C:prefix}. Because training time roughly doubles with each power of 2, one
+speculative candidate past the stop point costs about as much CPU as all
+smaller candidates combined (explaining why the YAML benchmark in
+{C:doc/design.eml} took 4.4 times longer than a fixed 112 KiB dictionary).
+When the first candidate (4 KiB) has {C:net <= 0}, {C:bestTrial} still runs
+8 KiB and can launch 16 KiB before stopping.
+
+Fix: stop immediately if the first candidate (4 KiB) has {C:net <= 0}, and
+drop lookahead to 1 once {C:misses == 1} so no speculative candidate launches
+past a pending second miss.
+
+{section 2 bid=d4: D4. netGain > 0 accepts dictionaries with negligible payoff (Medium on speed)}
+
+File: {C bc=./:src/internal/archive/dict.go:529}.
+
+Any candidate with {C:t.net > 0} wins, even when it saves less than 0.5% on a
+large tree (such as the 232 MB Go benchmark in {C:doc/design.eml}: 0.4% saved
+at 14.3 s instead of 0.8 s without a dictionary) and still pays for the full
+{C:100 * size} final training pass.
+
+Fix: require a modest minimum net saving (for example at least 1% of
+{C:base * total / heldBytes} or at least {C:len(dict)} net gain, so the
+dictionary saves twice its own size) before accepting a dictionary.
+
+{section 2 bid=d5: D5. Bernoulli 1/4 splitHeldOut has high variance on small trees (Medium)}
+
+File: {C bc=./:src/internal/archive/dict.go:95-98,440-448}.
+
+{C:isHeldOut} holds out each file independently with probability 1/4. On a
+20-file tree, {C:Binomial(20, 0.25)} has a meaningful chance of holding out
+0, 1, or 2 files (causing noisy {C:netGain} or triggering
+{C:nothingToMeasure} by hash luck) or 8 or more files (starving training).
+
+Fix: sort samples by {C:mixKey(s.key, seedHeldOut)} (breaking ties by path)
+and take an exact 1-in-4 slice (for example every 4th sample). This stays
+deterministic and order-independent while eliminating variance on small trees.
+
+{section 2 bid=d6: D6. trialSizes tries candidates up to total / 2 (Low on speed)}
+
+File: {C bc=./:src/internal/archive/dict.go:454-459}.
+
+{C:trialSizes} generates candidates up to {C:2 * size <= total}. Because
+{C:heldOut = 4} removes 25% of samples, the largest candidate trains on at
+most {C:1.5 * size} bytes (far below {C:trialFactor = 20 * size}), which
+rarely generalizes.
+
+Fix: cap candidates at {C:size <= total / 8} (or a fraction of
+{C:trainingBytes}) to skip futile top-end trials on small trees.
+
+{section 2 bid=d7: D7. zstdFactory.train often pays for a full second training pass (High on speed)}
+
+File: {C bc=./:src/internal/codec/zstd.go:520-538}.
+
+{C:dict.BuildZstdDict} treats {C:MaxDictSize} as the content size and prepends
+the zstd dictionary header and entropy tables (typically 100 to 250 bytes).
+Starting at {C:content := size} therefore produces {C:len(out) > size}
+whenever the trainer fills the dictionary, forcing a full second call to
+{C:buildZstdDict}.
+
+Fix: start at {C:content := size - 256} (when {C:size >= zstdTrainMin + 256})
+so the first pass fits within {C:size} in almost every run, nearly halving
+training time when dictionaries reach their size cap.
 
 {section 1 bid=sound: Areas Reviewed With No New Defects}
 
