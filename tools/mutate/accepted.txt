@@ -992,7 +992,12 @@ src/internal/codec/zstd.go: zstdFactory.trainOnce: if false: err != nil || got !
 src/internal/codec/zstd.go: zstdFactory.trainOnce: operator: || → &&
 	Equivalent. See the entry above.
 src/internal/codec/zstd.go: parseSize: if false: i == 0 → false
-	Equivalent. Atoi of the empty string fails, with the same error.
+	Equivalent. ParseInt of the empty string fails, with the same error.
+src/internal/codec/zstd.go: parseSize: if false: n > math.MaxInt → false
+	Another platform: 32-bit targets. On 64-bit, n is at most 1<<60, below
+	math.MaxInt.
+src/internal/codec/zstd.go: parseSize: operator: > → >= #2
+	Another platform: 32-bit targets. See the entry above.
 
 # --- cli (with the operational tests: -tags operational -test ./src/internal/cli,./src/operational) ---
 

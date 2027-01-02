@@ -1353,3 +1353,7 @@ but no version of eictar writes one.
   `runtime.KeepAlive(p)` after `unix.Syscall` in `meta/sys_freebsd.go`
   `mkfifoat`; and refused `Generation == math.MaxUint64` in `OpenAppend` and
   `CompactArchive` to prevent generation wraparound to 0. No format change.
+- Bug fix I4 (from `doc/gemini-review.eml`, 32-bit): `parseSize` in
+  `codec/zstd.go` now parses into `int64` via `strconv.ParseInt` and checks
+  `math.MaxInt` before converting to `int`, so `1<<40` no longer overflows
+  `int` at compile time on 32-bit targets (`386`, `arm`). No format change.

@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -313,8 +314,15 @@ func TestTrainSizeEdges(t *testing.T) {
 // TestParseSizeEdges: a 0 among the digits, and the bound against a shift
 // that wraps.
 func TestParseSizeEdges(t *testing.T) {
-	for in, want := range map[string]int{"10K": 10 << 10, "1099511627776": 1 << 40, "100": 100} {
-		if got, err := parseSize(in); err != nil || got != want {
+	for in, want := range map[string]int64{"10K": 10 << 10, "1099511627776": 1 << 40, "100": 100} {
+		got, err := parseSize(in)
+		if want > int64(math.MaxInt) {
+			if err == nil {
+				t.Errorf("parseSize(%q) = %d, want overflow error on 32-bit", in, got)
+			}
+			continue
+		}
+		if err != nil || int64(got) != want {
 			t.Errorf("parseSize(%q) = %d, %v; want %d", in, got, err, want)
 		}
 	}

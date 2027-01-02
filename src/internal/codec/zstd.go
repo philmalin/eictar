@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -631,7 +632,7 @@ func parseSize(s string) (int, error) {
 	if i == 0 {
 		return 0, fmt.Errorf("%q is not a size", s)
 	}
-	n, err := strconv.Atoi(s[:i])
+	n, err := strconv.ParseInt(s[:i], 10, 64)
 	if err != nil || n > 1<<40 {
 		// The bound keeps a shift below from wrapping into the range.
 		return 0, fmt.Errorf("%q is not a size", s)
@@ -645,5 +646,8 @@ func parseSize(s string) (int, error) {
 	default:
 		return 0, fmt.Errorf("%q has an unknown unit", s)
 	}
-	return n, nil
+	if n > math.MaxInt {
+		return 0, fmt.Errorf("%q is not a size", s)
+	}
+	return int(n), nil
 }

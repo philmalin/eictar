@@ -3027,6 +3027,13 @@ not run a second time; added <code>runtime.KeepAlive(p)</code> after
 <code>Generation == math.MaxUint64</code> in <code>OpenAppend</code> and
 <code>CompactArchive</code> to prevent generation wraparound to 0. No
 format change.</li>
+<li>Bug fix I4 (from <code>doc/gemini-review.eml</code>, 32-bit):
+<code>parseSize</code> in <code>codec/zstd.go</code> now parses into
+<code>int64</code> via <code>strconv.ParseInt</code> and checks
+<code>math.MaxInt</code> before converting to <code>int</code>, so
+<code>1&lt;&lt;40</code> no longer overflows <code>int</code> at compile
+time on 32-bit targets (<code>386</code>, <code>arm</code>). No format
+change.</li>
 </ul>
 </body>
 </html>
