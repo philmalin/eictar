@@ -3016,6 +3016,17 @@ clarified the <code>makeStage</code> refusal messages in
 group/other mode bits and noting parent default POSIX ACLs as a possible
 cause) and documented the fail-closed default-ACL behavior in
 <code>doc/design.eml</code> §7.7. No format change.</li>
+<li>Bug fixes I6 (from <code>doc/gemini-review.eml</code>): guarded
+<code>m.Digest[:8]</code> with <code>len(m.Digest) &gt;= 8</code> for
+shared-content members in <code>cli/ops.go</code>
+<code>longColumns</code>; cleared <code>d.scratch = nil</code> after the
+normal close in <code>archive/diff.go</code> so the deferred close does
+not run a second time; added <code>runtime.KeepAlive(p)</code> after
+<code>unix.Syscall</code> in <code>meta/sys_freebsd.go</code>
+<code>mkfifoat</code>; and refused
+<code>Generation == math.MaxUint64</code> in <code>OpenAppend</code> and
+<code>CompactArchive</code> to prevent generation wraparound to 0. No
+format change.</li>
 </ul>
 </body>
 </html>

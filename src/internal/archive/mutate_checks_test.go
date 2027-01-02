@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -799,4 +800,34 @@ func TestRepairReusesUnlockedKeys(t *testing.T) {
 		t.Fatalf("Open after repair: %v", err)
 	}
 	r2.Close()
+}
+
+// TestMaxGenerationRefused checks that OpenAppend and CompactArchive refuse
+// an archive at Generation == math.MaxUint64 instead of wrapping to 0
+// (doc/gemini-review.eml I6).
+func TestMaxGenerationRefused(t *testing.T) {
+	path := copyArchive(t, mkArchive(t, mutTree(t), false, "t"))
+	r, err := Open(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hdr := r.Header()
+	tr := r.Trailer()
+	index := *r.index
+	r.Close()
+
+	tr.Generation = math.MaxUint64
+	index.Generation = math.MaxUint64
+	enc, err := index.Encode(format.EncodeOptions{Compress: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeForgedIndex(t, path, tr, hdr, enc.Bytes)
+
+	if _, err := OpenAppend(path, Options{Codec: "none"}, OpenOptions{}); !errors.Is(err, format.ErrCorruptIndex) {
+		t.Errorf("OpenAppend at MaxUint64 = %v, want ErrCorruptIndex", err)
+	}
+	if _, err := CompactArchive(CompactConfig{Archive: path, Recompress: &RecompressConfig{Codec: "none"}}); !errors.Is(err, format.ErrCorruptIndex) {
+		t.Errorf("CompactArchive at MaxUint64 = %v, want ErrCorruptIndex", err)
+	}
 }

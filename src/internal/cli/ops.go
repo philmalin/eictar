@@ -491,7 +491,9 @@ func longColumns(l *archive.Listing, m *format.Member, detail bool) []string {
 	if m.Data != 0 {
 		// It stores nothing: the blob is its owner's (doc/design.eml 4.3).
 		// The digest stays, so that equal content shows as equal.
-		digest = hex.EncodeToString(m.Digest[:8])
+		if len(m.Digest) >= 8 {
+			digest = hex.EncodeToString(m.Digest[:8])
+		}
 	} else if m.Type.HasPayload() {
 		stored = strconv.FormatUint(m.Length, 10)
 		saved = savedPercent(m.PayloadSize(), m.Length)

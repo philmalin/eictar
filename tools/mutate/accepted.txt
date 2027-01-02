@@ -1024,6 +1024,8 @@ src/internal/cli/ops.go: runListCodecs: operator: != → ==
 src/internal/cli/ops.go: longColumns: operator: >= → >
 	Equivalent. Validate requires a digest of 32 bytes on each member with
 	content, so a digest of exactly 8 bytes does not occur.
+src/internal/cli/ops.go: longColumns: operator: >= → > #2
+	Equivalent. See the entry above.
 src/internal/cli/ops.go: modeString: operator: < → <=
 	Equivalent. At i = 9 the bit is 1 << (8 - 9) as a uint, which is 0, so
 	the extra pass changes nothing.

@@ -15,6 +15,7 @@ import (
 	"hash"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -303,6 +304,10 @@ func OpenAppend(path string, opt Options, open OpenOptions) (*Writer, error) {
 	if err := r.load(open); err != nil {
 		r.Close()
 		return nil, err
+	}
+	if r.tr.Generation == math.MaxUint64 {
+		r.Close()
+		return nil, fmt.Errorf("%s: %w: archive is at the maximum generation", path, format.ErrCorruptIndex)
 	}
 
 	// Every write goes through the file position, and O_RDWR starts it at

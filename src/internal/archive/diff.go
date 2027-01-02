@@ -237,7 +237,11 @@ func DiffArchive(cfg DiffConfig) (DiffResult, error) {
 		if d.scratch, err = newScratch(cfg, r, base, sortedKeys(roots)); err != nil {
 			return res, err
 		}
-		defer d.scratch.close() // after an error; the normal path closes it below
+		defer func() {
+			if d.scratch != nil {
+				d.scratch.close()
+			}
+		}()
 	}
 
 	d.startWorkers()
@@ -248,6 +252,7 @@ func DiffArchive(cfg DiffConfig) (DiffResult, error) {
 		if err := d.scratch.close(); err != nil {
 			d.fail(err)
 		}
+		d.scratch = nil
 	}
 	if walkErr != nil {
 		return res, walkErr

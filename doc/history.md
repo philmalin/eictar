@@ -1346,3 +1346,10 @@ but no version of eictar writes one.
   mismatch from group/other mode bits and noting parent default POSIX ACLs as
   a possible cause) and documented the fail-closed default-ACL behavior in
   `doc/design.eml` §7.7. No format change.
+- Bug fixes I6 (from `doc/gemini-review.eml`): guarded `m.Digest[:8]` with
+  `len(m.Digest) >= 8` for shared-content members in `cli/ops.go`
+  `longColumns`; cleared `d.scratch = nil` after the normal close in
+  `archive/diff.go` so the deferred close does not run a second time; added
+  `runtime.KeepAlive(p)` after `unix.Syscall` in `meta/sys_freebsd.go`
+  `mkfifoat`; and refused `Generation == math.MaxUint64` in `OpenAppend` and
+  `CompactArchive` to prevent generation wraparound to 0. No format change.

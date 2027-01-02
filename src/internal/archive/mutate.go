@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -392,6 +393,9 @@ func CompactArchive(cfg CompactConfig) (CompactResult, error) {
 	}
 	if err := openedAsSeen(path, before, opened); err != nil {
 		return res, err
+	}
+	if r.tr.Generation == math.MaxUint64 {
+		return res, fmt.Errorf("%s: %w: archive is at the maximum generation", cfg.Archive, format.ErrCorruptIndex)
 	}
 
 	res.OldSize = r.size

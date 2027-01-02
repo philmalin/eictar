@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"runtime"
 	"syscall"
 	"unsafe"
 
@@ -30,6 +31,7 @@ func mkfifoat(dirfd int, name string, mode uint32) error {
 		return err
 	}
 	_, _, errno := unix.Syscall(unix.SYS_MKFIFOAT, uintptr(dirfd), uintptr(unsafe.Pointer(p)), uintptr(mode))
+	runtime.KeepAlive(p)
 	if errno != 0 {
 		return errno
 	}
