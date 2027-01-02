@@ -610,7 +610,7 @@ func TestDereferenceFollowsLinks(t *testing.T) {
 
 func TestDereferenceDetectsLoops(t *testing.T) {
 	tree := testutil.NewTree(t)
-	tree.Dir("tree", 0o755).Dir("tree/sub", 0o755)
+	tree.Dir("tree", 0o755).Dir("tree/sub", 0o755).Text("tree/a.txt", 0o644, "hi")
 	tree.Symlink("tree/sub/loop", "..")
 
 	_, err := CreateArchive(CreateConfig{
@@ -623,10 +623,13 @@ func TestDereferenceDetectsLoops(t *testing.T) {
 	if err == nil {
 		t.Fatal("a symlink loop was followed without complaint")
 	}
-	// The walk names the loop. A walk that did not see it would fail later,
-	// on a path too long, with "loop" in the path but not this.
+	// The walk names the loop on the first link, without traversing tree a
+	// second time (doc/gemini-review.eml I7).
 	if !strings.Contains(err.Error(), "symlink loop: ") || !strings.Contains(err.Error(), "leads back to") {
 		t.Errorf("error = %v, want it to name the loop", err)
+	}
+	if strings.Contains(err.Error(), filepath.Join("loop", "sub")) {
+		t.Errorf("error = %v, traversed the ancestor a second time before detecting the loop", err)
 	}
 }
 

@@ -3038,6 +3038,13 @@ change.</li>
 <code>(key ^ seed) +   0x9e3779b97f4a7c15</code> in <code>mixKey</code>
 (<code>archive/dict.go</code>) so operator precedence matches standard
 splitmix64 and its comment. No format change.</li>
+<li>Bug fix I7 (from <code>doc/gemini-review.eml</code>): under
+<code>-h</code> (<code>--dereference</code>), <code>walker.walk</code>
+(<code>archive/walk.go</code>) now records every entered directory’s
+resolved path in <code>w.entered</code>, not only directories reached
+through a symlink, so a symlink pointing back to a real ancestor
+directory is caught on the first link without traversing the ancestor a
+second time. No format change.</li>
 </ul>
 </body>
 </html>

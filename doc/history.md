@@ -1360,3 +1360,8 @@ but no version of eictar writes one.
 - Bug fix I3 (from `doc/gemini-review.eml`): parenthesized `(key ^ seed) +
   0x9e3779b97f4a7c15` in `mixKey` (`archive/dict.go`) so operator precedence
   matches standard splitmix64 and its comment. No format change.
+- Bug fix I7 (from `doc/gemini-review.eml`): under `-h` (`--dereference`),
+  `walker.walk` (`archive/walk.go`) now records every entered directory's
+  resolved path in `w.entered`, not only directories reached through a symlink,
+  so a symlink pointing back to a real ancestor directory is caught on the
+  first link without traversing the ancestor a second time. No format change.

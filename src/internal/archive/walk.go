@@ -383,9 +383,11 @@ func (w *walker) walk(dir srcDir, name, src, rel string, top bool) error {
 		return nil
 	}
 
-	if e.Followed {
-		// Following a directory link can loop. Resolve it and refuse to enter
-		// a directory already on the current path.
+	if w.opt.dereference {
+		// Following a directory link under -h can loop back to an ancestor
+		// directory, including a real directory walked directly. Record every
+		// entered directory's resolved path so a loop is caught on the first
+		// link rather than after one extra traversal (doc/gemini-review.eml I7).
 		real, err := srcPaths.EvalSymlinks(src)
 		if err != nil {
 			return w.fail(src, top, fmt.Errorf("resolving %s: %w", src, err))
