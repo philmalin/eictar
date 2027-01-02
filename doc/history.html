@@ -3034,6 +3034,10 @@ format change.</li>
 <code>1&lt;&lt;40</code> no longer overflows <code>int</code> at compile
 time on 32-bit targets (<code>386</code>, <code>arm</code>). No format
 change.</li>
+<li>Bug fix I3 (from <code>doc/gemini-review.eml</code>): parenthesized
+<code>(key ^ seed) +   0x9e3779b97f4a7c15</code> in <code>mixKey</code>
+(<code>archive/dict.go</code>) so operator precedence matches standard
+splitmix64 and its comment. No format change.</li>
 </ul>
 </body>
 </html>

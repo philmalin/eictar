@@ -1357,3 +1357,6 @@ but no version of eictar writes one.
   `codec/zstd.go` now parses into `int64` via `strconv.ParseInt` and checks
   `math.MaxInt` before converting to `int`, so `1<<40` no longer overflows
   `int` at compile time on 32-bit targets (`386`, `arm`). No format change.
+- Bug fix I3 (from `doc/gemini-review.eml`): parenthesized `(key ^ seed) +
+  0x9e3779b97f4a7c15` in `mixKey` (`archive/dict.go`) so operator precedence
+  matches standard splitmix64 and its comment. No format change.
