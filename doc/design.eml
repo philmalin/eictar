@@ -536,7 +536,10 @@ in the limit, for the largest dictionary that the size can give (the size of
 more than the budget without a limit. For {C:train=auto}, each candidate
 trains on the input that fits for its own size, with the budget held and two
 candidates at once, and the final training takes the input that fits for the
-chosen size. While it trains, the writer sets the soft memory limit of the Go
+chosen size. When the chosen size allows a larger sample budget than the
+initial 1 MiB estimate and the files have more data, the writer resamples up
+to that budget for the final training. While it trains, the writer sets the
+soft memory limit of the Go
 runtime to the memory that the fits accepted: the budget held, plus the larger
 of the final training and two trainers of the candidates, plus the memory in
 use apart from the samples, and at least {C:--memory-limit}. When every fit

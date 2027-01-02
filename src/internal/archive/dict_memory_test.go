@@ -267,3 +267,59 @@ func TestTrialCapUsesTheCandidateSize(t *testing.T) {
 		t.Errorf("a candidate of 128 KiB trained on %d bytes (%v), want from %d to 700 KiB, not %d", got, inputOf, trainFloor/2, trialFactor*(128<<10))
 	}
 }
+
+// TestAutoResamplesForSmallerDictUnderLimit: under --memory-limit 256M, the
+// initial train=auto budget is clamped to trainFloor for a 1 MiB dictionary.
+// When train=auto chooses a smaller dictionary whose full sample budget fits
+// in 256 MiB, useDictionary resamples up to that budget instead of staying
+// stuck at trainFloor (doc/gemini-review.eml D2).
+func TestAutoResamplesForSmallerDictUnderLimit(t *testing.T) {
+	savedTrain, savedEnc := trainDict, trialEncoder
+	t.Cleanup(func() { trainDict, trialEncoder = savedTrain, savedEnc })
+	// Only 16 KiB saves enough to win; larger candidates save no more.
+	trialEncoder = func(_ string, _ codec.Params, o codec.EncoderOptions) (codec.Encoder, error) {
+		capped := o.Dict
+		if len(capped) > 16<<10 {
+			capped = capped[:16<<10]
+		}
+		return shrinkEncoder{capped}, nil
+	}
+	var finalInput int
+	trainDict = func(_ string, _ codec.Params, in [][]byte, size int, id uint32) ([]byte, error) {
+		n := 0
+		for _, b := range in {
+			n += len(b)
+		}
+		if id != trialID {
+			finalInput = n
+			return nil, errors.New("stopped at final train")
+		}
+		return make([]byte, size), nil
+	}
+
+	all := blockSamples(1000, 4<<10) // 4 MiB total
+	allTotal := sampleBytes(all)
+	var budgets []int
+	sampler := func(b int) ([]sample, int, error) {
+		budgets = append(budgets, b)
+		return pick(all, b), allTotal, nil
+	}
+
+	w := &Writer{codecName: "zstd", params: codec.Params{"train": "auto"}, concurrency: 1, memoryLimit: 256 << 20}
+	rep := &recordingReporter{}
+	if err := w.useDictionary(sampler, rep.Warn); err != nil {
+		t.Fatal(err)
+	}
+	wantBudget := sampleFactor * (16 << 10)
+	if len(budgets) != 2 || budgets[0] != trainFloor || budgets[1] != wantBudget {
+		t.Fatalf("sampler budgets = %v, want [%d %d]", budgets, trainFloor, wantBudget)
+	}
+	if finalInput != wantBudget {
+		t.Errorf("final training input = %d, want %d", finalInput, wantBudget)
+	}
+	for _, m := range rep.warnings {
+		if strings.Contains(m, "the memory limit leaves") {
+			t.Errorf("unexpected memory-limit cut warning: %q", m)
+		}
+	}
+}

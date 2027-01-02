@@ -183,6 +183,18 @@ func (w *Writer) useDictionary(sampler func(budget int) ([]sample, int, error), 
 		}); err != nil {
 			return err
 		}
+		if inputCap > budget && total > budget {
+			// The initial budget was sized for MaxDictSize under
+			// --memory-limit, so it may be smaller than what the chosen
+			// dictionary size can afford. Resample up to inputCap so the
+			// final training sees the full sample set that fits in memory
+			// (doc/gemini-review.eml D2).
+			samples = nil
+			if samples, total, err = sampler(inputCap); err != nil {
+				return err
+			}
+			budget = inputCap
+		}
 		samples = pick(samples, inputCap)
 	}
 	// The limit cut the samples when it allows less than the dictionary

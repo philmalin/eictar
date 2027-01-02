@@ -1373,3 +1373,10 @@ but no version of eictar writes one.
   (`m.Data != 0`); and `pickSamples` stops at the first sample that exceeds
   remaining budget once non-empty so tail packing does not skew the sample size
   distribution. No format change.
+- Auto-dictionary improvement D2 (from `doc/gemini-review.eml`): under
+  `--memory-limit`, when `train=auto` chooses a dictionary size whose sample
+  budget (`inputCap`) is larger than the initial `MaxDictSize`-based `budget`
+  and the tree has more than `budget` bytes of small files, `useDictionary`
+  drops the initial samples and resamples up to `inputCap` before final
+  training (instead of clamping to the initial `trainFloor` and emitting a
+  spurious memory-limit cut warning). No format change.

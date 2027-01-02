@@ -3056,6 +3056,16 @@ skips shared-content members (<code>m.Data != 0</code>); and
 <code>pickSamples</code> stops at the first sample that exceeds
 remaining budget once non-empty so tail packing does not skew the sample
 size distribution. No format change.</li>
+<li>Auto-dictionary improvement D2 (from
+<code>doc/gemini-review.eml</code>): under <code>--memory-limit</code>,
+when <code>train=auto</code> chooses a dictionary size whose sample
+budget (<code>inputCap</code>) is larger than the initial
+<code>MaxDictSize</code>-based <code>budget</code> and the tree has more
+than <code>budget</code> bytes of small files,
+<code>useDictionary</code> drops the initial samples and resamples up to
+<code>inputCap</code> before final training (instead of clamping to the
+initial <code>trainFloor</code> and emitting a spurious memory-limit cut
+warning). No format change.</li>
 </ul>
 </body>
 </html>
