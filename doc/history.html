@@ -3004,6 +3004,12 @@ command-line <code>scoped</code> validation table in
 <code>cli/options.go</code> so typing them on operations that ignore
 them returns exit 2, while values from configuration files remain
 ignored cleanly. No format change.</li>
+<li>Bug fix I2 (from <code>doc/gemini-review.eml</code>):
+<code>sampleTree</code> in <code>archive/dict.go</code> now keys
+<code>picked</code> by exact stored path (<code>map[string]bool</code>)
+instead of 64-bit FNV-1a hash (<code>map[uint64]bool</code>), avoiding
+both hash-collision ambiguity and re-hashing every path on the second
+walk. No format change.</li>
 </ul>
 </body>
 </html>

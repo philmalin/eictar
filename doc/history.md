@@ -1337,3 +1337,7 @@ but no version of eictar writes one.
   `cli/options.go` so typing them on operations that ignore them returns exit
   2, while values from configuration files remain ignored cleanly. No format
   change.
+- Bug fix I2 (from `doc/gemini-review.eml`): `sampleTree` in `archive/dict.go`
+  now keys `picked` by exact stored path (`map[string]bool`) instead of 64-bit
+  FNV-1a hash (`map[uint64]bool`), avoiding both hash-collision ambiguity and
+  re-hashing every path on the second walk. No format change.

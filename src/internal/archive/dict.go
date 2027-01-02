@@ -785,18 +785,17 @@ func sampleTree(w *Writer, cfg CreateConfig, budget int) ([]sample, int, error) 
 		cands = append(cands, candidate{e.Stored, pathKey(e.Stored), n})
 		total += n
 	})
-	picked := map[uint64]bool{}
+	picked := map[string]bool{}
 	for _, i := range pickSamples(cands, budget) {
-		picked[cands[i].key] = true
+		picked[cands[i].path] = true
 	}
 
 	var samples []sample
 	walkFiles(func(e entry, n int) {
-		key := pathKey(e.Stored)
-		if !picked[key] {
+		if !picked[e.Stored] {
 			return
 		}
-		delete(picked, key) // a path that the walk gives again is read once
+		delete(picked, e.Stored) // a path that the walk gives again is read once
 		// As the capture does: a link put there after the walk is not
 		// followed, or its target would go into the dictionary.
 		f, err := openWalked(e)
