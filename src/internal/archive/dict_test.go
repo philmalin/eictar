@@ -316,7 +316,7 @@ func TestSplitHeldOutKeepsEveryKind(t *testing.T) {
 			t.Errorf("%s has the kinds %v, want all four", name, kinds)
 		}
 	}
-	if len(held)+len(training) != len(samples) || len(held) < 60 || len(held) > 140 {
+	if len(held) != len(samples)/heldOut || len(training) != len(samples)-len(held) {
 		t.Errorf("%d held out and %d for training, of %d", len(held), len(training), len(samples))
 	}
 }

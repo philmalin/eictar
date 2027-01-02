@@ -102,12 +102,6 @@ func mixKey(key, seed uint64) uint64 {
 	return z ^ z>>31
 }
 
-// isHeldOut reports whether the key falls in the bottom 1/heldOut of the
-// range, once mixed with the seed of the held-out set.
-func isHeldOut(key uint64) bool {
-	return mixKey(key, seedHeldOut) < 1<<64/heldOut
-}
-
 // dataOf is the content of the samples.
 func dataOf(samples []sample) [][]byte {
 	out := make([][]byte, len(samples))
@@ -463,13 +457,35 @@ var (
 	trialEncoder = codec.NewEncoderWith
 )
 
-// splitHeldOut divides the samples: those with a key in the bottom 1/heldOut
-// of the range, once mixed with a seed, are held out, and the others are for
-// training. The order of the samples does not matter, and the order of each
-// part is that of samples.
+// splitHeldOut divides the samples into training and held-out sets: the
+// bottom len(samples)/heldOut samples by mixKey(s.key, seedHeldOut) (ties
+// broken by path) are held out, and the rest are for training. This is
+// deterministic, independent of input order, and eliminates small-tree
+// variance compared to an independent Bernoulli split (doc/gemini-review.eml D5).
+// The order of each returned part preserves the order of samples.
 func splitHeldOut(samples []sample) (training, held []sample) {
-	for _, s := range samples {
-		if isHeldOut(s.key) {
+	nHeld := len(samples) / heldOut
+	if nHeld == 0 {
+		return slices.Clone(samples), nil
+	}
+	order := make([]int, len(samples))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortFunc(order, func(a, b int) int {
+		if c := cmp.Compare(mixKey(samples[a].key, seedHeldOut), mixKey(samples[b].key, seedHeldOut)); c != 0 {
+			return c
+		}
+		return cmp.Compare(samples[a].path, samples[b].path)
+	})
+	isHeld := make([]bool, len(samples))
+	for _, idx := range order[:nHeld] {
+		isHeld[idx] = true
+	}
+	training = make([]sample, 0, len(samples)-nHeld)
+	held = make([]sample, 0, nHeld)
+	for i, s := range samples {
+		if isHeld[i] {
 			held = append(held, s)
 		} else {
 			training = append(training, s)

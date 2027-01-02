@@ -2143,9 +2143,9 @@ random data, and mixtures of small and large files. The results:</div>
 default form (<a href = "#compression-selection">§10.2</a>). The writer:</div>
 <ol>
   <li style="padding-left:0.5em;"><div class="par" style="margin-top:0.10em;">
-    Holds out about one sample in four, those with a hash of the archive path in
-    the lowest quarter of the range. The trainer does not see these. A sample
-    that the trainer saw makes a large dictionary look better than it is.
+    Holds out one sample in four, the lowest quarter by a hash of the archive
+    path (breaking ties by path). The trainer does not see these. A sample that
+    the trainer saw makes a large dictionary look better than it is.
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">

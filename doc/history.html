@@ -3079,6 +3079,13 @@ requires the winning candidate’s net gain to be at least 1%
 without a dictionary (<code>base * total / heldBytes</code>), skipping
 the full <code>100 * size</code> final training pass when the payoff is
 negligible. No format change.</li>
+<li>Auto-dictionary improvement D5 (from
+<code>doc/gemini-review.eml</code>): replaced the independent Bernoulli
+1/4 <code>splitHeldOut</code> with a deterministic exact 1-in-4 split
+(<code>len(samples)/heldOut</code> lowest samples by
+<code>mixKey(s.key, seedHeldOut)</code>, breaking ties by path) to
+eliminate small-tree split variance while remaining order-independent.
+No format change.</li>
 </ul>
 </body>
 </html>

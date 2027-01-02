@@ -1390,3 +1390,8 @@ but no version of eictar writes one.
   least 1% (`trialMinSaving = 0.01`) of the estimated compressed size without
   a dictionary (`base * total / heldBytes`), skipping the full `100 * size`
   final training pass when the payoff is negligible. No format change.
+- Auto-dictionary improvement D5 (from `doc/gemini-review.eml`): replaced the
+  independent Bernoulli 1/4 `splitHeldOut` with a deterministic exact 1-in-4
+  split (`len(samples)/heldOut` lowest samples by `mixKey(s.key, seedHeldOut)`,
+  breaking ties by path) to eliminate small-tree split variance while remaining
+  order-independent. No format change.

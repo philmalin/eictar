@@ -118,11 +118,20 @@ func TestTrialParts(t *testing.T) {
 		samples = append(samples, newSample(fmt.Sprintf("p%d", i), []byte{byte(i)}))
 	}
 	training, held := splitHeldOut(samples)
-	if got := samplePaths(held); !slices.Equal(got, []string{"p3", "p4", "p5", "p7"}) {
-		t.Errorf("held out %v", got)
+	if len(held) != len(samples)/heldOut || len(training) != len(samples)-len(held) {
+		t.Fatalf("split counts: %d held, %d training of %d", len(held), len(training), len(samples))
 	}
-	if got := samplePaths(training); !slices.Equal(got, []string{"p0", "p1", "p2", "p6"}) {
-		t.Errorf("training %v", got)
+	// Reversing the input order selects the exact same held-out paths
+	// (doc/gemini-review.eml D5).
+	rev := slices.Clone(samples)
+	slices.Reverse(rev)
+	_, revHeld := splitHeldOut(rev)
+	gotHeld := samplePaths(held)
+	gotRev := samplePaths(revHeld)
+	slices.Sort(gotHeld)
+	slices.Sort(gotRev)
+	if !slices.Equal(gotHeld, gotRev) {
+		t.Errorf("order-dependent held out: %v vs %v", gotHeld, gotRev)
 	}
 
 	for _, tc := range []struct {
@@ -710,12 +719,7 @@ func TestChooseDictSizeWithNothingHeldOut(t *testing.T) {
 		return saved(n, p, samples, size, id)
 	}
 	all, _ := jsonSamples()
-	var samples []sample
-	for _, s := range all {
-		if !isHeldOut(s.key) && len(samples) < heldOut-1 {
-			samples = append(samples, s)
-		}
-	}
+	samples := all[:heldOut-1]
 	w := &Writer{codecName: "zstd", params: codec.Params{"train": "on"}, concurrency: 1}
 	if size, err := w.chooseDictSize(samples, 1<<20, sampleFactor*format.MaxDictSize); size != 0 || err != nil || trained != 0 {
 		t.Errorf("%d, %v, %d candidates trained; want none", size, err, trained)
