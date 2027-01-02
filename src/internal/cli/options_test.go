@@ -957,3 +957,65 @@ func TestDestinationHintNamesCOnlyWhereItWorks(t *testing.T) {
 		t.Errorf("-c -d: %v, want an error with -C", err)
 	}
 }
+
+// TestTuningFlagsScopedToOperations checks that --workers, --memory-limit,
+// --chunk-size, --spill-threshold, --keep-going, and --progress are refused
+// when typed on operations that ignore them, accepted where used, and still
+// ignored cleanly when set in a configuration file (doc/gemini-review.eml I5).
+func TestTuningFlagsScopedToOperations(t *testing.T) {
+	refused := [][]string{
+		{"-tf", "a", "--workers", "2"},
+		{"-tf", "a", "--memory-limit", "64M"},
+		{"-tf", "a", "--chunk-size", "1M"},
+		{"-tf", "a", "--spill-threshold", "1M"},
+		{"-tf", "a", "--keep-going"},
+		{"-tf", "a", "--progress"},
+		{"--info", "-f", "a", "--keep-going"},
+		{"--info", "-f", "a", "--progress"},
+		{"--delete", "-f", "a", "--workers", "2", "p"},
+		{"--repair", "-f", "a", "--progress"},
+		{"--compact", "-f", "a", "--workers", "2"},
+		{"--compact", "-f", "a", "--memory-limit", "64M"},
+		{"--compact", "-f", "a", "--chunk-size", "1M"},
+		{"--compact", "-f", "a", "--spill-threshold", "1M"},
+		{"--compact", "-f", "a", "--keep-going"},
+		{"-xf", "a", "--chunk-size", "1M"},
+		{"-xf", "a", "--spill-threshold", "1M"},
+		{"--verify", "-f", "a", "--keep-going"},
+		{"--diff", "-f", "a", "--memory-limit", "64M"},
+		{"--encrypt-archive", "-f", "a", "--chunk-size", "1M"},
+		{"--encrypt-archive", "-f", "a", "--keep-going"},
+		{"--change-passphrase", "-f", "a", "--workers", "2"},
+	}
+	for _, argv := range refused {
+		if err := parseErr(t, argv...); err == nil {
+			t.Errorf("Parse(%v) succeeded, want usage error", argv)
+		}
+	}
+
+	accepted := [][]string{
+		{"-cf", "a", "-j", "2", "--memory-limit", "64M", "--chunk-size", "1M", "--spill-threshold", "1M", "--keep-going", "--progress", "p"},
+		{"-xf", "a", "-j", "2", "--memory-limit", "64M", "--keep-going", "--progress"},
+		{"--verify", "-f", "a", "-j", "2", "--memory-limit", "64M", "--progress"},
+		{"--diff", "-f", "a", "-j", "2", "--keep-going", "--progress"},
+		{"--diff-extract", "-f", "a", "-j", "2", "--memory-limit", "64M", "--keep-going", "--progress"},
+		{"--compact", "-f", "a", "--progress"},
+		{"--compact", "-f", "a", "--recompress", "zstd", "-j", "2", "--memory-limit", "64M", "--chunk-size", "1M", "--spill-threshold", "1M", "--progress"},
+		{"--change-passphrase", "-f", "a", "--progress"},
+		{"--encrypt-archive", "-f", "a", "-j", "2", "--memory-limit", "64M", "--progress"},
+	}
+	for _, argv := range accepted {
+		if err := parseErr(t, argv...); err != nil {
+			t.Errorf("Parse(%v) = %v, want accepted", argv, err)
+		}
+	}
+
+	// From a configuration file, unused tuning options are still ignored cleanly.
+	home := t.TempDir()
+	writeConfig(t, filepath.Join(home, ".eictarrc"),
+		"workers = 4\nmemory-limit = 64M\nchunk-size = 1M\nspill-threshold = 1M\nkeep-going = true\nprogress = true\n")
+	withEnv(t, home)
+	if o := mustParse(t, "-tf", "a"); o.Op != OpList {
+		t.Errorf("-t with config tuning options: op = %v", o.Op)
+	}
+}

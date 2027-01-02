@@ -2996,6 +2996,14 @@ returning unrelated errors such as <code>ENOSPC</code> or
 <code>EACCES</code> directly; and ignores a post-link
 <code>os.Remove</code> failure once <code>newpath</code> is already
 committed. No format change.</li>
+<li>Bug fix I5 (from <code>doc/gemini-review.eml</code>): added
+<code>--workers</code>, <code>--memory-limit</code>,
+<code>--chunk-size</code>, <code>--spill-threshold</code>,
+<code>--keep-going</code>, and <code>--progress</code> to the
+command-line <code>scoped</code> validation table in
+<code>cli/options.go</code> so typing them on operations that ignore
+them returns exit 2, while values from configuration files remain
+ignored cleanly. No format change.</li>
 </ul>
 </body>
 </html>

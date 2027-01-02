@@ -689,6 +689,10 @@ func (o *Options) validate() error {
 	// Options have one meaning each, on the operations where they
 	// mean anything. Elsewhere they would be silently ignored, which this
 	// program does not do (doc/design.eml 10.4).
+	var recompress []Operation
+	if o.Recompress != "" {
+		recompress = []Operation{OpCompact}
+	}
 	scoped := []struct {
 		name string
 		ops  []Operation
@@ -715,6 +719,12 @@ func (o *Options) validate() error {
 		{"newer-only", []Operation{OpExtract}},
 		{"json", []Operation{OpList}},
 		{"directory", append([]Operation{OpExtract}, walking...)},
+		{"workers", append(append([]Operation{OpExtract, OpVerify, OpEncryptArchive}, walking...), recompress...)},
+		{"memory-limit", append(append([]Operation{OpExtract, OpVerify, OpDiffExtract, OpEncryptArchive}, adding...), recompress...)},
+		{"chunk-size", append(append([]Operation(nil), adding...), recompress...)},
+		{"spill-threshold", append(append([]Operation(nil), adding...), recompress...)},
+		{"keep-going", append([]Operation{OpExtract}, walking...)},
+		{"progress", append([]Operation{OpExtract, OpVerify, OpCompact, OpChangePassphrase, OpEncryptArchive}, walking...)},
 	}
 	for _, sc := range scoped {
 		if o.explicit[sc.name] && !containsOp(sc.ops, o.Op) {

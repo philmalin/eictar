@@ -1331,3 +1331,9 @@ but no version of eictar writes one.
   `ENOSYS`, or `EXDEV`), returning unrelated errors such as `ENOSPC` or
   `EACCES` directly; and ignores a post-link `os.Remove` failure once
   `newpath` is already committed. No format change.
+- Bug fix I5 (from `doc/gemini-review.eml`): added `--workers`,
+  `--memory-limit`, `--chunk-size`, `--spill-threshold`, `--keep-going`, and
+  `--progress` to the command-line `scoped` validation table in
+  `cli/options.go` so typing them on operations that ignore them returns exit
+  2, while values from configuration files remain ignored cleanly. No format
+  change.
