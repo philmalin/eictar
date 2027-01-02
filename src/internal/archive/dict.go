@@ -487,10 +487,10 @@ func netGain(base, n, dictLen, total, heldBytes int) float64 {
 //
 // The candidates start in order of size. At most slots run at once: that is
 // -j, bounded by memory, as for the compression. A candidate starts only
-// when all those trialLookahead places before it are done, and have not
-// stopped the measurement. The training time doubles with each size, so a
-// candidate past the stop point costs as much as all the smaller ones
-// together: no more than one runs.
+// when all those lookahead places before it are done, and have not stopped
+// the measurement. Lookahead is trialLookahead while candidates are winning
+// and drops to 1 after a miss so no speculative candidate launches past a
+// pending second miss (doc/gemini-review.eml D3).
 func runTrials(n, slots int, trial func(i int) (dictTrial, error)) (int, error) {
 	trials := make([]dictTrial, n)
 	type result struct {
@@ -502,9 +502,13 @@ func runTrials(n, slots int, trial func(i int) (dictTrial, error)) (int, error) 
 	done := make([]bool, n)
 	next, running, prefix := 0, 0, 0
 	var firstErr error
-	best, stop := 0, false
+	best, misses, stop := 0, 0, false
 	for {
-		for !stop && firstErr == nil && next < n && next < prefix+trialLookahead && running < slots {
+		lookahead := trialLookahead
+		if misses > 0 {
+			lookahead = 1
+		}
+		for !stop && firstErr == nil && next < n && next < prefix+lookahead && running < slots {
 			go func(i int) {
 				t, err := trial(i)
 				results <- result{i, t, err}
@@ -523,7 +527,7 @@ func runTrials(n, slots int, trial func(i int) (dictTrial, error)) (int, error) 
 		for prefix < n && done[prefix] {
 			prefix++
 		}
-		best, stop = bestTrial(trials[:prefix])
+		best, misses, stop = evalTrials(trials[:prefix])
 	}
 	if firstErr != nil {
 		return 0, firstErr
@@ -537,20 +541,27 @@ func runTrials(n, slots int, trial func(i int) (dictTrial, error)) (int, error) 
 // which is not deterministic, the measurement varies by about 1% from run
 // to run (doc/design.eml 4.2), and below that, the smaller dictionary is as
 // good and is cheaper.
-// It stops at the second trial in a row that does not improve on the best,
-// and says so.
+// It stops immediately when the first candidate (4 KiB) has no positive net
+// gain, and otherwise at the second trial in a row that does not improve on
+// the best (doc/gemini-review.eml D3).
 func bestTrial(trials []dictTrial) (best int, stop bool) {
-	bestNet, misses := 0.0, 0
-	for _, t := range trials {
+	best, _, stop = evalTrials(trials)
+	return best, stop
+}
+
+func evalTrials(trials []dictTrial) (best, misses int, stop bool) {
+	bestNet := 0.0
+	for i, t := range trials {
 		if t.ok && t.net > 0 && t.net > bestNet*(1+trialMargin) {
 			best, bestNet, misses = t.size, t.net, 0
 			continue
 		}
-		if misses++; misses == 2 {
-			return best, true
+		misses++
+		if i == 0 || misses == 2 {
+			return best, misses, true
 		}
 	}
-	return best, false
+	return best, misses, false
 }
 
 // pick keeps the samples that pickSamples chooses within the budget of bytes,

@@ -533,6 +533,8 @@ func TestBestTrial(t *testing.T) {
 		stop   bool
 	}{
 		{"none", nil, 0, false},
+		{"first miss stops", []dictTrial{tr(4, -10)}, 0, true},
+		{"first failure stops", []dictTrial{failed}, 0, true},
 		{"no gain", []dictTrial{tr(4, -10), tr(8, -20)}, 0, true},
 		{"rises", []dictTrial{tr(4, 100), tr(8, 200), tr(16, 300)}, 16, false},
 		{"peak", []dictTrial{tr(4, 100), tr(8, 300), tr(16, 200), tr(32, 100), tr(64, 1000)}, 8, true},

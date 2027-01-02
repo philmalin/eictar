@@ -260,6 +260,80 @@ func TestRunTrials(t *testing.T) {
 			t.Errorf("the second fails: %v, want %v", err, e1)
 		}
 	})
+
+	t.Run("lookahead drops on miss", func(t *testing.T) {
+		// Candidate 0 wins, 1 misses, 2 misses: candidate 3 must never start
+		// because lookahead drops to 1 once misses == 1 (doc/gemini-review.eml D3).
+		var mu sync.Mutex
+		var ran []int
+		vals := []dictTrial{
+			{size: 4, net: 100, ok: true},
+			{size: 8, net: 90, ok: true},
+			{size: 16, net: 80, ok: true},
+			{size: 32, net: 500, ok: true},
+		}
+		rel := make([]chan struct{}, len(vals))
+		for i := range rel {
+			rel[i] = make(chan struct{})
+		}
+		started := make(chan int, len(vals))
+		done := make(chan int, 1)
+		go func() {
+			best, err := runTrials(len(vals), 8, func(i int) (dictTrial, error) {
+				mu.Lock()
+				ran = append(ran, i)
+				mu.Unlock()
+				started <- i
+				<-rel[i]
+				return vals[i], nil
+			})
+			if err != nil {
+				t.Errorf("runTrials: %v", err)
+			}
+			done <- best
+		}()
+		// 0 and 1 start.
+		got := []int{<-started, <-started}
+		slices.Sort(got)
+		if !slices.Equal(got, []int{0, 1}) {
+			t.Fatalf("started %v", got)
+		}
+		// Release 0 (win) -> 2 starts.
+		close(rel[0])
+		if i := <-started; i != 2 {
+			t.Fatalf("after 0, started %d, want 2", i)
+		}
+		// Release 1 (first miss) -> lookahead drops to 1, so 3 must NOT start while 2 runs.
+		close(rel[1])
+		select {
+		case i := <-started:
+			t.Fatalf("candidate %d started while miss was pending", i)
+		case <-time.After(100 * time.Millisecond):
+		}
+		// Release 2 (second miss) -> stops without starting 3.
+		close(rel[2])
+		if best := <-done; best != 4 {
+			t.Errorf("best = %d, want 4", best)
+		}
+		slices.Sort(ran)
+		if !slices.Equal(ran, []int{0, 1, 2}) {
+			t.Errorf("ran %v, want [0 1 2]", ran)
+		}
+	})
+
+	t.Run("first miss stops", func(t *testing.T) {
+		var mu sync.Mutex
+		var ran []int
+		best, err := runTrials(5, 1, func(i int) (dictTrial, error) {
+			mu.Lock()
+			ran = append(ran, i)
+			mu.Unlock()
+			return dictTrial{size: 4 << i, net: -10, ok: true}, nil
+		})
+		if err != nil || best != 0 || !slices.Equal(ran, []int{0}) {
+			t.Errorf("best %d, err %v, ran %v; want 0, nil, [0]", best, err, ran)
+		}
+	})
 }
 
 // TestBestTrialAtTheMargin: a larger size that adds exactly the margin does

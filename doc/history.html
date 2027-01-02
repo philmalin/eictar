@@ -3066,6 +3066,12 @@ than <code>budget</code> bytes of small files,
 <code>inputCap</code> before final training (instead of clamping to the
 initial <code>trainFloor</code> and emitting a spurious memory-limit cut
 warning). No format change.</li>
+<li>Auto-dictionary improvement D3 (from
+<code>doc/gemini-review.eml</code>): <code>bestTrial</code> now stops
+immediately when the first candidate (4 KiB) has no positive net gain,
+and <code>runTrials</code> drops its lookahead from 2 to 1 once
+<code>misses == 1</code> so no speculative large candidate is launched
+past a pending second miss. No format change.</li>
 </ul>
 </body>
 </html>

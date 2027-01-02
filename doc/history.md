@@ -1380,3 +1380,8 @@ but no version of eictar writes one.
   drops the initial samples and resamples up to `inputCap` before final
   training (instead of clamping to the initial `trainFloor` and emitting a
   spurious memory-limit cut warning). No format change.
+- Auto-dictionary improvement D3 (from `doc/gemini-review.eml`): `bestTrial`
+  now stops immediately when the first candidate (4 KiB) has no positive net
+  gain, and `runTrials` drops its lookahead from 2 to 1 once `misses == 1` so
+  no speculative large candidate is launched past a pending second miss. No
+  format change.

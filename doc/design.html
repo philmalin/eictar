@@ -2169,8 +2169,9 @@ default form (<a href = "#compression-selection">§10.2</a>). The writer:</div>
     Walks the candidates in order of size. A larger candidate wins only when
     its net gain is more than 2% above the best. With the trainer of the
     release, the measurement changes by about 1% from run to run, and a
-    smaller dictionary costs less time. The
-    walk stops at the second candidate in a row that does not win.
+    smaller dictionary costs less time. The walk stops immediately when the
+    first candidate (4 KiB) has no positive net gain, and otherwise at the
+    second candidate in a row that does not win.
   </div>
   </li>
   <li style="padding-left:0.5em;"><div class="par">
@@ -2185,13 +2186,14 @@ default form (<a href = "#compression-selection">§10.2</a>). The writer:</div>
   </li>
 </ol>
 <div class="par"><b>The candidates train in parallel,</b> at most <tt class="code">-j</tt> at once, with the bound
-for memory of the encoder (<a href = "#shared-encoder">§8.2</a>). A candidate starts only when the
-candidate two places before it is done, and has not stopped the walk. The
-training time doubles with each size. Thus a candidate after the stop point
-costs as much as all the smaller ones together, and the rule lets only one
-run. More parallel candidates made the measurement slower, not faster.
-Results after the stop point are not used, so the choice does not depend on
-<tt class="code">-j</tt>.</div>
+for memory of the encoder (<a href = "#shared-encoder">§8.2</a>). While candidates are winning, a
+candidate starts when the candidate two places before it is done. After a
+candidate misses, the lookahead drops to one so no speculative candidate
+launches past a pending second miss. The training time doubles with each
+size. Thus avoiding a speculative candidate past the stop point saves about
+as much work as all the smaller candidates together. More parallel
+candidates made the measurement slower, not faster. Results after the stop
+point are not used, so the choice does not depend on <tt class="code">-j</tt>.</div>
 <div class="par"><b><tt class="code">--memory-limit</tt> bounds the training.</b> The samples stay in memory during
 the training, and the trainer holds many times its input: the library
 builds maps of the hashes of the samples, and entries for the dictionary.
